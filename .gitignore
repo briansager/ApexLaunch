@@ -1,0 +1,10 @@
+# Roblox Studio lock and temporary files
+*.rbxl.lock
+*.rbxlx.lock
+*.tmp
+*.bak
+
+# OS metadata files
+.DS_Store
+Thumbs.db
+desktop.ini
