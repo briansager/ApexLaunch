@@ -45,6 +45,10 @@ GameConfig.Colors = {
 	FiestaRed = Color3.fromRGB(239, 68, 68),
 	LeafGreen = Color3.fromRGB(34, 197, 94),
 	SkyBlue = Color3.fromRGB(56, 189, 248),
+	CourtBlue = Color3.fromRGB(37, 99, 235),
+	CourtConcrete = Color3.fromRGB(218, 212, 198),
+	DykeConcrete = Color3.fromRGB(168, 166, 158),
+	RiverBlue = Color3.fromRGB(45, 168, 224),
 	Cream = Color3.fromRGB(255, 248, 225),
 	WarmWood = Color3.fromRGB(180, 122, 64),
 	Bamboo = Color3.fromRGB(163, 190, 76),
@@ -57,6 +61,19 @@ GameConfig.Plaza = {
 	SpawnPos = Vector3.new(0, 5, 0),
 	ShopBoothPos = Vector3.new(34, 2, -34),
 	ShopPadPos = Vector3.new(26, 2.3, -26),
+}
+
+-- Living Barangay environment landmarks (shared across builder & future controllers)
+GameConfig.Environment = {
+	CourtCenter = Vector3.new(0, 2, 0),
+	CourtOuterSize = Vector3.new(76, 0.5, 76),
+	CourtPlaySize = Vector3.new(56, 0.55, 40),
+	StagePos = Vector3.new(-46, 2, -46),
+	DykeZ = -78,
+	RiverCenterZ = -98,
+	RiverWidth = 28,
+	BridgeCenterX = 0,
+	LookoutPos = Vector3.new(0, 2, -124),
 }
 
 -- Canonical geometry constants shared by BarangayBuilder & FiestaController
