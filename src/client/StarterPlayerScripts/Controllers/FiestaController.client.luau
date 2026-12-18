@@ -56,6 +56,20 @@ local nearbyGame: MinigameId? = nil
 local padLockUntil = 0
 local shopPadCooldown = 0
 
+-- Saved movement & third-person camera state
+type SavedMovementState = {
+	walkSpeed: number,
+	jumpPower: number,
+	jumpHeight: number,
+	useJumpPower: boolean,
+	autoRotate: boolean,
+	cameraOffset: Vector3,
+}
+
+local DEFAULT_FOV = 70
+local savedMovementState: SavedMovementState? = nil
+local fovPopOffset = 0
+
 -- Temporary client VFX folder for flying tsinelas, confetti, shards, sticks
 local vfxFolder = Instance.new("Folder")
 vfxFolder.Name = "FiestaClientVFX"
@@ -70,6 +84,7 @@ local paloCelebrating = false
 local tumbangStage: "Aim" | "Power" | "Flying" | "Resetting" = "Aim"
 local tumbangClock = 0
 local tumbangAim01 = 0.5
+local tumbangManualAim = false
 local tumbangPower01 = 0.5
 local tumbangStreak = 0
 local tumbangArrow: Part? = nil
@@ -93,9 +108,60 @@ local luksongPaused = false
 local palayokClock = 0
 local palayokStreak = 0
 local palayokAngle = 0
+local palayokAimAngle = 0
 local palayokCooldown = 0
 local palayokSwingAnim = 0
 local palayokStick: Part? = nil
+
+local function isShiftLockActive(): boolean
+	return UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+end
+
+local function triggerFovPop(deltaFov: number)
+	fovPopOffset = math.clamp(fovPopOffset + deltaFov, -8, 12)
+end
+
+local function getHorizontalSteerInput(): number
+	local steer = 0
+	if UserInputService:IsKeyDown(Enum.KeyCode.Left) or UserInputService:IsKeyDown(Enum.KeyCode.A) then
+		steer -= 1
+	end
+	if UserInputService:IsKeyDown(Enum.KeyCode.Right) or UserInputService:IsKeyDown(Enum.KeyCode.D) then
+		steer += 1
+	end
+	return steer
+end
+
+local function ensureThirdPersonCamera(camera: Camera?, hum: Humanoid, desiredOffset: Vector3, dt: number)
+	hum.CameraOffset = hum.CameraOffset:Lerp(desiredOffset, math.clamp(dt * 8, 0, 1))
+	if not camera then
+		return
+	end
+	if camera.CameraType ~= Enum.CameraType.Custom then
+		camera.CameraType = Enum.CameraType.Custom
+	end
+	if camera.CameraSubject ~= hum then
+		camera.CameraSubject = hum
+	end
+
+	fovPopOffset += (0 - fovPopOffset) * math.clamp(dt * 7, 0, 1)
+	if math.abs(fovPopOffset) < 0.05 then
+		fovPopOffset = 0
+	end
+	local targetFov = DEFAULT_FOV + fovPopOffset
+	camera.FieldOfView += (targetFov - camera.FieldOfView) * math.clamp(dt * 10, 0, 1)
+end
+
+local function frameInitialThirdPersonCamera(camera: Camera?, hum: Humanoid, initialOffset: Vector3, initialCFrame: CFrame)
+	hum.CameraOffset = initialOffset
+	if not camera then
+		return
+	end
+	camera.CameraType = Enum.CameraType.Custom
+	camera.CameraSubject = hum
+	camera.FieldOfView = DEFAULT_FOV
+	camera.CFrame = initialCFrame
+end
 
 local function getCharParts(): (Model?, Humanoid?, BasePart?)
 	local char = localPlayer.Character
@@ -213,6 +279,7 @@ local function exitMinigame()
 	local exitingId = activeGame
 	activeGame = nil
 	padLockUntil = os.clock() + 1.8
+	fovPopOffset = 0
 
 	clearClientVFX()
 	resetTinCanTransform()
@@ -221,9 +288,29 @@ local function exitMinigame()
 	updatePalayokVisual(0, true)
 
 	local _, hum, hrp = getCharParts()
-	if hum and hrp then
-		hrp.Anchored = false
+	local saved = savedMovementState
+	savedMovementState = nil
+
+	if hum then
 		hum.PlatformStand = false
+		if saved then
+			hum.UseJumpPower = saved.useJumpPower
+			hum.WalkSpeed = saved.walkSpeed
+			hum.JumpPower = saved.jumpPower
+			hum.JumpHeight = saved.jumpHeight
+			hum.AutoRotate = saved.autoRotate
+			hum.CameraOffset = saved.cameraOffset
+		else
+			hum.WalkSpeed = if shopState.equipped["TurboBoots"] then 24 else 16
+			hum.JumpPower = 50
+			hum.JumpHeight = 7.2
+			hum.AutoRotate = true
+			hum.CameraOffset = Vector3.zero
+		end
+	end
+
+	if hrp then
+		hrp.Anchored = false
 		hrp.AssemblyLinearVelocity = Vector3.zero
 		hrp.AssemblyAngularVelocity = Vector3.zero
 
@@ -238,7 +325,10 @@ local function exitMinigame()
 	local camera = Workspace.CurrentCamera
 	if camera then
 		camera.CameraType = Enum.CameraType.Custom
-		camera.FieldOfView = 70
+		if hum then
+			camera.CameraSubject = hum
+		end
+		camera.FieldOfView = DEFAULT_FOV
 	end
 
 	hud:exitMinigameUI()
@@ -255,14 +345,30 @@ local function enterMinigame(id: MinigameId)
 
 	local def = GameConfig.Minigames[id]
 	activeGame = id
+	fovPopOffset = 0
 	clearClientVFX()
 
-	hum.PlatformStand = true
+	savedMovementState = {
+		walkSpeed = hum.WalkSpeed,
+		jumpPower = hum.JumpPower,
+		jumpHeight = hum.JumpHeight,
+		useJumpPower = hum.UseJumpPower,
+		autoRotate = hum.AutoRotate,
+		cameraOffset = hum.CameraOffset,
+	}
+
+	hum.PlatformStand = false
+	hum.WalkSpeed = 0
+	hum.JumpPower = 0
+	hum.JumpHeight = 0
+	hum.AutoRotate = true
 	hrp.Anchored = true
 	hrp.AssemblyLinearVelocity = Vector3.zero
 	hrp.AssemblyAngularVelocity = Vector3.zero
 
 	hud:enterMinigameUI(def)
+
+	local camera = Workspace.CurrentCamera
 
 	if id == "PaloSebo" then
 		paloHeight = 0
@@ -270,17 +376,30 @@ local function enterMinigame(id: MinigameId)
 		paloWins = 0
 		paloCelebrating = false
 		local base = GameConfig.ZoneGeometry.PaloSebo.PoleBasePos
-		hrp.CFrame = CFrame.new(base + Vector3.new(0, 3.2, 1.5))
+		hrp.CFrame = CFrame.lookAt(base + Vector3.new(0, 3.2, 1.55), base + Vector3.new(0, 3.2, 0))
+		frameInitialThirdPersonCamera(
+			camera,
+			hum,
+			Vector3.new(2.2, 2.0, 0),
+			CFrame.lookAt(base + Vector3.new(10, 8, 14), base + Vector3.new(0, 6, 0))
+		)
 	elseif id == "TumbangPreso" then
 		tumbangStage = "Aim"
 		tumbangClock = 0
 		tumbangAim01 = 0.5
+		tumbangManualAim = false
 		tumbangPower01 = 0.5
 		tumbangStreak = 0
 		resetTinCanTransform()
 
 		local geo = GameConfig.ZoneGeometry.TumbangPreso
 		hrp.CFrame = CFrame.lookAt(Vector3.new(geo.ThrowLineX - 2, 5, 0), geo.CanBasePos + Vector3.new(0, 3, 0))
+		frameInitialThirdPersonCamera(
+			camera,
+			hum,
+			Vector3.new(1.8, 1.8, 0),
+			CFrame.lookAt(Vector3.new(geo.ThrowLineX - 13, 10.5, 4.5), geo.CanBasePos + Vector3.new(-4, 3.2, 0))
+		)
 
 		local arrow = Instance.new("Part")
 		arrow.Name = "AimArrow"
@@ -300,20 +419,34 @@ local function enterMinigame(id: MinigameId)
 		luksongClearedThisRun = false
 		luksongPaused = false
 		updateLuksongBarHeight()
+		local geo = GameConfig.ZoneGeometry.LuksongTinik
 		hrp.CFrame = CFrame.lookAt(
 			Vector3.new(luksongX, GameConfig.Plaza.FloorTopY + 3, 0),
-			Vector3.new(GameConfig.ZoneGeometry.LuksongTinik.LaneEndX, GameConfig.Plaza.FloorTopY + 3, 0)
+			Vector3.new(geo.LaneEndX, GameConfig.Plaza.FloorTopY + 3, 0)
+		)
+		frameInitialThirdPersonCamera(
+			camera,
+			hum,
+			Vector3.new(0, 2.2, 2.5),
+			CFrame.lookAt(Vector3.new(geo.LaneStartX + 10, 10, 18), Vector3.new(geo.BarX, 5, 0))
 		)
 	elseif id == "HampasPalayok" then
 		palayokClock = 0
 		palayokStreak = 0
 		palayokAngle = 0
+		palayokAimAngle = 0
 		palayokCooldown = 0
 		palayokSwingAnim = 0
 		updatePalayokVisual(0, true)
 
 		local geo = GameConfig.ZoneGeometry.HampasPalayok
 		hrp.CFrame = CFrame.lookAt(geo.PlayerPos, geo.ArchCenterPos + Vector3.new(0, 5, 0))
+		frameInitialThirdPersonCamera(
+			camera,
+			hum,
+			Vector3.new(1.5, 2.2, 0),
+			CFrame.lookAt(geo.PlayerPos + Vector3.new(2.5, 5.5, -13), geo.ArchCenterPos + Vector3.new(0, 7.5, 0))
+		)
 
 		local stick = Instance.new("Part")
 		stick.Name = "PatpatStick"
@@ -341,6 +474,7 @@ local function handleMinigameAction()
 		end
 		paloVel = math.min(paloVel + 10.5, 18)
 		paloHeight += 1.45
+		triggerFovPop(2.5)
 	elseif activeGame == "TumbangPreso" then
 		if tumbangStage == "Aim" then
 			tumbangStage = "Power"
@@ -348,6 +482,7 @@ local function handleMinigameAction()
 		elseif tumbangStage == "Power" then
 			tumbangStage = "Flying"
 			tumbangFlightT = 0
+			triggerFovPop(4.5)
 			if tumbangArrow then
 				tumbangArrow.Transparency = 1
 			end
@@ -378,6 +513,7 @@ local function handleMinigameAction()
 			return
 		end
 		luksongJumped = true
+		triggerFovPop(4.0)
 		local geo = GameConfig.ZoneGeometry.LuksongTinik
 		local distToBar = luksongX - geo.BarX -- positive when approaching bar
 		-- Sweet spot is ~3 to 9 studs before the bar
@@ -392,13 +528,15 @@ local function handleMinigameAction()
 		end
 		palayokCooldown = 0.95
 		palayokSwingAnim = 1.0
+		triggerFovPop(3.5)
 
 		local geo = GameConfig.ZoneGeometry.HampasPalayok
 		local pivot = geo.ArchCenterPos + Vector3.new(0, geo.ArchHeight, 0)
 		local potPos = pivot + Vector3.new(math.sin(palayokAngle) * geo.RopeLength, -math.cos(palayokAngle) * geo.RopeLength, 0)
 
-		if math.abs(palayokAngle) <= 0.20 then
+		if math.abs(palayokAngle - palayokAimAngle) <= 0.22 then
 			palayokStreak += 1
+			triggerFovPop(6.0)
 			updatePalayokVisual(palayokAngle, false)
 			spawnBurst(potPos, 14, {
 				Color3.fromRGB(194, 96, 46),
@@ -411,7 +549,7 @@ local function handleMinigameAction()
 			awardPlayerBarya("HampasPalayok", reward, "SMASH! x" .. tostring(palayokStreak))
 		else
 			palayokStreak = 0
-			hud:showToast("WHOOSH! WAIT FOR THE STAR!", GameConfig.Colors.FiestaRed)
+			hud:showToast("WHOOSH! AIM & SWING ON THE POT!", GameConfig.Colors.FiestaRed)
 		end
 	end
 end
@@ -419,7 +557,7 @@ end
 -- ============================================================================
 -- PER-FRAME MINIGAME UPDATES
 -- ============================================================================
-local function stepPaloSebo(dt: number, hrp: BasePart, camera: Camera?)
+local function stepPaloSebo(dt: number, hum: Humanoid, hrp: BasePart, camera: Camera?)
 	local geo = GameConfig.ZoneGeometry.PaloSebo
 	local topHeight = geo.PoleHeight - 3.0
 
@@ -431,6 +569,7 @@ local function stepPaloSebo(dt: number, hrp: BasePart, camera: Camera?)
 		if paloHeight >= topHeight then
 			paloCelebrating = true
 			paloWins += 1
+			triggerFovPop(7.5)
 			spawnBurst(geo.PoleBasePos + Vector3.new(0, geo.PoleHeight, 0), 18, {
 				GameConfig.Colors.FiestaRed,
 				GameConfig.Colors.SunYellow,
@@ -444,6 +583,7 @@ local function stepPaloSebo(dt: number, hrp: BasePart, camera: Camera?)
 					paloHeight = 0
 					paloVel = 0
 					paloCelebrating = false
+					triggerFovPop(-4.0)
 				end
 			end)
 		end
@@ -452,12 +592,8 @@ local function stepPaloSebo(dt: number, hrp: BasePart, camera: Camera?)
 	local charPos = geo.PoleBasePos + Vector3.new(0, 3.0 + paloHeight, 1.55)
 	hrp.CFrame = CFrame.lookAt(charPos, geo.PoleBasePos + Vector3.new(0, 3.0 + paloHeight, 0))
 
-	if camera then
-		camera.CameraType = Enum.CameraType.Scriptable
-		local camPos = geo.PoleBasePos + Vector3.new(12, 8 + paloHeight * 0.9, 16)
-		local lookTarget = geo.PoleBasePos + Vector3.new(0, 6 + paloHeight * 0.95, 0)
-		camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(camPos, lookTarget), math.clamp(dt * 8, 0, 1))
-	end
+	local desiredOffset = Vector3.new(2.2, 2.0 + math.min(paloHeight * 0.04, 1.4), 0)
+	ensureThirdPersonCamera(camera, hum, desiredOffset, dt)
 
 	hud:updateMinigameMeter({
 		label = "POLE HEIGHT",
@@ -468,7 +604,7 @@ local function stepPaloSebo(dt: number, hrp: BasePart, camera: Camera?)
 	})
 end
 
-local function stepTumbangPreso(dt: number, camera: Camera?)
+local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera: Camera?)
 	local geo = GameConfig.ZoneGeometry.TumbangPreso
 	tumbangClock += dt
 
@@ -486,17 +622,36 @@ local function stepTumbangPreso(dt: number, camera: Camera?)
 		end
 	end
 
+	local shiftLocked = isShiftLockActive()
+	local steer = getHorizontalSteerInput()
+
 	if tumbangStage == "Aim" then
-		tumbangAim01 = 0.5 + 0.5 * math.sin(tumbangClock * 2.8)
+		if shiftLocked and camera then
+			local look = camera.CFrame.LookVector
+			if look.X > 0.15 then
+				local lateralZ = math.clamp((look.Z / look.X) * (geo.CanBasePos.X - geo.ThrowLineX), -8, 8)
+				tumbangAim01 = math.clamp(0.5 + lateralZ / 16, 0, 1)
+			end
+		elseif steer ~= 0 then
+			tumbangManualAim = true
+			tumbangAim01 = math.clamp(tumbangAim01 + steer * dt * 0.85, 0, 1)
+		elseif not tumbangManualAim then
+			tumbangAim01 = 0.5 + 0.5 * math.sin(tumbangClock * 2.8)
+		end
+
+		local lateralZ = (tumbangAim01 - 0.5) * 16
+		local playerStandPos = Vector3.new(geo.ThrowLineX - 2, 5, 0)
+		local targetFlat = Vector3.new(geo.CanBasePos.X, 5, lateralZ)
+		hrp.CFrame = hrp.CFrame:Lerp(CFrame.lookAt(playerStandPos, targetFlat), math.clamp(dt * 12, 0, 1))
+
 		if tumbangArrow then
 			tumbangArrow.Transparency = 0
-			local lateralZ = (tumbangAim01 - 0.5) * 16
 			local origin = Vector3.new(geo.ThrowLineX + 2.5, 4.2, 0)
 			local target = Vector3.new(geo.CanBasePos.X, 4.2, lateralZ)
 			tumbangArrow.CFrame = CFrame.lookAt(origin, target)
 		end
 		hud:updateMinigameMeter({
-			label = "AIM LEFT / RIGHT",
+			label = if shiftLocked then "SHIFT-LOCK AIM" else "AIM LEFT / RIGHT",
 			value01 = tumbangAim01,
 			showNeedle = true,
 			sweetSpotStart = 0.42,
@@ -505,6 +660,31 @@ local function stepTumbangPreso(dt: number, camera: Camera?)
 			actionText = "LOCK AIM! [SPACE]",
 		})
 	elseif tumbangStage == "Power" then
+		-- Allow fine aim adjustments with Shift Lock or arrow keys while timing throw power
+		if shiftLocked and camera then
+			local look = camera.CFrame.LookVector
+			if look.X > 0.15 then
+				local lateralZ = math.clamp((look.Z / look.X) * (geo.CanBasePos.X - geo.ThrowLineX), -8, 8)
+				tumbangAim01 = math.clamp(0.5 + lateralZ / 16, 0, 1)
+			end
+		elseif steer ~= 0 then
+			tumbangAim01 = math.clamp(tumbangAim01 + steer * dt * 0.65, 0, 1)
+		end
+
+		local lateralZ = (tumbangAim01 - 0.5) * 16
+		local playerStandPos = Vector3.new(geo.ThrowLineX - 2, 5, 0)
+		hrp.CFrame = hrp.CFrame:Lerp(
+			CFrame.lookAt(playerStandPos, Vector3.new(geo.CanBasePos.X, 5, lateralZ)),
+			math.clamp(dt * 12, 0, 1)
+		)
+		if tumbangArrow then
+			tumbangArrow.Transparency = 0
+			tumbangArrow.CFrame = CFrame.lookAt(
+				Vector3.new(geo.ThrowLineX + 2.5, 4.2, 0),
+				Vector3.new(geo.CanBasePos.X, 4.2, lateralZ)
+			)
+		end
+
 		tumbangPower01 = 0.5 - 0.5 * math.cos(tumbangClock * 3.8)
 		hud:updateMinigameMeter({
 			label = "THROW POWER",
@@ -533,6 +713,7 @@ local function stepTumbangPreso(dt: number, camera: Camera?)
 
 			if hitDist <= 4.4 then
 				tumbangStreak += 1
+				triggerFovPop(6.5)
 				tumbangCanTumbling = true
 				tumbangCanPos = canCenter
 				tumbangCanVel = Vector3.new(22, 16, (tumbangAim01 - 0.5) * 14)
@@ -554,20 +735,17 @@ local function stepTumbangPreso(dt: number, camera: Camera?)
 					end
 					resetTinCanTransform()
 					tumbangStage = "Aim"
+					tumbangManualAim = false
 					tumbangClock = 0
 				end
 			end)
 		end
 	end
 
-	if camera then
-		camera.CameraType = Enum.CameraType.Scriptable
-		local camCF = CFrame.lookAt(Vector3.new(geo.ThrowLineX - 11, 11, 10), geo.CanBasePos + Vector3.new(-3, 3.5, 0))
-		camera.CFrame = camera.CFrame:Lerp(camCF, math.clamp(dt * 8, 0, 1))
-	end
+	ensureThirdPersonCamera(camera, hum, Vector3.new(1.8, 1.8, 0), dt)
 end
 
-local function stepLuksongTinik(dt: number, hrp: BasePart, camera: Camera?)
+local function stepLuksongTinik(dt: number, hum: Humanoid, hrp: BasePart, camera: Camera?)
 	local geo = GameConfig.ZoneGeometry.LuksongTinik
 	local barHeight = geo.BaseBarHeight + (luksongRound - 1) * geo.BarRisePerRound
 
@@ -589,6 +767,7 @@ local function stepLuksongTinik(dt: number, hrp: BasePart, camera: Camera?)
 		if prevX > geo.BarX and luksongX <= geo.BarX then
 			if luksongY >= barHeight - 0.65 then
 				luksongClearedThisRun = true
+				triggerFovPop(7.0)
 				local bar = getWorldBoothPart("LuksongTinik", "JumpBar")
 				if bar then
 					bar.Color = GameConfig.Colors.SunYellow
@@ -602,6 +781,7 @@ local function stepLuksongTinik(dt: number, hrp: BasePart, camera: Camera?)
 			else
 				luksongPaused = true
 				luksongRound = 1
+				triggerFovPop(-4.5)
 				hud:showToast("CLIPPED THE BAR! TRY AGAIN!", GameConfig.Colors.FiestaRed)
 				task.delay(1.0, function()
 					if activeGame == "LuksongTinik" then
@@ -612,6 +792,7 @@ local function stepLuksongTinik(dt: number, hrp: BasePart, camera: Camera?)
 						luksongClearedThisRun = false
 						luksongPaused = false
 						updateLuksongBarHeight()
+						triggerFovPop(-2.5)
 					end
 				end)
 			end
@@ -632,6 +813,7 @@ local function stepLuksongTinik(dt: number, hrp: BasePart, camera: Camera?)
 					luksongClearedThisRun = false
 					luksongPaused = false
 					updateLuksongBarHeight()
+					triggerFovPop(-2.5)
 				end
 			end)
 		end
@@ -640,11 +822,8 @@ local function stepLuksongTinik(dt: number, hrp: BasePart, camera: Camera?)
 	local pos = Vector3.new(luksongX, GameConfig.Plaza.FloorTopY + 3.0 + luksongY, geo.LaneZ)
 	hrp.CFrame = CFrame.lookAt(pos, Vector3.new(geo.LaneEndX - 10, pos.Y, geo.LaneZ))
 
-	if camera then
-		camera.CameraType = Enum.CameraType.Scriptable
-		local camCF = CFrame.lookAt(Vector3.new(geo.BarX + 4, 11 + barHeight * 0.4, 24), Vector3.new(geo.BarX, 5 + barHeight * 0.4, 0))
-		camera.CFrame = camera.CFrame:Lerp(camCF, math.clamp(dt * 8, 0, 1))
-	end
+	local desiredOffset = Vector3.new(0, 2.2 + barHeight * 0.25, 2.5)
+	ensureThirdPersonCamera(camera, hum, desiredOffset, dt)
 
 	local progress = math.clamp((geo.LaneStartX - luksongX) / (geo.LaneStartX - geo.LaneEndX), 0, 1)
 	hud:updateMinigameMeter({
@@ -658,7 +837,7 @@ local function stepLuksongTinik(dt: number, hrp: BasePart, camera: Camera?)
 	})
 end
 
-local function stepHampasPalayok(dt: number, camera: Camera?)
+local function stepHampasPalayok(dt: number, hum: Humanoid, hrp: BasePart, camera: Camera?)
 	local geo = GameConfig.ZoneGeometry.HampasPalayok
 	palayokClock += dt
 	if palayokCooldown > 0 then
@@ -673,25 +852,44 @@ local function stepHampasPalayok(dt: number, camera: Camera?)
 	local potVisible = palayokCooldown <= 0.05
 	updatePalayokVisual(palayokAngle, potVisible)
 
+	-- Free third-person Shift Lock aiming alongside optional arrow alignment
+	local shiftLocked = isShiftLockActive()
+	local steer = getHorizontalSteerInput()
+	if shiftLocked and camera then
+		local look = camera.CFrame.LookVector
+		if look.Z > 0.15 then
+			local distZ = geo.ArchCenterPos.Z - geo.PlayerPos.Z
+			local aimX = (look.X / look.Z) * distZ
+			palayokAimAngle = math.clamp(math.asin(math.clamp(aimX / geo.RopeLength, -0.68, 0.68)), -0.68, 0.68)
+		end
+	elseif steer ~= 0 then
+		palayokAimAngle = math.clamp(palayokAimAngle - steer * dt * 1.4, -0.68, 0.68)
+	else
+		palayokAimAngle *= math.max(0, 1 - dt * 5)
+	end
+
+	local aimTargetX = geo.ArchCenterPos.X + math.sin(palayokAimAngle) * geo.RopeLength
+	hrp.CFrame = hrp.CFrame:Lerp(
+		CFrame.lookAt(geo.PlayerPos, Vector3.new(aimTargetX, geo.PlayerPos.Y, geo.ArchCenterPos.Z)),
+		math.clamp(dt * 12, 0, 1)
+	)
+
 	if palayokStick then
-		local swingYaw = -0.9 + (1 - palayokSwingAnim) * 1.8
+		local swingYaw = palayokAimAngle - 0.9 + (1 - palayokSwingAnim) * 1.8
 		local base = geo.PlayerPos + Vector3.new(0, 1.5, 1.2)
 		palayokStick.CFrame = CFrame.new(base) * CFrame.Angles(0, swingYaw, 0) * CFrame.new(0, 0, 3.6)
 	end
 
-	if camera then
-		camera.CameraType = Enum.CameraType.Scriptable
-		local camCF = CFrame.lookAt(geo.ArchCenterPos + Vector3.new(0, 12, -22), geo.ArchCenterPos + Vector3.new(0, 8, 0))
-		camera.CFrame = camera.CFrame:Lerp(camCF, math.clamp(dt * 8, 0, 1))
-	end
+	ensureThirdPersonCamera(camera, hum, Vector3.new(1.5, 2.2, 0), dt)
 
 	local needle01 = 0.5 + (palayokAngle / 0.72) * 0.5
+	local aimCenter01 = 0.5 + (palayokAimAngle / 0.72) * 0.5
 	hud:updateMinigameMeter({
-		label = "SWING ON THE STAR!",
+		label = if shiftLocked then "SHIFT-LOCK SWING!" else "SWING ON THE STAR!",
 		value01 = needle01,
 		showNeedle = true,
-		sweetSpotStart = 0.36,
-		sweetSpotEnd = 0.64,
+		sweetSpotStart = math.clamp(aimCenter01 - 0.14, 0, 0.72),
+		sweetSpotEnd = math.clamp(aimCenter01 + 0.14, 0.28, 1),
 		scoreText = "Streak: " .. tostring(palayokStreak),
 		actionText = if palayokCooldown > 0 then "NEW POT..." else "SWING! [SPACE]",
 	})
@@ -832,20 +1030,20 @@ RunService.RenderStepped:Connect(function(dt: number)
 		return
 	end
 
-	local _, _, hrp = getCharParts()
-	if not hrp then
+	local _, hum, hrp = getCharParts()
+	if not hum or not hrp then
 		exitMinigame()
 		return
 	end
 
 	local camera = Workspace.CurrentCamera
 	if activeGame == "PaloSebo" then
-		stepPaloSebo(clampedDt, hrp, camera)
+		stepPaloSebo(clampedDt, hum, hrp, camera)
 	elseif activeGame == "TumbangPreso" then
-		stepTumbangPreso(clampedDt, camera)
+		stepTumbangPreso(clampedDt, hum, hrp, camera)
 	elseif activeGame == "LuksongTinik" then
-		stepLuksongTinik(clampedDt, hrp, camera)
+		stepLuksongTinik(clampedDt, hum, hrp, camera)
 	elseif activeGame == "HampasPalayok" then
-		stepHampasPalayok(clampedDt, camera)
+		stepHampasPalayok(clampedDt, hum, hrp, camera)
 	end
 end)

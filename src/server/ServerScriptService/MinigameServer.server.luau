@@ -7,6 +7,13 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+
+-- Explicitly enable native Shift Lock and comfortable third-person zoom defaults
+StarterPlayer.EnableMouseLockOption = true
+StarterPlayer.CameraMaxZoomDistance = 48
+StarterPlayer.CameraMinZoomDistance = 4
+StarterPlayer.DevComputerCameraMovementMode = Enum.DevComputerCameraMovementMode.UserChoice
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
 
@@ -156,6 +163,12 @@ local function setupPlayer(player: Player)
 	if profiles[player] then
 		return
 	end
+
+	-- Ensure connected players also receive third-person zoom & Shift Lock defaults immediately
+	player.DevEnableMouseLock = true
+	player.CameraMaxZoomDistance = 48
+	player.CameraMinZoomDistance = 4
+	player.DevComputerCameraMode = Enum.DevComputerCameraMovementMode.UserChoice
 
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"

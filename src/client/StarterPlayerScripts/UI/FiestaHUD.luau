@@ -342,6 +342,26 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addCorner(exitBtn, 14)
 	addStroke(exitBtn, 3)
 
+	-- Crisp, tiny Shift Lock Hint Badge (Bottom-Left, Tumbang Preso & Hampas Palayok only)
+	local shiftLockHint = Instance.new("TextLabel")
+	shiftLockHint.Name = "ShiftLockHintBadge"
+	shiftLockHint.AnchorPoint = Vector2.new(0, 1)
+	shiftLockHint.Position = UDim2.new(0, 18, 1, -22)
+	shiftLockHint.Size = UDim2.fromOffset(146, 30)
+	shiftLockHint.BackgroundColor3 = C.DarkOutline
+	shiftLockHint.BackgroundTransparency = 0.12
+	shiftLockHint.BorderSizePixel = 0
+	shiftLockHint.Font = Enum.Font.SourceSansBold
+	shiftLockHint.Text = "SHIFT = LOCK AIM"
+	shiftLockHint.TextColor3 = C.SunYellow
+	shiftLockHint.TextStrokeColor3 = C.DarkOutline
+	shiftLockHint.TextStrokeTransparency = 0.25
+	shiftLockHint.TextSize = 14
+	shiftLockHint.Visible = false
+	shiftLockHint.Parent = minigameLayer
+	addCorner(shiftLockHint, 10)
+	addStroke(shiftLockHint, 2, C.SunYellow)
+
 	-- =========================================================================
 	-- 4. BOUNCY TOAST POPUP ("+45 BARYA!")
 	-- =========================================================================
@@ -564,6 +584,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			shopModal.Visible = false
 			plazaBar.Visible = false
 			minigameLayer.Visible = true
+			shiftLockHint.Visible = (def.id == "TumbangPreso" or def.id == "HampasPalayok")
 			mgHeader.BackgroundColor3 = def.accentColor
 			mgTitle.Text = def.title
 			mgSubtitle.Text = def.subtitle
@@ -600,6 +621,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 		exitMinigameUI = function(_self: FiestaHUDController)
 			minigameLayer.Visible = false
+			shiftLockHint.Visible = false
 			plazaBar.Visible = true
 		end,
 
