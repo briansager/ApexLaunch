@@ -1,15 +1,16 @@
 --!strict
 --[=[
 	BarangayBuilder.server.luau
-	Procedurally builds the Living Barangay Fiesta Hub in Workspace.BarangayWorld:
-	- Central Covered Basketball Court (painted concrete, crisp lines, keys, 3pt arcs,
-	  twin hoops, steel truss pillars, open-air striped canopy roof, wooden bleachers)
-	- Running shallow river with animated current foam, sloped concrete dyke,
-	  arched Barangay Footbridge, and opposite-bank scenic lookout plaza
-	- Classic Filipino barangay houses & bahay na bato-inspired homes, electric posts
-	  with drooping wires & warm streetlamps, parked tricycles, and Fiesta Stage
-	- Dense crisscrossing banderitas & animated celebrating classic blocky NPCs
-	- Colorful Sari-Sari Store booth + 4 physical 3D minigame booths with glowing pads
+	Procedurally builds the Bigger, Bustling Living Barangay Fiesta Hub in Workspace.BarangayWorld:
+	- Spacious Central Covered Basketball Court (92x92 apron, 68x48 painted court,
+	  twin hoops, 8 steel truss pillars, open-air striped canopy, glowing string lanterns, bleachers)
+	- Wide running river with animated current foam, sloped concrete dyke,
+	  arched Barangay Footbridge with string lanterns, and opposite-bank scenic lookout
+	- Classic Filipino houses & bahay na bato homes with festive front bunting,
+	  colorful fiesta food market stalls/tables, electric posts with drooping wires,
+	  parked tricycles, and Fiesta Stage ("MALIGAYANG FIESTA!")
+	- Dense crisscrossing banderitas & 18 animated celebrating blocky NPCs
+	- Sari-Sari Store booth + 4 physical 3D minigame booths with glowing Entry Pads
 	- Creates ReplicatedStorage.Remotes (AwardBarya, BuyItem, SyncData)
 ]=]
 
@@ -100,7 +101,7 @@ local function createSignBillboard(
 	billboard.Size = UDim2.fromOffset(widthPx or 250, heightPx or 76)
 	billboard.StudsOffset = Vector3.new(0, offsetY, 0)
 	billboard.AlwaysOnTop = false
-	billboard.MaxDistance = 160
+	billboard.MaxDistance = 180
 	billboard.Parent = parent
 
 	local card = Instance.new("Frame")
@@ -151,7 +152,7 @@ local function buildBanderitasString(parent: Instance, startPos: Vector3, endPos
 	end
 
 	local sagMax = sagAmount or 2.2
-	local ropeSegments = math.max(3, math.floor(length / 10))
+	local ropeSegments = math.max(3, math.floor(length / 12))
 	for s = 0, ropeSegments - 1 do
 		local t0 = s / ropeSegments
 		local t1 = (s + 1) / ropeSegments
@@ -179,13 +180,33 @@ local function buildBanderitasString(parent: Instance, startPos: Vector3, endPos
 
 		local flag = Instance.new("WedgePart")
 		flag.Name = "Flag_" .. tostring(i)
-		flag.Size = Vector3.new(0.2, 2.0, 1.8)
+		flag.Size = Vector3.new(0.2, 2.1, 1.9)
 		flag.Color = color
 		flag.Material = Enum.Material.SmoothPlastic
 		flag.Anchored = true
 		flag.CanCollide = false
 		flag.CFrame = CFrame.lookAt(pos, pos + dir.Unit) * CFrame.Angles(math.pi, 0, 0)
 		flag.Parent = parent
+	end
+end
+
+local function buildStringLanterns(parent: Instance, startPos: Vector3, endPos: Vector3, lanternCount: number, sagAmount: number?)
+	local sagMax = sagAmount or 1.4
+	for i = 1, lanternCount do
+		local t = i / (lanternCount + 1)
+		local sag = math.sin(t * math.pi) * sagMax
+		local pos = startPos:Lerp(endPos, t) - Vector3.new(0, sag, 0)
+		local color = if i % 3 == 0 then C.FiestaRed elseif i % 3 == 1 then C.SunYellow else C.SkyBlue
+		makePart({
+			name = "StringLantern_" .. tostring(i),
+			size = Vector3.new(1.35, 1.35, 1.35),
+			cframe = CFrame.new(pos),
+			color = color,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			canCollide = false,
+			parent = parent,
+		})
 	end
 end
 
@@ -214,7 +235,7 @@ end
 local function createEntryPad(parent: Instance, name: string, pos: Vector3, color: Color3, labelTitle: string, labelSub: string): Part
 	local pad = makePart({
 		name = name,
-		size = Vector3.new(9, 0.7, 9),
+		size = Vector3.new(9.5, 0.7, 9.5),
 		cframe = CFrame.new(pos),
 		color = color,
 		material = Enum.Material.Neon,
@@ -223,7 +244,7 @@ local function createEntryPad(parent: Instance, name: string, pos: Vector3, colo
 
 	makePart({
 		name = name .. "_Inner",
-		size = Vector3.new(7.4, 0.2, 7.4),
+		size = Vector3.new(7.8, 0.2, 7.8),
 		cframe = CFrame.new(pos + Vector3.new(0, 0.36, 0)),
 		color = C.Cream,
 		material = Enum.Material.Plastic,
@@ -232,39 +253,36 @@ local function createEntryPad(parent: Instance, name: string, pos: Vector3, colo
 		parent = parent,
 	})
 
-	createSignBillboard(pad, labelTitle, labelSub, color, 6.2)
+	createSignBillboard(pad, labelTitle, labelSub, color, 6.4)
 	return pad
 end
 
 -- ============================================================================
--- 1. CENTRAL COVERED BASKETBALL COURT (MAIN ARENA) & STREETS
+-- 1. SPACIOUS CENTRAL COVERED BASKETBALL COURT (MAIN ARENA) & STREETS
 -- ============================================================================
 local function buildBasketballHoop(parent: Instance, basePos: Vector3, facingDirX: number)
-	-- Steel stanchion post behind baseline
-	local postX = basePos.X - facingDirX * 2.2
+	local postX = basePos.X - facingDirX * 2.4
 	makePart({
 		name = "HoopPost",
-		size = Vector3.new(1.1, 13.5, 1.1),
-		cframe = CFrame.new(postX, 8.75, basePos.Z),
+		size = Vector3.new(1.2, 14.5, 1.2),
+		cframe = CFrame.new(postX, 9.25, basePos.Z),
 		color = C.CourtBlue,
 		material = Enum.Material.Metal,
 		parent = parent,
 	})
-	-- Support arm reaching forward to backboard
 	makePart({
 		name = "HoopArm",
-		size = Vector3.new(2.8, 0.85, 0.85),
-		cframe = CFrame.new(postX + facingDirX * 1.2, 13.6, basePos.Z),
+		size = Vector3.new(3.0, 0.9, 0.9),
+		cframe = CFrame.new(postX + facingDirX * 1.3, 14.4, basePos.Z),
 		color = C.CourtBlue,
 		material = Enum.Material.Metal,
 		parent = parent,
 	})
-	-- Backboard (translucent white/glass look with crisp border)
 	local boardX = basePos.X + facingDirX * 0.2
 	makePart({
 		name = "BackboardFrame",
-		size = Vector3.new(0.35, 5.2, 7.8),
-		cframe = CFrame.new(boardX, 14.0, basePos.Z),
+		size = Vector3.new(0.35, 5.4, 8.2),
+		cframe = CFrame.new(boardX, 14.8, basePos.Z),
 		color = C.White,
 		material = Enum.Material.SmoothPlastic,
 		transparency = 0.2,
@@ -272,19 +290,18 @@ local function buildBasketballHoop(parent: Instance, basePos: Vector3, facingDir
 	})
 	makePart({
 		name = "BackboardShooterBox",
-		size = Vector3.new(0.42, 2.0, 2.8),
-		cframe = CFrame.new(boardX + facingDirX * 0.04, 13.2, basePos.Z),
+		size = Vector3.new(0.42, 2.1, 2.9),
+		cframe = CFrame.new(boardX + facingDirX * 0.04, 14.0, basePos.Z),
 		color = C.FiestaRed,
 		material = Enum.Material.SmoothPlastic,
 		canCollide = false,
 		parent = parent,
 	})
-	-- Orange rim + white net collar
-	local rimX = boardX + facingDirX * 1.5
+	local rimX = boardX + facingDirX * 1.55
 	makePart({
 		name = "HoopRim",
-		size = Vector3.new(0.28, 2.5, 2.5),
-		cframe = CFrame.new(rimX, 12.1, basePos.Z) * CFrame.Angles(0, 0, math.pi / 2),
+		size = Vector3.new(0.28, 2.6, 2.6),
+		cframe = CFrame.new(rimX, 12.8, basePos.Z) * CFrame.Angles(0, 0, math.pi / 2),
 		color = Color3.fromRGB(249, 115, 22),
 		material = Enum.Material.Metal,
 		shape = Enum.PartType.Cylinder,
@@ -293,8 +310,8 @@ local function buildBasketballHoop(parent: Instance, basePos: Vector3, facingDir
 	})
 	makePart({
 		name = "HoopNet",
-		size = Vector3.new(1.5, 1.9, 1.9),
-		cframe = CFrame.new(rimX, 11.2, basePos.Z) * CFrame.Angles(0, 0, math.pi / 2),
+		size = Vector3.new(1.6, 2.0, 2.0),
+		cframe = CFrame.new(rimX, 11.9, basePos.Z) * CFrame.Angles(0, 0, math.pi / 2),
 		color = C.White,
 		material = Enum.Material.SmoothPlastic,
 		transparency = 0.35,
@@ -308,17 +325,15 @@ local function buildWoodenBleachers(parent: Instance, centerPos: Vector3, length
 	local tiers = 3
 	for t = 1, tiers do
 		local y = 2.0 + t * 1.45
-		local z = centerPos.Z - facingDirZ * ((t - 1) * 2.1)
-		-- Wooden plank bench
+		local z = centerPos.Z - facingDirZ * ((t - 1) * 2.2)
 		makePart({
 			name = "BleacherPlank_" .. tostring(t),
-			size = Vector3.new(lengthX, 0.55, 1.9),
+			size = Vector3.new(lengthX, 0.55, 2.0),
 			cframe = CFrame.new(centerPos.X, y, z),
 			color = if t % 2 == 1 then C.WarmWood else Color3.fromRGB(204, 146, 82),
 			material = Enum.Material.WoodPlanks,
 			parent = parent,
 		})
-		-- Painted steel riser supports
 		for _, xOff in ipairs({ -lengthX * 0.42, 0, lengthX * 0.42 }) do
 			makePart({
 				name = "BleacherSupport",
@@ -337,42 +352,39 @@ local function buildCoveredCourtAndGround(root: Folder)
 	plazaFolder.Name = "Plaza"
 	plazaFolder.Parent = root
 
-	-- Lush studded barangay ground (main south/central land up to the concrete dyke at Z = -78)
+	-- Spacious studded barangay grass island (Z = -102 dyke to Z = +138)
 	makePart({
 		name = "BarangayGrassBase",
-		size = Vector3.new(230, 4, 186),
-		cframe = CFrame.new(0, 0, 15),
+		size = Vector3.new(300, 4, 240),
+		cframe = CFrame.new(0, 0, 18),
 		color = Color3.fromRGB(91, 189, 76),
 		material = Enum.Material.Plastic,
 		topStuds = true,
 		parent = plazaFolder,
 	})
 
-	-- Perimeter barangay concrete roads around the court & leading to the footbridge
+	-- Wide perimeter barangay concrete roads
 	local roadColor = Color3.fromRGB(168, 168, 164)
-	-- North road along the dyke & Palo Sebo
 	makePart({
 		name = "BarangayRoadNorth",
-		size = Vector3.new(176, 0.25, 11),
-		cframe = CFrame.new(0, 2.02, -70),
+		size = Vector3.new(220, 0.25, 13),
+		cframe = CFrame.new(0, 2.02, -90),
 		color = roadColor,
 		material = Enum.Material.Concrete,
 		parent = plazaFolder,
 	})
-	-- South road behind Hampas Palayok
 	makePart({
 		name = "BarangayRoadSouth",
-		size = Vector3.new(164, 0.25, 10),
-		cframe = CFrame.new(0, 2.02, 70),
+		size = Vector3.new(212, 0.25, 12),
+		cframe = CFrame.new(0, 2.02, 90),
 		color = roadColor,
 		material = Enum.Material.Concrete,
 		parent = plazaFolder,
 	})
-	-- East & West side streets
-	for _, xRoad in ipairs({ -80, 80 }) do
+	for _, xRoad in ipairs({ -102, 102 }) do
 		makePart({
 			name = "BarangayRoadSide",
-			size = Vector3.new(10, 0.25, 148),
+			size = Vector3.new(12, 0.25, 192),
 			cframe = CFrame.new(xRoad, 2.02, 0),
 			color = roadColor,
 			material = Enum.Material.Concrete,
@@ -380,19 +392,19 @@ local function buildCoveredCourtAndGround(root: Folder)
 		})
 	end
 
-	-- Outer concrete apron of the Covered Court (76 x 76)
+	-- Outer concrete apron of the Covered Court (92 x 92)
 	makePart({
 		name = "CoveredCourtFloor",
 		size = GameConfig.Environment.CourtOuterSize,
 		cframe = CFrame.new(0, 2.0, 0),
-		color = Color3.fromRGB(52, 134, 122), -- Classic Filipino barangay teal-green apron
+		color = Color3.fromRGB(52, 134, 122),
 		material = Enum.Material.Concrete,
 		parent = plazaFolder,
 	})
 
-	-- Inner basketball playing floor (56 x 40 painted concrete)
-	local playW = GameConfig.Environment.CourtPlaySize.X -- 56
-	local playD = GameConfig.Environment.CourtPlaySize.Z -- 40
+	-- Inner basketball playing floor (68 x 48 painted concrete)
+	local playW = GameConfig.Environment.CourtPlaySize.X -- 68
+	local playD = GameConfig.Environment.CourtPlaySize.Z -- 48
 	makePart({
 		name = "BasketballPlaySurface",
 		size = Vector3.new(playW, 0.56, playD),
@@ -402,9 +414,9 @@ local function buildCoveredCourtAndGround(root: Folder)
 		parent = plazaFolder,
 	})
 
-	-- Crisp white court boundary lines & half-court line
+	-- Crisp white court lines
 	local lineY = 2.32
-	local lineThick = 0.45
+	local lineThick = 0.5
 	makePart({
 		name = "CourtLineN",
 		size = Vector3.new(playW + lineThick, 0.06, lineThick),
@@ -451,10 +463,10 @@ local function buildCoveredCourtAndGround(root: Folder)
 		parent = plazaFolder,
 	})
 
-	-- Center circle (blue outer ring, white trim, sunny gold center medallion)
+	-- Center circle
 	makePart({
 		name = "CenterCircleOuter",
-		size = Vector3.new(0.08, 15.2, 15.2),
+		size = Vector3.new(0.08, 17.0, 17.0),
 		cframe = CFrame.new(0, 2.31, 0) * CFrame.Angles(0, 0, math.pi / 2),
 		color = C.White,
 		material = Enum.Material.SmoothPlastic,
@@ -464,7 +476,7 @@ local function buildCoveredCourtAndGround(root: Folder)
 	})
 	makePart({
 		name = "CenterCircleBlue",
-		size = Vector3.new(0.10, 14.2, 14.2),
+		size = Vector3.new(0.10, 15.8, 15.8),
 		cframe = CFrame.new(0, 2.315, 0) * CFrame.Angles(0, 0, math.pi / 2),
 		color = C.CourtBlue,
 		material = Enum.Material.SmoothPlastic,
@@ -474,7 +486,7 @@ local function buildCoveredCourtAndGround(root: Folder)
 	})
 	makePart({
 		name = "SunMedallion",
-		size = Vector3.new(0.12, 8.2, 8.2),
+		size = Vector3.new(0.12, 9.2, 9.2),
 		cframe = CFrame.new(0, 2.32, 0) * CFrame.Angles(0, 0, math.pi / 2),
 		color = C.SunYellow,
 		material = Enum.Material.SmoothPlastic,
@@ -483,24 +495,23 @@ local function buildCoveredCourtAndGround(root: Folder)
 		parent = plazaFolder,
 	})
 
-	-- Painted Keys (West = FiestaRed, East = CourtBlue) + Free-throw circles + 3-point arcs
+	-- Painted Keys + Free-throw circles + 3-point arcs
 	for _, side in ipairs({ -1, 1 }) do
 		local keyColor = if side == -1 then C.FiestaRed else C.CourtBlue
-		local keyCenterX = side * (playW * 0.5 - 5.5)
+		local keyCenterX = side * (playW * 0.5 - 6.5)
 		makePart({
 			name = "PaintedKey_" .. tostring(side),
-			size = Vector3.new(11, 0.08, 12),
+			size = Vector3.new(13, 0.08, 14),
 			cframe = CFrame.new(keyCenterX, 2.31, 0),
 			color = keyColor,
 			material = Enum.Material.SmoothPlastic,
 			canCollide = false,
 			parent = plazaFolder,
 		})
-		-- Free-throw circle
-		local ftX = side * (playW * 0.5 - 11)
+		local ftX = side * (playW * 0.5 - 13)
 		makePart({
 			name = "FreeThrowCircle_" .. tostring(side),
-			size = Vector3.new(0.08, 10, 10),
+			size = Vector3.new(0.08, 11.5, 11.5),
 			cframe = CFrame.new(ftX, 2.305, 0) * CFrame.Angles(0, 0, math.pi / 2),
 			color = C.White,
 			material = Enum.Material.SmoothPlastic,
@@ -510,7 +521,7 @@ local function buildCoveredCourtAndGround(root: Folder)
 		})
 		makePart({
 			name = "FreeThrowInner_" .. tostring(side),
-			size = Vector3.new(0.09, 9.0, 9.0),
+			size = Vector3.new(0.09, 10.4, 10.4),
 			cframe = CFrame.new(ftX, 2.308, 0) * CFrame.Angles(0, 0, math.pi / 2),
 			color = C.CourtConcrete,
 			material = Enum.Material.Concrete,
@@ -519,10 +530,9 @@ local function buildCoveredCourtAndGround(root: Folder)
 			parent = plazaFolder,
 		})
 
-		-- Segmented white 3-point arc
-		local arcCenterX = side * (playW * 0.5 - 2.5)
-		local arcRadius = 15.5
-		local segs = 10
+		local arcCenterX = side * (playW * 0.5 - 3.0)
+		local arcRadius = 18.5
+		local segs = 12
 		for i = 0, segs - 1 do
 			local a0 = math.rad(-75 + (150 * i / segs))
 			local a1 = math.rad(-75 + (150 * (i + 1) / segs))
@@ -531,7 +541,7 @@ local function buildCoveredCourtAndGround(root: Folder)
 			local segLen = (p1 - p0).Magnitude
 			makePart({
 				name = "ThreePtArc",
-				size = Vector3.new(0.4, 0.06, segLen + 0.15),
+				size = Vector3.new(0.45, 0.06, segLen + 0.15),
 				cframe = CFrame.lookAt((p0 + p1) * 0.5, p1),
 				color = C.White,
 				material = Enum.Material.SmoothPlastic,
@@ -541,20 +551,20 @@ local function buildCoveredCourtAndGround(root: Folder)
 		end
 	end
 
-	-- Twin Basketball Hoops at opposite ends of the court
-	buildBasketballHoop(plazaFolder, Vector3.new(-25.5, 2, 0), 1)
-	buildBasketballHoop(plazaFolder, Vector3.new(25.5, 2, 0), -1)
+	-- Twin Basketball Hoops
+	buildBasketballHoop(plazaFolder, Vector3.new(-31.5, 2, 0), 1)
+	buildBasketballHoop(plazaFolder, Vector3.new(31.5, 2, 0), -1)
 
-	-- Wooden Bleachers along the court sidelines (leaving center aisles & Sari-Sari corner open)
-	buildWoodenBleachers(plazaFolder, Vector3.new(-18, 2, 23.5), 18, -1)
-	buildWoodenBleachers(plazaFolder, Vector3.new(18, 2, 23.5), 18, -1)
-	buildWoodenBleachers(plazaFolder, Vector3.new(-18, 2, -23.5), 18, 1)
+	-- Wooden Bleachers along sidelines
+	buildWoodenBleachers(plazaFolder, Vector3.new(-22, 2, 28.5), 22, -1)
+	buildWoodenBleachers(plazaFolder, Vector3.new(22, 2, 28.5), 22, -1)
+	buildWoodenBleachers(plazaFolder, Vector3.new(-22, 2, -28.5), 22, 1)
 
-	-- Classic SpawnLocation safely centered on the court facing the games & fiesta stage
+	-- Classic SpawnLocation safely centered facing games & fiesta stage
 	local spawnLoc = Instance.new("SpawnLocation")
 	spawnLoc.Name = "PlazaSpawn"
 	spawnLoc.Size = Vector3.new(10, 0.5, 10)
-	spawnLoc.CFrame = CFrame.lookAt(Vector3.new(0, 2.55, 0), Vector3.new(-24, 2.55, -24))
+	spawnLoc.CFrame = CFrame.lookAt(Vector3.new(0, 2.55, 0), Vector3.new(-30, 2.55, -30))
 	spawnLoc.Color = C.FiestaRed
 	spawnLoc.Material = Enum.Material.Plastic
 	spawnLoc.TopSurface = Enum.SurfaceType.Studs
@@ -563,47 +573,43 @@ local function buildCoveredCourtAndGround(root: Folder)
 	spawnLoc.Duration = 0
 	spawnLoc.Parent = plazaFolder
 
-	-- Steel Truss Roof Pillars & High Open-Air Striped Fiesta Canopy Roof
-	local pillarXs = { -30, -11, 11, 30 }
-	local pillarZs = { -28.5, 28.5 }
-	local pillarHeight = 22
+	-- 8 Steel Truss Roof Pillars & High Open-Air Striped Canopy Roof
+	local pillarXs = { -38, -14, 14, 38 }
+	local pillarZs = { -36, 36 }
+	local pillarHeight = 24
 
 	for _, px in ipairs(pillarXs) do
 		for _, pz in ipairs(pillarZs) do
-			-- Concrete pedestal base
 			makePart({
 				name = "TrussPedestal",
-				size = Vector3.new(2.6, 2.2, 2.6),
-				cframe = CFrame.new(px, 3.1, pz),
+				size = Vector3.new(2.8, 2.4, 2.8),
+				cframe = CFrame.new(px, 3.2, pz),
 				color = C.DykeConcrete,
 				material = Enum.Material.Concrete,
 				parent = plazaFolder,
 			})
-			-- Steel truss column
 			makePart({
 				name = "SteelTrussPillar",
-				size = Vector3.new(1.4, pillarHeight, 1.4),
+				size = Vector3.new(1.5, pillarHeight, 1.5),
 				cframe = CFrame.new(px, 2.0 + pillarHeight * 0.5, pz),
 				color = C.CourtBlue,
 				material = Enum.Material.Metal,
 				parent = plazaFolder,
 			})
 		end
-		-- Cross-court overhead steel truss beam (North to South)
 		makePart({
 			name = "CrossTrussLower",
-			size = Vector3.new(1.0, 1.0, 58),
-			cframe = CFrame.new(px, 23.2, 0),
+			size = Vector3.new(1.0, 1.0, 73),
+			cframe = CFrame.new(px, 25.2, 0),
 			color = C.CourtBlue,
 			material = Enum.Material.Metal,
 			canCollide = false,
 			parent = plazaFolder,
 		})
-		-- Arched/pitched truss rafters
 		makePart({
 			name = "TrussRafterN",
-			size = Vector3.new(0.85, 0.85, 31),
-			cframe = CFrame.new(px, 25.4, -14.5) * CFrame.Angles(math.rad(-14), 0, 0),
+			size = Vector3.new(0.9, 0.9, 38.5),
+			cframe = CFrame.new(px, 27.9, -18.2) * CFrame.Angles(math.rad(-14), 0, 0),
 			color = C.FiestaRed,
 			material = Enum.Material.Metal,
 			canCollide = false,
@@ -611,8 +617,8 @@ local function buildCoveredCourtAndGround(root: Folder)
 		})
 		makePart({
 			name = "TrussRafterS",
-			size = Vector3.new(0.85, 0.85, 31),
-			cframe = CFrame.new(px, 25.4, 14.5) * CFrame.Angles(math.rad(14), 0, 0),
+			size = Vector3.new(0.9, 0.9, 38.5),
+			cframe = CFrame.new(px, 27.9, 18.2) * CFrame.Angles(math.rad(14), 0, 0),
 			color = C.FiestaRed,
 			material = Enum.Material.Metal,
 			canCollide = false,
@@ -620,33 +626,34 @@ local function buildCoveredCourtAndGround(root: Folder)
 		})
 	end
 
-	-- Longitudinal side eaves & ridge beam
 	for _, pz in ipairs(pillarZs) do
 		makePart({
 			name = "EaveBeam",
-			size = Vector3.new(64, 1.1, 1.1),
-			cframe = CFrame.new(0, 23.4, pz),
+			size = Vector3.new(80, 1.1, 1.1),
+			cframe = CFrame.new(0, 25.4, pz),
 			color = C.CourtBlue,
 			material = Enum.Material.Metal,
 			canCollide = false,
 			parent = plazaFolder,
 		})
+		-- Glowing string lanterns along both court eaves!
+		buildStringLanterns(plazaFolder, Vector3.new(-38, 24.4, pz), Vector3.new(38, 24.4, pz), 12, 1.2)
 	end
 	makePart({
 		name = "RoofRidgeBeam",
-		size = Vector3.new(66, 1.2, 1.2),
-		cframe = CFrame.new(0, 29.0, 0),
+		size = Vector3.new(82, 1.2, 1.2),
+		cframe = CFrame.new(0, 32.0, 0),
 		color = C.SunYellow,
 		material = Enum.Material.Metal,
 		canCollide = false,
 		parent = plazaFolder,
 	})
 
-	-- High open-air translucent / striped fiesta canopy roof panels (bright & airy)
-	local panelCount = 8
-	local panelWidth = 64 / panelCount
+	-- High open-air translucent / striped fiesta canopy roof panels
+	local panelCount = 10
+	local panelWidth = 80 / panelCount
 	for i = 1, panelCount do
-		local x = -32 + (i - 0.5) * panelWidth
+		local x = -40 + (i - 0.5) * panelWidth
 		local isTranslucent = (i % 2 == 0)
 		local panelColor = if isTranslucent
 			then C.White
@@ -656,8 +663,8 @@ local function buildCoveredCourtAndGround(root: Folder)
 
 		makePart({
 			name = "CanopyPanelN_" .. tostring(i),
-			size = Vector3.new(panelWidth - 0.35, 0.35, 30.5),
-			cframe = CFrame.new(x, 26.2, -14.5) * CFrame.Angles(math.rad(-14), 0, 0),
+			size = Vector3.new(panelWidth - 0.35, 0.35, 38.2),
+			cframe = CFrame.new(x, 28.8, -18.2) * CFrame.Angles(math.rad(-14), 0, 0),
 			color = panelColor,
 			material = Enum.Material.SmoothPlastic,
 			transparency = panelTrans,
@@ -666,8 +673,8 @@ local function buildCoveredCourtAndGround(root: Folder)
 		})
 		makePart({
 			name = "CanopyPanelS_" .. tostring(i),
-			size = Vector3.new(panelWidth - 0.35, 0.35, 30.5),
-			cframe = CFrame.new(x, 26.2, 14.5) * CFrame.Angles(math.rad(14), 0, 0),
+			size = Vector3.new(panelWidth - 0.35, 0.35, 38.2),
+			cframe = CFrame.new(x, 28.8, 18.2) * CFrame.Angles(math.rad(14), 0, 0),
 			color = panelColor,
 			material = Enum.Material.SmoothPlastic,
 			transparency = panelTrans,
@@ -676,61 +683,119 @@ local function buildCoveredCourtAndGround(root: Folder)
 		})
 	end
 
-	-- Dense crisscrossing fiesta banderitas strung across the covered court roof trusses
-	local trussY = 22.4
-	buildBanderitasString(plazaFolder, Vector3.new(-30, trussY, -28.5), Vector3.new(30, trussY, 28.5), 18, 2.4)
-	buildBanderitasString(plazaFolder, Vector3.new(30, trussY, -28.5), Vector3.new(-30, trussY, 28.5), 18, 2.4)
-	buildBanderitasString(plazaFolder, Vector3.new(-30, trussY, -28.5), Vector3.new(30, trussY, -28.5), 14, 1.8)
-	buildBanderitasString(plazaFolder, Vector3.new(-30, trussY, 28.5), Vector3.new(30, trussY, 28.5), 14, 1.8)
-	buildBanderitasString(plazaFolder, Vector3.new(-11, trussY, -28.5), Vector3.new(-11, trussY, 28.5), 14, 2.0)
-	buildBanderitasString(plazaFolder, Vector3.new(11, trussY, -28.5), Vector3.new(11, trussY, 28.5), 14, 2.0)
-	buildBanderitasString(plazaFolder, Vector3.new(-30, trussY, 0), Vector3.new(30, trussY, 0), 16, 2.1)
+	-- Extra dense crisscrossing fiesta banderitas across the covered court trusses
+	local trussY = 24.4
+	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, -36), Vector3.new(38, trussY, 36), 22, 2.8)
+	buildBanderitasString(plazaFolder, Vector3.new(38, trussY, -36), Vector3.new(-38, trussY, 36), 22, 2.8)
+	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, -36), Vector3.new(38, trussY, -36), 18, 2.0)
+	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, 36), Vector3.new(38, trussY, 36), 18, 2.0)
+	buildBanderitasString(plazaFolder, Vector3.new(-14, trussY, -36), Vector3.new(-14, trussY, 36), 16, 2.2)
+	buildBanderitasString(plazaFolder, Vector3.new(14, trussY, -36), Vector3.new(14, trussY, 36), 16, 2.2)
+	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, 0), Vector3.new(38, trussY, 0), 18, 2.2)
+	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, -18), Vector3.new(38, trussY, 18), 18, 2.4)
+	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, 18), Vector3.new(38, trussY, -18), 18, 2.4)
 end
 
 -- ============================================================================
--- 2. RIVER, SLOPED CONCRETE DYKE, BARANGAY FOOTBRIDGE & LOOKOUT PLAZA
+-- 2. WIDE RIVER, SLOPED CONCRETE DYKE, FOOTBRIDGE & SCENIC LOOKOUT
 -- ============================================================================
+local function buildMarketStall(parent: Instance, originCF: CFrame, stallTitle: string, canopyColor: Color3)
+	local stall = Instance.new("Folder")
+	stall.Name = "MarketStall"
+	stall.Parent = parent
+
+	-- Counter table
+	makePart({
+		name = "StallTable",
+		size = Vector3.new(9, 3.2, 4.5),
+		cframe = originCF * CFrame.new(0, 1.6, 0),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = stall,
+	})
+	makePart({
+		name = "TableCloth",
+		size = Vector3.new(9.2, 0.35, 4.7),
+		cframe = originCF * CFrame.new(0, 3.25, 0),
+		color = C.Cream,
+		material = Enum.Material.SmoothPlastic,
+		parent = stall,
+	})
+	-- Corner poles & striped fiesta canopy
+	for _, px in ipairs({ -4.2, 4.2 }) do
+		for _, pz in ipairs({ -2.0, 2.0 }) do
+			makePart({
+				name = "StallPole",
+				size = Vector3.new(0.45, 7.6, 0.45),
+				cframe = originCF * CFrame.new(px, 3.8, pz),
+				color = C.Bamboo,
+				material = Enum.Material.Wood,
+				parent = stall,
+			})
+		end
+	end
+	local canopy = makePart({
+		name = "StallCanopy",
+		size = Vector3.new(10.2, 0.55, 6.2),
+		cframe = originCF * CFrame.new(0, 7.8, 0) * CFrame.Angles(math.rad(10), 0, 0),
+		color = canopyColor,
+		material = Enum.Material.SmoothPlastic,
+		parent = stall,
+	})
+	-- Colorful food bowls / fiesta treats on table
+	for i, bowlColor in ipairs({ C.SunYellow, C.FiestaRed, C.LeafGreen, C.SkyBlue }) do
+		makePart({
+			name = "FoodBowl_" .. tostring(i),
+			size = Vector3.new(1.1, 0.9, 1.1),
+			cframe = originCF * CFrame.new(-3.0 + (i - 1) * 2.0, 3.8, -0.5),
+			color = bowlColor,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = stall,
+		})
+	end
+	createSignBillboard(canopy, stallTitle, "FIESTA TREATS!", canopyColor, 2.2, 190, 56)
+end
+
 local function buildRiverDykeAndFootbridge(root: Folder)
 	local riverFolder = Instance.new("Folder")
 	riverFolder.Name = "RiverAndBridge"
 	riverFolder.Parent = root
 
-	local dykeZ = GameConfig.Environment.DykeZ -- -78
-	local riverZ = GameConfig.Environment.RiverCenterZ -- -98
-	local riverW = GameConfig.Environment.RiverWidth -- 28
-	local spanX = 250
+	local dykeZ = GameConfig.Environment.DykeZ -- -102
+	local riverZ = GameConfig.Environment.RiverCenterZ -- -124
+	local riverW = GameConfig.Environment.RiverWidth -- 34
+	local spanX = 310
 
-	-- Sloped concrete dyke embankment on the barangay side (Z = -78 to -85)
+	-- Sloped concrete dyke embankment
 	makePart({
 		name = "ConcreteDykeSlope",
-		size = Vector3.new(spanX, 1.6, 10.5),
-		cframe = CFrame.new(0, -0.3, dykeZ - 3.6) * CFrame.Angles(math.rad(-28), 0, 0),
+		size = Vector3.new(spanX, 1.6, 11.5),
+		cframe = CFrame.new(0, -0.3, dykeZ - 4.0) * CFrame.Angles(math.rad(-28), 0, 0),
 		color = C.DykeConcrete,
 		material = Enum.Material.Concrete,
 		parent = riverFolder,
 	})
-	-- Low concrete parapet ledge along the top of the dyke (with opening for footbridge at X = -7..+7)
 	makePart({
 		name = "DykeParapetWest",
-		size = Vector3.new(112, 2.2, 1.5),
-		cframe = CFrame.new(-63, 3.1, dykeZ),
+		size = Vector3.new(142, 2.2, 1.6),
+		cframe = CFrame.new(-78, 3.1, dykeZ),
 		color = Color3.fromRGB(194, 190, 180),
 		material = Enum.Material.Concrete,
 		parent = riverFolder,
 	})
 	makePart({
 		name = "DykeParapetEast",
-		size = Vector3.new(112, 2.2, 1.5),
-		cframe = CFrame.new(63, 3.1, dykeZ),
+		size = Vector3.new(142, 2.2, 1.6),
+		cframe = CFrame.new(78, 3.1, dykeZ),
 		color = Color3.fromRGB(194, 190, 180),
 		material = Enum.Material.Concrete,
 		parent = riverFolder,
 	})
-	-- Festive red/blue cap stripe along the parapet
-	for _, xCenter in ipairs({ -63, 63 }) do
+	for _, xCenter in ipairs({ -78, 78 }) do
 		makePart({
 			name = "DykeParapetCap",
-			size = Vector3.new(112, 0.35, 1.7),
+			size = Vector3.new(142, 0.35, 1.8),
 			cframe = CFrame.new(xCenter, 4.3, dykeZ),
 			color = C.SkyBlue,
 			material = Enum.Material.SmoothPlastic,
@@ -738,10 +803,10 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 		})
 	end
 
-	-- Shallow riverbed & translucent running river water
+	-- Shallow river bed & translucent water
 	makePart({
 		name = "RiverBed",
-		size = Vector3.new(spanX + 10, 1.2, riverW + 10),
+		size = Vector3.new(spanX + 10, 1.2, riverW + 12),
 		cframe = CFrame.new(0, -4.4, riverZ),
 		color = Color3.fromRGB(76, 98, 92),
 		material = Enum.Material.Slate,
@@ -749,7 +814,7 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 	})
 	makePart({
 		name = "RiverWaterSurface",
-		size = Vector3.new(spanX + 10, 0.9, riverW + 6),
+		size = Vector3.new(spanX + 10, 0.9, riverW + 8),
 		cframe = CFrame.new(0, -1.9, riverZ),
 		color = C.RiverBlue,
 		material = Enum.Material.Glass,
@@ -757,7 +822,6 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 		canCollide = false,
 		parent = riverFolder,
 	})
-	-- Subtle glowing under-layer for lively tropical sunlight reflection
 	makePart({
 		name = "RiverWaterSheen",
 		size = Vector3.new(spanX + 10, 0.2, riverW),
@@ -769,13 +833,13 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 		parent = riverFolder,
 	})
 
-	-- Animated current foam strips drifting smoothly along the river
-	for i = 1, 14 do
-		local fx = -110 + (i - 1) * 16.5
-		local fz = riverZ + ((i % 5) - 2) * 4.8
+	-- Animated current foam strips
+	for i = 1, 18 do
+		local fx = -140 + (i - 1) * 16.0
+		local fz = riverZ + ((i % 5) - 2) * 5.6
 		local foam = makePart({
 			name = "RiverFoam_" .. tostring(i),
-			size = Vector3.new(7.5 + (i % 3) * 2.5, 0.12, 0.85),
+			size = Vector3.new(8.0 + (i % 3) * 2.5, 0.12, 0.9),
 			cframe = CFrame.new(fx, -1.42, fz),
 			color = C.White,
 			material = Enum.Material.Neon,
@@ -789,26 +853,26 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 			z = fz,
 			y = -1.42,
 			speed = 5.5 + (i % 3) * 1.4,
-			span = 220,
+			span = 280,
 		})
 	end
 
-	-- Rocky banks along both edges of the river
+	-- Rocky banks
 	local rockColor = Color3.fromRGB(132, 130, 124)
-	for i = -10, 10 do
-		local rx = i * 11
-		if math.abs(rx) > 9 then
+	for i = -12, 12 do
+		local rx = i * 11.5
+		if math.abs(rx) > 10 then
 			makePart({
 				name = "BankRockSouth",
-				size = Vector3.new(3.8 + (math.abs(i) % 3), 2.4, 3.2),
-				cframe = CFrame.new(rx, -1.7, dykeZ - 7.5) * CFrame.Angles(0, i * 0.6, 0),
+				size = Vector3.new(4.0 + (math.abs(i) % 3), 2.5, 3.4),
+				cframe = CFrame.new(rx, -1.7, dykeZ - 8.2) * CFrame.Angles(0, i * 0.6, 0),
 				color = rockColor,
 				material = Enum.Material.Slate,
 				parent = riverFolder,
 			})
 			makePart({
 				name = "BankRockNorth",
-				size = Vector3.new(4.2 + (math.abs(i) % 2), 2.8, 3.5),
+				size = Vector3.new(4.4 + (math.abs(i) % 2), 2.9, 3.6),
 				cframe = CFrame.new(rx + 2, -1.5, riverZ - riverW * 0.5 - 1.5) * CFrame.Angles(0, i * 0.9, 0),
 				color = rockColor,
 				material = Enum.Material.Slate,
@@ -817,11 +881,11 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 		end
 	end
 
-	-- Opposite Bank & Scenic Lookout Plaza (Z = -112 to -142)
+	-- Opposite Bank & Spacious Lookout Plaza
 	makePart({
 		name = "OppositeBankSlope",
-		size = Vector3.new(spanX, 1.6, 9.5),
-		cframe = CFrame.new(0, -0.3, -112.5) * CFrame.Angles(math.rad(28), 0, 0),
+		size = Vector3.new(spanX, 1.6, 10.5),
+		cframe = CFrame.new(0, -0.3, -141.5) * CFrame.Angles(math.rad(28), 0, 0),
 		color = Color3.fromRGB(116, 152, 86),
 		material = Enum.Material.Plastic,
 		topStuds = true,
@@ -829,39 +893,37 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 	})
 	makePart({
 		name = "OppositeBankGrass",
-		size = Vector3.new(230, 4, 32),
-		cframe = CFrame.new(0, 0, -130),
+		size = Vector3.new(300, 4, 42),
+		cframe = CFrame.new(0, 0, -164),
 		color = Color3.fromRGB(91, 189, 76),
 		material = Enum.Material.Plastic,
 		topStuds = true,
 		parent = riverFolder,
 	})
 
-	-- Mini Lookout Plaza on opposite bank
-	local lookout = GameConfig.Environment.LookoutPos -- (0, 2, -124)
+	local lookout = GameConfig.Environment.LookoutPos -- (0, 2, -156)
 	makePart({
 		name = "LookoutPlazaDeck",
-		size = Vector3.new(32, 0.5, 18),
+		size = Vector3.new(44, 0.5, 22),
 		cframe = CFrame.new(lookout.X, 2.05, lookout.Z),
 		color = C.Cream,
 		material = Enum.Material.Plastic,
 		topStuds = true,
 		parent = riverFolder,
 	})
-	-- Lookout fiesta banner arch & lantern posts
-	for _, xOff in ipairs({ -11, 11 }) do
+	for _, xOff in ipairs({ -15, 15 }) do
 		makePart({
 			name = "LookoutPost",
-			size = Vector3.new(1.1, 13, 1.1),
-			cframe = CFrame.new(lookout.X + xOff, 8.5, lookout.Z - 6),
+			size = Vector3.new(1.1, 14, 1.1),
+			cframe = CFrame.new(lookout.X + xOff, 9.0, lookout.Z - 7),
 			color = C.WarmWood,
 			material = Enum.Material.Wood,
 			parent = riverFolder,
 		})
 		makePart({
 			name = "LookoutLantern",
-			size = Vector3.new(2.2, 2.2, 2.2),
-			cframe = CFrame.new(lookout.X + xOff, 15.6, lookout.Z - 6),
+			size = Vector3.new(2.4, 2.4, 2.4),
+			cframe = CFrame.new(lookout.X + xOff, 16.6, lookout.Z - 7),
 			color = C.SunYellow,
 			material = Enum.Material.Neon,
 			shape = Enum.PartType.Ball,
@@ -871,73 +933,74 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 	end
 	local bannerBar = makePart({
 		name = "LookoutBannerBar",
-		size = Vector3.new(23, 1.0, 1.0),
-		cframe = CFrame.new(lookout.X, 14.5, lookout.Z - 6),
+		size = Vector3.new(31, 1.0, 1.0),
+		cframe = CFrame.new(lookout.X, 15.2, lookout.Z - 7),
 		color = C.FiestaRed,
 		material = Enum.Material.SmoothPlastic,
 		canCollide = false,
 		parent = riverFolder,
 	})
-	createSignBillboard(bannerBar, "BARANGAY LOOKOUT", "MABUHAY SA FIESTA!", C.SkyBlue, 2.6, 260, 74)
-	buildBanderitasString(riverFolder, Vector3.new(-11, 14.2, lookout.Z - 6), Vector3.new(11, 14.2, lookout.Z - 6), 10, 1.6)
+	createSignBillboard(bannerBar, "BARANGAY LOOKOUT", "MABUHAY SA FIESTA!", C.SkyBlue, 2.8, 270, 76)
+	buildBanderitasString(riverFolder, Vector3.new(-15, 15.0, lookout.Z - 7), Vector3.new(15, 15.0, lookout.Z - 7), 12, 1.6)
+	buildStringLanterns(riverFolder, Vector3.new(-15, 14.2, lookout.Z - 7), Vector3.new(15, 14.2, lookout.Z - 7), 8, 1.2)
 
-	-- Lookout park benches
-	for _, xOff in ipairs({ -9, 9 }) do
+	-- Lookout benches & fiesta food stall
+	for _, xOff in ipairs({ -12, 12 }) do
 		makePart({
 			name = "LookoutBenchSeat",
-			size = Vector3.new(7, 0.5, 2.2),
-			cframe = CFrame.new(lookout.X + xOff, 3.6, lookout.Z - 2.5),
+			size = Vector3.new(8, 0.5, 2.2),
+			cframe = CFrame.new(lookout.X + xOff, 3.6, lookout.Z - 3.5),
 			color = C.WarmWood,
 			material = Enum.Material.WoodPlanks,
 			parent = riverFolder,
 		})
 		makePart({
 			name = "LookoutBenchBack",
-			size = Vector3.new(7, 1.8, 0.45),
-			cframe = CFrame.new(lookout.X + xOff, 4.6, lookout.Z - 3.5),
+			size = Vector3.new(8, 1.8, 0.45),
+			cframe = CFrame.new(lookout.X + xOff, 4.6, lookout.Z - 4.5),
 			color = C.WarmWood,
 			material = Enum.Material.WoodPlanks,
 			parent = riverFolder,
 		})
 	end
+	buildMarketStall(riverFolder, CFrame.new(lookout.X + 26, 2, lookout.Z + 1) * CFrame.Angles(0, math.rad(165), 0), "HALO-HALO!", C.SkyBlue)
+	buildMarketStall(riverFolder, CFrame.new(lookout.X - 26, 2, lookout.Z + 1) * CFrame.Angles(0, math.rad(-165), 0), "KWEK-KWEK!", C.FiestaRed)
 
-	-- Arched / Raised Barangay Footbridge (X = 0, Z = -76 to -115)
+	-- Arched / Raised Barangay Footbridge (X = 0, Z = -100 to -146)
 	local bx = GameConfig.Environment.BridgeCenterX
-	local deckWidth = 11
-	local deckTopY = 6.0
+	local deckWidth = 12
+	local deckTopY = 6.2
 
-	-- South & North walkable ramps
 	makePart({
 		name = "BridgeRampSouth",
-		size = Vector3.new(deckWidth, 0.8, 12.6),
-		cframe = CFrame.new(bx, 4.0, -82.2) * CFrame.Angles(math.rad(19), 0, 0),
+		size = Vector3.new(deckWidth, 0.8, 13.5),
+		cframe = CFrame.new(bx, 4.1, -106.5) * CFrame.Angles(math.rad(18), 0, 0),
 		color = C.DykeConcrete,
 		material = Enum.Material.Concrete,
 		parent = riverFolder,
 	})
 	makePart({
 		name = "BridgeCenterDeck",
-		size = Vector3.new(deckWidth, 0.9, 17.5),
-		cframe = CFrame.new(bx, deckTopY, -96.5),
+		size = Vector3.new(deckWidth, 0.9, 22.0),
+		cframe = CFrame.new(bx, deckTopY, -123.5),
 		color = C.DykeConcrete,
 		material = Enum.Material.Concrete,
 		parent = riverFolder,
 	})
 	makePart({
 		name = "BridgeRampNorth",
-		size = Vector3.new(deckWidth, 0.8, 12.6),
-		cframe = CFrame.new(bx, 4.0, -110.8) * CFrame.Angles(math.rad(-19), 0, 0),
+		size = Vector3.new(deckWidth, 0.8, 13.5),
+		cframe = CFrame.new(bx, 4.1, -140.5) * CFrame.Angles(math.rad(-18), 0, 0),
 		color = C.DykeConcrete,
 		material = Enum.Material.Concrete,
 		parent = riverFolder,
 	})
 
-	-- Bridge concrete piers in the river
-	for _, pz in ipairs({ -88.5, -104.5 }) do
-		for _, px in ipairs({ bx - 4.4, bx + 4.4 }) do
+	for _, pz in ipairs({ -114, -133 }) do
+		for _, px in ipairs({ bx - 4.8, bx + 4.8 }) do
 			makePart({
 				name = "BridgePier",
-				size = Vector3.new(1.8, 11, 1.8),
+				size = Vector3.new(1.9, 11.5, 1.9),
 				cframe = CFrame.new(px, 0.8, pz),
 				color = C.DykeConcrete,
 				material = Enum.Material.Concrete,
@@ -946,48 +1009,47 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 		end
 	end
 
-	-- Painted steel railings, arch trusses, warm lanterns & overhead banderitas along the footbridge
 	for _, side in ipairs({ -1, 1 }) do
 		local rx = bx + side * (deckWidth * 0.5 - 0.35)
-		-- Center span handrail
 		makePart({
 			name = "BridgeRailCenter",
-			size = Vector3.new(0.4, 0.4, 17.5),
-			cframe = CFrame.new(rx, deckTopY + 3.1, -96.5),
+			size = Vector3.new(0.4, 0.4, 22.0),
+			cframe = CFrame.new(rx, deckTopY + 3.1, -123.5),
 			color = C.FiestaRed,
 			material = Enum.Material.Metal,
 			parent = riverFolder,
 		})
 		makePart({
 			name = "BridgeMidRailCenter",
-			size = Vector3.new(0.28, 0.28, 17.5),
-			cframe = CFrame.new(rx, deckTopY + 1.6, -96.5),
+			size = Vector3.new(0.28, 0.28, 22.0),
+			cframe = CFrame.new(rx, deckTopY + 1.6, -123.5),
 			color = C.CourtBlue,
 			material = Enum.Material.Metal,
 			parent = riverFolder,
 		})
-		-- Ramp handrails
 		makePart({
 			name = "BridgeRailSouth",
-			size = Vector3.new(0.4, 0.4, 12.6),
-			cframe = CFrame.new(rx, 7.0, -82.2) * CFrame.Angles(math.rad(19), 0, 0),
+			size = Vector3.new(0.4, 0.4, 13.5),
+			cframe = CFrame.new(rx, 7.1, -106.5) * CFrame.Angles(math.rad(18), 0, 0),
 			color = C.FiestaRed,
 			material = Enum.Material.Metal,
 			parent = riverFolder,
 		})
 		makePart({
 			name = "BridgeRailNorth",
-			size = Vector3.new(0.4, 0.4, 12.6),
-			cframe = CFrame.new(rx, 7.0, -110.8) * CFrame.Angles(math.rad(-19), 0, 0),
+			size = Vector3.new(0.4, 0.4, 13.5),
+			cframe = CFrame.new(rx, 7.1, -140.5) * CFrame.Angles(math.rad(-18), 0, 0),
 			color = C.FiestaRed,
 			material = Enum.Material.Metal,
 			parent = riverFolder,
 		})
 
-		-- Vertical posts + overhead arch lanterns
-		for _, pz in ipairs({ -77, -88, -96.5, -105, -116 }) do
-			local postBaseY = if math.abs(pz + 96.5) <= 9 then deckTopY else 2.2
-			local postH = if math.abs(pz + 96.5) <= 9 then 10.5 else 11.5
+		-- Glowing string lanterns along both bridge sides
+		buildStringLanterns(riverFolder, Vector3.new(rx, 15.8, -113), Vector3.new(rx, 15.8, -134), 6, 1.0)
+
+		for _, pz in ipairs({ -101, -113, -123.5, -134, -146 }) do
+			local postBaseY = if math.abs(pz + 123.5) <= 11 then deckTopY else 2.2
+			local postH = if math.abs(pz + 123.5) <= 11 then 10.5 else 11.5
 			makePart({
 				name = "BridgeArchPost",
 				size = Vector3.new(0.6, postH, 0.6),
@@ -998,7 +1060,7 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 			})
 			makePart({
 				name = "BridgeLantern",
-				size = Vector3.new(1.5, 1.5, 1.5),
+				size = Vector3.new(1.55, 1.55, 1.55),
 				cframe = CFrame.new(rx, postBaseY + postH + 0.8, pz),
 				color = C.SunYellow,
 				material = Enum.Material.Neon,
@@ -1009,8 +1071,7 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 		end
 	end
 
-	-- Overhead bridge crossbars & crisscrossing banderitas
-	for _, pz in ipairs({ -88, -96.5, -105 }) do
+	for _, pz in ipairs({ -113, -123.5, -134 }) do
 		makePart({
 			name = "BridgeOverheadArch",
 			size = Vector3.new(deckWidth, 0.65, 0.65),
@@ -1021,16 +1082,16 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 			parent = riverFolder,
 		})
 	end
-	buildBanderitasString(riverFolder, Vector3.new(bx - 5, 13.5, -77), Vector3.new(bx + 5, 16.0, -88), 7, 1.2)
-	buildBanderitasString(riverFolder, Vector3.new(bx + 5, 13.5, -77), Vector3.new(bx - 5, 16.0, -88), 7, 1.2)
-	buildBanderitasString(riverFolder, Vector3.new(bx - 5, 16.0, -88), Vector3.new(bx + 5, 16.0, -105), 9, 1.4)
-	buildBanderitasString(riverFolder, Vector3.new(bx + 5, 16.0, -88), Vector3.new(bx - 5, 16.0, -105), 9, 1.4)
-	buildBanderitasString(riverFolder, Vector3.new(bx - 5, 16.0, -105), Vector3.new(bx + 5, 13.5, -116), 7, 1.2)
-	buildBanderitasString(riverFolder, Vector3.new(bx + 5, 16.0, -105), Vector3.new(bx - 5, 13.5, -116), 7, 1.2)
+	buildBanderitasString(riverFolder, Vector3.new(bx - 5.5, 13.5, -101), Vector3.new(bx + 5.5, 16.2, -113), 8, 1.2)
+	buildBanderitasString(riverFolder, Vector3.new(bx + 5.5, 13.5, -101), Vector3.new(bx - 5.5, 16.2, -113), 8, 1.2)
+	buildBanderitasString(riverFolder, Vector3.new(bx - 5.5, 16.2, -113), Vector3.new(bx + 5.5, 16.2, -134), 10, 1.4)
+	buildBanderitasString(riverFolder, Vector3.new(bx + 5.5, 16.2, -113), Vector3.new(bx - 5.5, 16.2, -134), 10, 1.4)
+	buildBanderitasString(riverFolder, Vector3.new(bx - 5.5, 16.2, -134), Vector3.new(bx + 5.5, 13.5, -146), 8, 1.2)
+	buildBanderitasString(riverFolder, Vector3.new(bx + 5.5, 16.2, -134), Vector3.new(bx - 5.5, 13.5, -146), 8, 1.2)
 end
 
 -- ============================================================================
--- 3. CLASSIC FILIPINO HOUSES, FIESTA STAGE, TRICYCLES & STREET DRESSING
+-- 3. FILIPINO HOUSES WITH BUNTING, FIESTA STAGE, MARKET STALLS & STREETS
 -- ============================================================================
 local function buildFilipinoHouse(
 	parent: Instance,
@@ -1043,11 +1104,10 @@ local function buildFilipinoHouse(
 	houseFolder.Name = if isBahayNaBato then "BahayNaBato" else "BarangayHouse"
 	houseFolder.Parent = parent
 
-	local width = if isBahayNaBato then 18 else 14
+	local width = if isBahayNaBato then 19 else 15
 	local depth = if isBahayNaBato then 14 else 11
 	local groundH = 8.5
 
-	-- Ground floor (stone/concrete base for bahay na bato, painted concrete for barangay house)
 	makePart({
 		name = "GroundFloor",
 		size = Vector3.new(width, groundH, depth),
@@ -1058,7 +1118,6 @@ local function buildFilipinoHouse(
 		parent = houseFolder,
 	})
 
-	-- Front wooden door
 	makePart({
 		name = "FrontDoor",
 		size = Vector3.new(3.4, 6.2, 0.5),
@@ -1068,7 +1127,6 @@ local function buildFilipinoHouse(
 		parent = houseFolder,
 	})
 
-	-- Front porch deck + awning + potted plants
 	makePart({
 		name = "FrontPorch",
 		size = Vector3.new(width * 0.72, 0.8, 3.8),
@@ -1078,7 +1136,6 @@ local function buildFilipinoHouse(
 		parent = houseFolder,
 	})
 	for _, px in ipairs({ -width * 0.3, width * 0.3 }) do
-		-- Terracotta pot + leafy shrub
 		makePart({
 			name = "PlantPot",
 			size = Vector3.new(1.3, 1.5, 1.5),
@@ -1100,7 +1157,6 @@ local function buildFilipinoHouse(
 		})
 	end
 
-	-- Capiz-style window grids on ground floor
 	for _, wx in ipairs({ -width * 0.3, width * 0.3 }) do
 		makePart({
 			name = "WindowFrame",
@@ -1123,7 +1179,6 @@ local function buildFilipinoHouse(
 
 	local roofBaseY = groundH
 	if isBahayNaBato then
-		-- Overhanging wooden second story (Volada) with capiz window row & balcony
 		local upperH = 7.8
 		local upperW = width + 2.4
 		local upperD = depth + 2.4
@@ -1135,8 +1190,7 @@ local function buildFilipinoHouse(
 			material = Enum.Material.WoodPlanks,
 			parent = houseFolder,
 		})
-		-- Capiz window band along front facade
-		for _, wx in ipairs({ -6.0, -2.0, 2.0, 6.0 }) do
+		for _, wx in ipairs({ -6.4, -2.1, 2.1, 6.4 }) do
 			makePart({
 				name = "UpperCapizWindow",
 				size = Vector3.new(3.1, 3.6, 0.45),
@@ -1156,10 +1210,9 @@ local function buildFilipinoHouse(
 				parent = houseFolder,
 			})
 		end
-		-- Front balcony railing
 		makePart({
 			name = "BalconyRail",
-			size = Vector3.new(10, 1.4, 0.4),
+			size = Vector3.new(10.5, 1.4, 0.4),
 			cframe = originCF * CFrame.new(0, groundH + 1.2, -upperD * 0.5 - 1.2),
 			color = C.WarmWood,
 			material = Enum.Material.Wood,
@@ -1168,7 +1221,6 @@ local function buildFilipinoHouse(
 		roofBaseY = groundH + upperH
 	end
 
-	-- Pitched corrugated roof (two sloped panels + ridge cap)
 	local roofW = (if isBahayNaBato then width + 4.4 else width + 2.8)
 	local roofSlopeD = (if isBahayNaBato then depth * 0.68 else depth * 0.66)
 	makePart({
@@ -1195,6 +1247,16 @@ local function buildFilipinoHouse(
 		material = Enum.Material.SmoothPlastic,
 		parent = houseFolder,
 	})
+
+	-- Festive colorful fiesta bunting strung across the house front eaves!
+	local frontEaveZ = -roofSlopeD * 0.85
+	buildBanderitasString(
+		houseFolder,
+		(originCF * CFrame.new(-roofW * 0.45, roofBaseY + 0.7, frontEaveZ)).Position,
+		(originCF * CFrame.new(roofW * 0.45, roofBaseY + 0.7, frontEaveZ)).Position,
+		7,
+		1.0
+	)
 end
 
 local function buildTricycle(parent: Instance, originCF: CFrame, paintColor: Color3)
@@ -1202,7 +1264,6 @@ local function buildTricycle(parent: Instance, originCF: CFrame, paintColor: Col
 	trike.Name = "BarangayTricycle"
 	trike.Parent = parent
 
-	-- Motorcycle body (left side)
 	makePart({
 		name = "MotoBody",
 		size = Vector3.new(1.4, 1.5, 5.4),
@@ -1228,8 +1289,6 @@ local function buildTricycle(parent: Instance, originCF: CFrame, paintColor: Col
 		canCollide = false,
 		parent = trike,
 	})
-
-	-- Chunky painted sidecar cab (right side)
 	makePart({
 		name = "SidecarBase",
 		size = Vector3.new(3.4, 2.2, 5.2),
@@ -1248,7 +1307,6 @@ local function buildTricycle(parent: Instance, originCF: CFrame, paintColor: Col
 		transparency = 0.35,
 		parent = trike,
 	})
-	-- Sidecar roof canopy & support rods
 	makePart({
 		name = "SidecarRoof",
 		size = Vector3.new(5.6, 0.45, 5.8),
@@ -1267,8 +1325,6 @@ local function buildTricycle(parent: Instance, originCF: CFrame, paintColor: Col
 			parent = trike,
 		})
 	end
-
-	-- 3 Wheels
 	for _, wOffset in ipairs({
 		Vector3.new(-1.8, 0.9, -2.0),
 		Vector3.new(-1.8, 0.9, 2.0),
@@ -1291,50 +1347,46 @@ local function buildFiestaStage(root: Folder)
 	stageFolder.Name = "FiestaStage"
 	stageFolder.Parent = root
 
-	local pos = GameConfig.Environment.StagePos -- (-46, 2, -46)
+	local pos = GameConfig.Environment.StagePos -- (-62, 2, -62)
 	local stageCF = CFrame.lookAt(pos, Vector3.new(0, pos.Y, 0))
 
-	-- Elevated stage platform
 	makePart({
 		name = "StageDeck",
-		size = Vector3.new(24, 3.2, 13),
+		size = Vector3.new(26, 3.2, 14),
 		cframe = stageCF * CFrame.new(0, 1.6, 0),
 		color = C.WarmWood,
 		material = Enum.Material.WoodPlanks,
 		parent = stageFolder,
 	})
-	-- Festive front skirt
 	makePart({
 		name = "StageSkirt",
-		size = Vector3.new(24.2, 2.8, 0.4),
-		cframe = stageCF * CFrame.new(0, 1.4, -6.55),
+		size = Vector3.new(26.2, 2.8, 0.4),
+		cframe = stageCF * CFrame.new(0, 1.4, -7.05),
 		color = C.FiestaRed,
 		material = Enum.Material.SmoothPlastic,
 		parent = stageFolder,
 	})
-	-- Front access steps
 	makePart({
 		name = "StageStep1",
-		size = Vector3.new(7, 1.0, 2.2),
-		cframe = stageCF * CFrame.new(0, 0.5, -8.5),
+		size = Vector3.new(8, 1.0, 2.2),
+		cframe = stageCF * CFrame.new(0, 0.5, -9.0),
 		color = C.DykeConcrete,
 		material = Enum.Material.Concrete,
 		parent = stageFolder,
 	})
 	makePart({
 		name = "StageStep2",
-		size = Vector3.new(7, 2.0, 1.8),
-		cframe = stageCF * CFrame.new(0, 1.0, -7.2),
+		size = Vector3.new(8, 2.0, 1.8),
+		cframe = stageCF * CFrame.new(0, 1.0, -7.7),
 		color = C.DykeConcrete,
 		material = Enum.Material.Concrete,
 		parent = stageFolder,
 	})
 
-	-- Colorful stage backdrop wall with "MALIGAYANG FIESTA!" SurfaceGui & BillboardGui
 	local backdrop = makePart({
 		name = "StageBackdrop",
-		size = Vector3.new(22, 11, 1.2),
-		cframe = stageCF * CFrame.new(0, 8.7, 5.4),
+		size = Vector3.new(24, 11.5, 1.2),
+		cframe = stageCF * CFrame.new(0, 8.9, 5.8),
 		color = C.CourtBlue,
 		material = Enum.Material.SmoothPlastic,
 		parent = stageFolder,
@@ -1382,14 +1434,13 @@ local function buildFiestaStage(root: Folder)
 	bannerSub.TextScaled = true
 	bannerSub.Parent = bannerBg
 
-	createSignBillboard(backdrop, "MALIGAYANG FIESTA!", "LIVE BARANGAY STAGE!", C.FiestaRed, 7.6, 280, 78)
+	createSignBillboard(backdrop, "MALIGAYANG FIESTA!", "LIVE BARANGAY STAGE!", C.FiestaRed, 7.8, 280, 78)
 
-	-- Stage canopy posts & roof
-	for _, sx in ipairs({ -10.5, 10.5 }) do
+	for _, sx in ipairs({ -11.5, 11.5 }) do
 		makePart({
 			name = "StagePost",
-			size = Vector3.new(1.0, 12.5, 1.0),
-			cframe = stageCF * CFrame.new(sx, 9.4, -5.2),
+			size = Vector3.new(1.0, 12.8, 1.0),
+			cframe = stageCF * CFrame.new(sx, 9.6, -5.6),
 			color = C.SunYellow,
 			material = Enum.Material.Metal,
 			parent = stageFolder,
@@ -1397,28 +1448,27 @@ local function buildFiestaStage(root: Folder)
 	end
 	makePart({
 		name = "StageCanopy",
-		size = Vector3.new(24, 0.6, 13.5),
-		cframe = stageCF * CFrame.new(0, 15.6, 0.2) * CFrame.Angles(math.rad(-6), 0, 0),
+		size = Vector3.new(26, 0.6, 14.5),
+		cframe = stageCF * CFrame.new(0, 16.0, 0.2) * CFrame.Angles(math.rad(-6), 0, 0),
 		color = C.SunYellow,
 		material = Enum.Material.SmoothPlastic,
 		parent = stageFolder,
 	})
 
-	-- Twin Fiesta Speaker Stacks on left and right of stage
-	for _, sx in ipairs({ -9.2, 9.2 }) do
+	for _, sx in ipairs({ -10.0, 10.0 }) do
 		makePart({
 			name = "SpeakerBox",
-			size = Vector3.new(3.4, 5.4, 2.8),
-			cframe = stageCF * CFrame.new(sx, 5.9, -2.5),
+			size = Vector3.new(3.6, 5.8, 3.0),
+			cframe = stageCF * CFrame.new(sx, 6.1, -2.5),
 			color = C.DarkOutline,
 			material = Enum.Material.SmoothPlastic,
 			parent = stageFolder,
 		})
-		for _, coneY in ipairs({ 4.7, 7.1 }) do
+		for _, coneY in ipairs({ 4.8, 7.4 }) do
 			makePart({
 				name = "SpeakerCone",
-				size = Vector3.new(0.4, 2.1, 2.1),
-				cframe = stageCF * CFrame.new(sx, coneY, -3.85) * CFrame.Angles(0, math.pi / 2, 0),
+				size = Vector3.new(0.4, 2.2, 2.2),
+				cframe = stageCF * CFrame.new(sx, coneY, -3.95) * CFrame.Angles(0, math.pi / 2, 0),
 				color = C.SunYellow,
 				material = Enum.Material.SmoothPlastic,
 				shape = Enum.PartType.Cylinder,
@@ -1428,12 +1478,11 @@ local function buildFiestaStage(root: Folder)
 		end
 	end
 
-	-- Warm stage spotlights
-	for _, lx in ipairs({ -7, 0, 7 }) do
+	for _, lx in ipairs({ -8, 0, 8 }) do
 		makePart({
 			name = "StageLight",
-			size = Vector3.new(1.4, 1.4, 1.4),
-			cframe = stageCF * CFrame.new(lx, 14.8, -5.0),
+			size = Vector3.new(1.5, 1.5, 1.5),
+			cframe = stageCF * CFrame.new(lx, 15.2, -5.4),
 			color = C.SunYellow,
 			material = Enum.Material.Neon,
 			shape = Enum.PartType.Ball,
@@ -1442,12 +1491,11 @@ local function buildFiestaStage(root: Folder)
 		})
 	end
 
-	-- Banderitas draped across front of stage
 	buildBanderitasString(
 		stageFolder,
-		(stageCF * CFrame.new(-10.5, 14.8, -5.2)).Position,
-		(stageCF * CFrame.new(10.5, 14.8, -5.2)).Position,
-		10,
+		(stageCF * CFrame.new(-11.5, 15.0, -5.6)).Position,
+		(stageCF * CFrame.new(11.5, 15.0, -5.6)).Position,
+		12,
 		1.5
 	)
 end
@@ -1457,21 +1505,24 @@ local function buildNeighborhoodAndStreets(root: Folder)
 	streetFolder.Name = "BarangayStreets"
 	streetFolder.Parent = root
 
-	-- Classic Filipino Houses & Bahay na Bato homes lining the streets
+	-- 12 Classic Filipino Houses & Bahay na Bato homes with generous breathing room
 	local houseSpecs: { { pos: Vector3, lookAt: Vector3, wall: Color3, roof: Color3, bahay: boolean } } = {
 		-- Behind Sari-Sari Store / North-East street
-		{ pos = Vector3.new(58, 2, -48), lookAt = Vector3.new(26, 2, -26), wall = Color3.fromRGB(255, 224, 150), roof = C.FiestaRed, bahay = true },
-		{ pos = Vector3.new(86, 2, -44), lookAt = Vector3.new(56, 2, -24), wall = Color3.fromRGB(165, 224, 245), roof = C.CourtBlue, bahay = false },
-		-- East & West flanks (clear of Tumbang Preso & Luksong Tinik lanes)
-		{ pos = Vector3.new(96, 2, -24), lookAt = Vector3.new(60, 2, -24), wall = Color3.fromRGB(255, 192, 174), roof = Color3.fromRGB(160, 62, 52), bahay = false },
-		{ pos = Vector3.new(96, 2, 28), lookAt = Vector3.new(60, 2, 28), wall = Color3.fromRGB(186, 236, 186), roof = C.CourtBlue, bahay = true },
-		{ pos = Vector3.new(-96, 2, -28), lookAt = Vector3.new(-60, 2, -28), wall = Color3.fromRGB(248, 214, 158), roof = C.FiestaRed, bahay = true },
-		{ pos = Vector3.new(-96, 2, 28), lookAt = Vector3.new(-60, 2, 28), wall = Color3.fromRGB(178, 220, 250), roof = Color3.fromRGB(164, 68, 56), bahay = false },
-		-- South-West & South-East streets around Hampas Palayok
-		{ pos = Vector3.new(-52, 2, 48), lookAt = Vector3.new(-20, 2, 20), wall = Color3.fromRGB(255, 234, 166), roof = C.FiestaRed, bahay = true },
-		{ pos = Vector3.new(-74, 2, 54), lookAt = Vector3.new(-50, 2, 34), wall = Color3.fromRGB(184, 234, 200), roof = C.CourtBlue, bahay = false },
-		{ pos = Vector3.new(52, 2, 48), lookAt = Vector3.new(20, 2, 20), wall = Color3.fromRGB(255, 202, 186), roof = C.CourtBlue, bahay = true },
-		{ pos = Vector3.new(74, 2, 54), lookAt = Vector3.new(50, 2, 34), wall = Color3.fromRGB(172, 222, 248), roof = C.FiestaRed, bahay = false },
+		{ pos = Vector3.new(72, 2, -66), lookAt = Vector3.new(36, 2, -36), wall = Color3.fromRGB(255, 224, 150), roof = C.FiestaRed, bahay = true },
+		{ pos = Vector3.new(104, 2, -62), lookAt = Vector3.new(68, 2, -32), wall = Color3.fromRGB(165, 224, 245), roof = C.CourtBlue, bahay = false },
+		-- East & West flanks (wide breathing room around Tumbang Preso & Luksong Tinik)
+		{ pos = Vector3.new(122, 2, -32), lookAt = Vector3.new(82, 2, -32), wall = Color3.fromRGB(255, 192, 174), roof = Color3.fromRGB(160, 62, 52), bahay = false },
+		{ pos = Vector3.new(122, 2, 34), lookAt = Vector3.new(82, 2, 34), wall = Color3.fromRGB(186, 236, 186), roof = C.CourtBlue, bahay = true },
+		{ pos = Vector3.new(-122, 2, -34), lookAt = Vector3.new(-82, 2, -34), wall = Color3.fromRGB(248, 214, 158), roof = C.FiestaRed, bahay = true },
+		{ pos = Vector3.new(-122, 2, 34), lookAt = Vector3.new(-82, 2, 34), wall = Color3.fromRGB(178, 220, 250), roof = Color3.fromRGB(164, 68, 56), bahay = false },
+		-- South-West & South-East avenues
+		{ pos = Vector3.new(-66, 2, 66), lookAt = Vector3.new(-28, 2, 28), wall = Color3.fromRGB(255, 234, 166), roof = C.FiestaRed, bahay = true },
+		{ pos = Vector3.new(-94, 2, 74), lookAt = Vector3.new(-60, 2, 42), wall = Color3.fromRGB(184, 234, 200), roof = C.CourtBlue, bahay = false },
+		{ pos = Vector3.new(66, 2, 66), lookAt = Vector3.new(28, 2, 28), wall = Color3.fromRGB(255, 202, 186), roof = C.CourtBlue, bahay = true },
+		{ pos = Vector3.new(94, 2, 74), lookAt = Vector3.new(60, 2, 42), wall = Color3.fromRGB(172, 222, 248), roof = C.FiestaRed, bahay = false },
+		-- South-end neighborhood homes behind road
+		{ pos = Vector3.new(-42, 2, 112), lookAt = Vector3.new(-42, 2, 80), wall = Color3.fromRGB(255, 220, 170), roof = C.FiestaRed, bahay = false },
+		{ pos = Vector3.new(42, 2, 112), lookAt = Vector3.new(42, 2, 80), wall = Color3.fromRGB(182, 234, 248), roof = C.CourtBlue, bahay = true },
 	}
 
 	for _, spec in ipairs(houseSpecs) do
@@ -1479,49 +1530,53 @@ local function buildNeighborhoodAndStreets(root: Folder)
 		buildFilipinoHouse(streetFolder, cf, spec.wall, spec.roof, spec.bahay)
 	end
 
-	-- 3 Parked Stylized Barangay Tricycles
-	buildTricycle(streetFolder, CFrame.new(43, 2, -20) * CFrame.Angles(0, math.rad(-25), 0), C.FiestaRed)
-	buildTricycle(streetFolder, CFrame.new(-38, 2, 38) * CFrame.Angles(0, math.rad(42), 0), C.SkyBlue)
-	buildTricycle(streetFolder, CFrame.new(38, 2, 38) * CFrame.Angles(0, math.rad(-48), 0), C.LeafGreen)
+	-- Colorful Fiesta Market Stalls & Food Tables around the plaza perimeter
+	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(54, 2, -26), Vector3.new(20, 2, -26)), "BIBINGKA!", C.SunYellow)
+	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(-48, 2, 46), Vector3.new(-20, 2, 20)), "FISHBALL!", C.FiestaRed)
+	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(48, 2, 46), Vector3.new(20, 2, 20)), "PUTO BUMBONG!", C.LeafGreen)
+	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(-30, 2, -74), Vector3.new(-30, 2, -48)), "SAMALAMIG!", C.SkyBlue)
 
-	-- Street Electric Posts with Cross-arms, Warm Lanterns, Drooping Wires & Street Banderitas
+	-- 4 Parked Stylized Barangay Tricycles
+	buildTricycle(streetFolder, CFrame.new(56, 2, -46) * CFrame.Angles(0, math.rad(-25), 0), C.FiestaRed)
+	buildTricycle(streetFolder, CFrame.new(-52, 2, 32) * CFrame.Angles(0, math.rad(42), 0), C.SkyBlue)
+	buildTricycle(streetFolder, CFrame.new(52, 2, 32) * CFrame.Angles(0, math.rad(-48), 0), C.LeafGreen)
+	buildTricycle(streetFolder, CFrame.new(26, 2, -84) * CFrame.Angles(0, math.rad(88), 0), C.SunYellow)
+
+	-- Street Electric Posts with Warm Lanterns, Drooping Wires & Street Banderitas
 	local polePositions = {
-		Vector3.new(-74, 2, -64),
-		Vector3.new(-32, 2, -64),
-		Vector3.new(32, 2, -64),
-		Vector3.new(74, 2, -64),
-		Vector3.new(74, 2, 64),
-		Vector3.new(32, 2, 64),
-		Vector3.new(-32, 2, 64),
-		Vector3.new(-74, 2, 64),
+		Vector3.new(-94, 2, -84),
+		Vector3.new(-42, 2, -84),
+		Vector3.new(42, 2, -84),
+		Vector3.new(94, 2, -84),
+		Vector3.new(94, 2, 84),
+		Vector3.new(42, 2, 84),
+		Vector3.new(-42, 2, 84),
+		Vector3.new(-94, 2, 84),
 	}
 
-	local poleHeight = 20
+	local poleHeight = 22
 	for i, basePos in ipairs(polePositions) do
-		-- Concrete/wood electric post
 		makePart({
 			name = "ElectricPost_" .. tostring(i),
-			size = Vector3.new(poleHeight, 1.2, 1.2),
+			size = Vector3.new(poleHeight, 1.25, 1.25),
 			cframe = CFrame.new(basePos + Vector3.new(0, poleHeight * 0.5, 0)) * CFrame.Angles(0, 0, math.pi / 2),
 			color = C.WarmWood,
 			material = Enum.Material.Wood,
 			shape = Enum.PartType.Cylinder,
 			parent = streetFolder,
 		})
-		-- Top cross-arm
 		makePart({
 			name = "PostCrossArm_" .. tostring(i),
-			size = Vector3.new(4.2, 0.5, 0.5),
+			size = Vector3.new(4.4, 0.5, 0.5),
 			cframe = CFrame.new(basePos + Vector3.new(0, poleHeight - 1.2, 0)),
 			color = C.DarkOutline,
 			material = Enum.Material.Metal,
 			canCollide = false,
 			parent = streetFolder,
 		})
-		-- Warm glowing streetlamp lantern
 		local lamp = makePart({
 			name = "StreetLantern_" .. tostring(i),
-			size = Vector3.new(2.2, 2.2, 2.2),
+			size = Vector3.new(2.4, 2.4, 2.4),
 			cframe = CFrame.new(basePos + Vector3.new(0, poleHeight + 1.0, 0)),
 			color = C.SunYellow,
 			material = Enum.Material.Neon,
@@ -1531,34 +1586,32 @@ local function buildNeighborhoodAndStreets(root: Folder)
 		})
 		local light = Instance.new("PointLight")
 		light.Color = Color3.fromRGB(255, 224, 150)
-		light.Brightness = 0.85
-		light.Range = 28
+		light.Brightness = 0.9
+		light.Range = 32
 		light.Parent = lamp
 	end
 
-	-- Drooping power wires & festive banderitas between adjacent street poles
 	for i = 1, #polePositions do
 		local nextIdx = (i % #polePositions) + 1
 		local pA = polePositions[i] + Vector3.new(0, poleHeight - 1.2, 0)
 		local pB = polePositions[nextIdx] + Vector3.new(0, poleHeight - 1.2, 0)
-		buildDroopingWire(streetFolder, pA, pB, 3.0)
-		buildDroopingWire(streetFolder, pA - Vector3.new(0, 0.8, 0), pB - Vector3.new(0, 0.8, 0), 3.6)
+		buildDroopingWire(streetFolder, pA, pB, 3.4)
+		buildDroopingWire(streetFolder, pA - Vector3.new(0, 0.85, 0), pB - Vector3.new(0, 0.85, 0), 4.0)
 
-		-- String vibrant banderitas along the north & south barangay avenues
 		if i == 1 or i == 2 or i == 3 or i == 5 or i == 6 or i == 7 then
-			buildBanderitasString(streetFolder, pA - Vector3.new(0, 1.5, 0), pB - Vector3.new(0, 1.5, 0), 12, 2.8)
+			buildBanderitasString(streetFolder, pA - Vector3.new(0, 1.6, 0), pB - Vector3.new(0, 1.6, 0), 14, 3.0)
 		end
 	end
 
-	-- Extra festive banderitas connecting court corners to the Fiesta Stage & Sari-Sari Store
-	buildBanderitasString(streetFolder, Vector3.new(-30, 22, -28.5), Vector3.new(-32, 18.5, -64), 10, 2.0)
-	buildBanderitasString(streetFolder, Vector3.new(30, 22, -28.5), Vector3.new(32, 18.5, -64), 10, 2.0)
-	buildBanderitasString(streetFolder, Vector3.new(-30, 22, 28.5), Vector3.new(-32, 18.5, 64), 10, 2.0)
-	buildBanderitasString(streetFolder, Vector3.new(30, 22, 28.5), Vector3.new(32, 18.5, 64), 10, 2.0)
+	-- Extra festive banderitas connecting court roof corners to street poles
+	buildBanderitasString(streetFolder, Vector3.new(-38, 24, -36), Vector3.new(-42, 20.5, -84), 12, 2.4)
+	buildBanderitasString(streetFolder, Vector3.new(38, 24, -36), Vector3.new(42, 20.5, -84), 12, 2.4)
+	buildBanderitasString(streetFolder, Vector3.new(-38, 24, 36), Vector3.new(-42, 20.5, 84), 12, 2.4)
+	buildBanderitasString(streetFolder, Vector3.new(38, 24, 36), Vector3.new(42, 20.5, 84), 12, 2.4)
 end
 
 -- ============================================================================
--- 4. ANIMATED CELEBRATING CLASSIC ROBLOX FIESTA NPCs
+-- 4. 18 ANIMATED CELEBRATING CLASSIC ROBLOX FIESTA NPCs
 -- ============================================================================
 local function createCelebratingNPC(
 	parent: Instance,
@@ -1652,8 +1705,8 @@ local function createCelebratingNPC(
 	table.insert(animatedNPCs, {
 		baseCF = baseCF,
 		phase = phase,
-		hopHeight = 0.55 + (phase % 0.45),
-		waveSpeed = 5.2 + (phase % 1.8),
+		hopHeight = 0.55 + (phase % 0.5),
+		waveSpeed = 5.2 + (phase % 1.9),
 		torso = torso,
 		head = head,
 		leftArm = leftArm,
@@ -1675,24 +1728,33 @@ local function buildCelebratingNPCs(root: Folder)
 	local darkShorts = Color3.fromRGB(60, 58, 66)
 
 	local specs = {
-		-- 3 cheering on the wooden bleachers
-		{ name = "BleacherFan_1", pos = Vector3.new(-22, 3.7, 23.5), look = Vector3.new(0, 3.7, 0), shirt = C.FiestaRed, pants = jeansBlue, skin = skinWarm, hat = C.SunYellow },
-		{ name = "BleacherFan_2", pos = Vector3.new(-14, 5.15, 25.6), look = Vector3.new(0, 5.15, 0), shirt = C.SkyBlue, pants = darkShorts, skin = skinTan, hat = nil },
-		{ name = "BleacherFan_3", pos = Vector3.new(18, 3.7, 23.5), look = Vector3.new(0, 3.7, 0), shirt = C.SunYellow, pants = jeansBlue, skin = skinWarm, hat = C.FiestaRed },
-		-- 2 hanging out near the Sari-Sari Store
-		{ name = "StoreTindera", pos = Vector3.new(33.5, 2.0, -33.5), look = Vector3.new(24, 2.0, -24), shirt = C.LeafGreen, pants = darkShorts, skin = skinTan, hat = C.SunYellow },
-		{ name = "StoreTambay", pos = Vector3.new(29.5, 2.0, -22.5), look = Vector3.new(34, 2.0, -34), shirt = C.SkyBlue, pants = jeansBlue, skin = skinWarm, hat = nil },
-		-- 3 celebrating by the Fiesta Stage
-		{ name = "StageHost", pos = Vector3.new(-46, 5.2, -46), look = Vector3.new(0, 5.2, 0), shirt = C.SunYellow, pants = darkShorts, skin = skinWarm, hat = C.FiestaRed },
-		{ name = "StageCheer_1", pos = Vector3.new(-35, 2.0, -38), look = Vector3.new(-46, 2.0, -46), shirt = C.FiestaRed, pants = jeansBlue, skin = skinTan, hat = nil },
-		{ name = "StageCheer_2", pos = Vector3.new(-39, 2.0, -34), look = Vector3.new(-46, 2.0, -46), shirt = C.LeafGreen, pants = darkShorts, skin = skinWarm, hat = C.SkyBlue },
-		-- 2 sightseeing & waving on the Barangay Footbridge and Lookout Plaza
-		{ name = "BridgeSightseer", pos = Vector3.new(3.5, 6.45, -96.5), look = Vector3.new(-20, 6.45, -96.5), shirt = C.SkyBlue, pants = jeansBlue, skin = skinTan, hat = C.SunYellow },
-		{ name = "LookoutGreeter", pos = Vector3.new(5.5, 2.3, -123), look = Vector3.new(0, 2.3, -110), shirt = C.FiestaRed, pants = darkShorts, skin = skinWarm, hat = C.SunYellow },
+		-- 5 cheering on the wooden bleachers
+		{ name = "BleacherFan_1", pos = Vector3.new(-28, 3.7, 28.5), look = Vector3.new(0, 3.7, 0), shirt = C.FiestaRed, pants = jeansBlue, skin = skinWarm, hat = C.SunYellow },
+		{ name = "BleacherFan_2", pos = Vector3.new(-18, 5.15, 30.7), look = Vector3.new(0, 5.15, 0), shirt = C.SkyBlue, pants = darkShorts, skin = skinTan, hat = nil },
+		{ name = "BleacherFan_3", pos = Vector3.new(17, 3.7, 28.5), look = Vector3.new(0, 3.7, 0), shirt = C.SunYellow, pants = jeansBlue, skin = skinWarm, hat = C.FiestaRed },
+		{ name = "BleacherFan_4", pos = Vector3.new(27, 5.15, 30.7), look = Vector3.new(0, 5.15, 0), shirt = C.LeafGreen, pants = darkShorts, skin = skinTan, hat = C.SunYellow },
+		{ name = "BleacherFan_5", pos = Vector3.new(-22, 3.7, -28.5), look = Vector3.new(0, 3.7, 0), shirt = C.FiestaRed, pants = jeansBlue, skin = skinWarm, hat = nil },
+		-- 2 at the Sari-Sari Store
+		{ name = "StoreTindera", pos = Vector3.new(43.5, 2.0, -43.5), look = Vector3.new(30, 2.0, -30), shirt = C.LeafGreen, pants = darkShorts, skin = skinTan, hat = C.SunYellow },
+		{ name = "StoreTambay", pos = Vector3.new(39.0, 2.0, -31.0), look = Vector3.new(44, 2.0, -44), shirt = C.SkyBlue, pants = jeansBlue, skin = skinWarm, hat = nil },
+		-- 4 celebrating on/by the Fiesta Stage
+		{ name = "StageHost", pos = Vector3.new(-62, 5.2, -62), look = Vector3.new(0, 5.2, 0), shirt = C.SunYellow, pants = darkShorts, skin = skinWarm, hat = C.FiestaRed },
+		{ name = "StageDancer", pos = Vector3.new(-57, 5.2, -65), look = Vector3.new(0, 5.2, 0), shirt = C.FiestaRed, pants = jeansBlue, skin = skinTan, hat = C.SunYellow },
+		{ name = "StageCheer_1", pos = Vector3.new(-49, 2.0, -52), look = Vector3.new(-62, 2.0, -62), shirt = C.SkyBlue, pants = jeansBlue, skin = skinTan, hat = nil },
+		{ name = "StageCheer_2", pos = Vector3.new(-53, 2.0, -47), look = Vector3.new(-62, 2.0, -62), shirt = C.LeafGreen, pants = darkShorts, skin = skinWarm, hat = C.SkyBlue },
+		-- 4 running & enjoying the Market Food Stalls
+		{ name = "VendorBibingka", pos = Vector3.new(56, 2.0, -26), look = Vector3.new(40, 2.0, -26), shirt = C.SunYellow, pants = darkShorts, skin = skinTan, hat = C.FiestaRed },
+		{ name = "VendorFishball", pos = Vector3.new(-50, 2.0, 48), look = Vector3.new(-20, 2.0, 20), shirt = C.FiestaRed, pants = jeansBlue, skin = skinWarm, hat = C.SunYellow },
+		{ name = "VendorPuto", pos = Vector3.new(50, 2.0, 48), look = Vector3.new(20, 2.0, 20), shirt = C.LeafGreen, pants = darkShorts, skin = skinTan, hat = nil },
+		{ name = "VendorSamalamig", pos = Vector3.new(-30, 2.0, -76), look = Vector3.new(-30, 2.0, -50), shirt = C.SkyBlue, pants = jeansBlue, skin = skinWarm, hat = C.SunYellow },
+		-- 3 sightseeing & cheering on the Footbridge & Lookout Plaza
+		{ name = "BridgeSightseer_1", pos = Vector3.new(4.2, 6.65, -121), look = Vector3.new(-20, 6.65, -121), shirt = C.SkyBlue, pants = jeansBlue, skin = skinTan, hat = C.SunYellow },
+		{ name = "BridgeSightseer_2", pos = Vector3.new(-4.2, 6.65, -126), look = Vector3.new(20, 6.65, -126), shirt = C.FiestaRed, pants = darkShorts, skin = skinWarm, hat = nil },
+		{ name = "LookoutGreeter", pos = Vector3.new(6.5, 2.3, -154), look = Vector3.new(0, 2.3, -140), shirt = C.SunYellow, pants = jeansBlue, skin = skinWarm, hat = C.FiestaRed },
 	}
 
 	for i, s in ipairs(specs) do
-		createCelebratingNPC(npcFolder, s.name, s.pos, s.look, s.shirt, s.pants, s.skin, s.hat, i * 0.9)
+		createCelebratingNPC(npcFolder, s.name, s.pos, s.look, s.shirt, s.pants, s.skin, s.hat, i * 0.75)
 	end
 end
 
@@ -1709,7 +1771,7 @@ local function buildSariSariStore(root: Folder)
 
 	makePart({
 		name = "StoreBase",
-		size = Vector3.new(14, 4.5, 8),
+		size = Vector3.new(15, 4.5, 8.5),
 		cframe = lookCF * CFrame.new(0, 2.25, 0),
 		color = C.Cream,
 		material = Enum.Material.Plastic,
@@ -1718,29 +1780,29 @@ local function buildSariSariStore(root: Folder)
 	})
 	makePart({
 		name = "StoreBackWall",
-		size = Vector3.new(14, 10, 1.2),
-		cframe = lookCF * CFrame.new(0, 5, 3.6),
+		size = Vector3.new(15, 10.5, 1.2),
+		cframe = lookCF * CFrame.new(0, 5.25, 3.8),
 		color = C.WarmWood,
 		material = Enum.Material.WoodPlanks,
 		parent = shopFolder,
 	})
-	for _, xOff in ipairs({ -6.4, 6.4 }) do
+	for _, xOff in ipairs({ -6.8, 6.8 }) do
 		makePart({
 			name = "StorePost",
-			size = Vector3.new(1, 10, 1),
-			cframe = lookCF * CFrame.new(xOff, 5, -3.4),
+			size = Vector3.new(1, 10.5, 1),
+			cframe = lookCF * CFrame.new(xOff, 5.25, -3.6),
 			color = C.WarmWood,
 			material = Enum.Material.Wood,
 			parent = shopFolder,
 		})
 	end
 	for i = 1, 5 do
-		local xOff = -5.6 + (i - 1) * 2.8
+		local xOff = -6.0 + (i - 1) * 3.0
 		local stripeColor = if i % 2 == 1 then C.FiestaRed else C.SunYellow
 		makePart({
 			name = "AwningStripe_" .. tostring(i),
-			size = Vector3.new(2.8, 0.7, 10.5),
-			cframe = lookCF * CFrame.new(xOff, 10.2, -0.4) * CFrame.Angles(math.rad(12), 0, 0),
+			size = Vector3.new(3.0, 0.7, 11.0),
+			cframe = lookCF * CFrame.new(xOff, 10.6, -0.4) * CFrame.Angles(math.rad(12), 0, 0),
 			color = stripeColor,
 			material = Enum.Material.SmoothPlastic,
 			parent = shopFolder,
@@ -1759,12 +1821,11 @@ local function buildSariSariStore(root: Folder)
 		})
 	end
 
-	-- Mini banderitas across the Sari-Sari Store awning
 	buildBanderitasString(
 		shopFolder,
-		(lookCF * CFrame.new(-6.8, 9.6, -4.6)).Position,
-		(lookCF * CFrame.new(6.8, 9.6, -4.6)).Position,
-		7,
+		(lookCF * CFrame.new(-7.2, 10.0, -4.8)).Position,
+		(lookCF * CFrame.new(7.2, 10.0, -4.8)).Position,
+		8,
 		0.9
 	)
 
@@ -1774,7 +1835,7 @@ local function buildSariSariStore(root: Folder)
 		GameConfig.Plaza.ShopPadPos,
 		C.SunYellow,
 		"SARI-SARI STORE",
-		"TRAILS, HATS & BOOSTS!"
+		"RARITY AURAS, HATS & BOOSTS!"
 	)
 	pad:SetAttribute("PadType", "Shop")
 end
@@ -1834,8 +1895,8 @@ local function buildPaloSeboBooth(root: Folder)
 	local topPos = base + Vector3.new(0, geo.PoleHeight, 0)
 	makePart({
 		name = "PrizeStar",
-		size = Vector3.new(2.6, 2.6, 2.6),
-		cframe = CFrame.new(topPos + Vector3.new(0, 1.3, 0)),
+		size = Vector3.new(2.8, 2.8, 2.8),
+		cframe = CFrame.new(topPos + Vector3.new(0, 1.4, 0)),
 		color = C.SunYellow,
 		material = Enum.Material.Neon,
 		shape = Enum.PartType.Ball,
@@ -1844,15 +1905,15 @@ local function buildPaloSeboBooth(root: Folder)
 	})
 	makePart({
 		name = "PrizeFlag",
-		size = Vector3.new(4.8, 2.8, 0.3),
-		cframe = CFrame.new(topPos + Vector3.new(2.6, -1.2, 0)),
+		size = Vector3.new(5.2, 3.0, 0.3),
+		cframe = CFrame.new(topPos + Vector3.new(2.8, -1.2, 0)),
 		color = C.FiestaRed,
 		material = Enum.Material.Neon,
 		canCollide = false,
 		parent = folder,
 	})
 
-	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "STEP TO CLIMB!")
+	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
 	pad:SetAttribute("MinigameId", def.id)
 end
 
@@ -1866,8 +1927,8 @@ local function buildTumbangPresoBooth(root: Folder)
 
 	makePart({
 		name = "LaneDeck",
-		size = Vector3.new(38, 0.4, 22),
-		cframe = CFrame.new(56, 2.05, 0),
+		size = Vector3.new(38, 0.4, 24),
+		cframe = CFrame.new(geo.ThrowLineX + 14, 2.05, 0),
 		color = Color3.fromRGB(230, 222, 200),
 		material = Enum.Material.Plastic,
 		topStuds = true,
@@ -1876,7 +1937,7 @@ local function buildTumbangPresoBooth(root: Folder)
 
 	makePart({
 		name = "ThrowLine",
-		size = Vector3.new(0.8, 0.48, 18),
+		size = Vector3.new(0.9, 0.48, 19),
 		cframe = CFrame.new(geo.ThrowLineX, 2.08, 0),
 		color = C.White,
 		material = Enum.Material.Neon,
@@ -1886,7 +1947,7 @@ local function buildTumbangPresoBooth(root: Folder)
 
 	makePart({
 		name = "TargetCircle",
-		size = Vector3.new(0.5, 8, 8),
+		size = Vector3.new(0.5, 9.5, 9.5),
 		cframe = CFrame.new(geo.CanBasePos + Vector3.new(0, 0.08, 0)) * CFrame.Angles(0, 0, math.pi / 2),
 		color = C.SkyBlue,
 		material = Enum.Material.Neon,
@@ -1922,14 +1983,14 @@ local function buildTumbangPresoBooth(root: Folder)
 
 	makePart({
 		name = "BackstopFence",
-		size = Vector3.new(1.5, 8, 22),
-		cframe = CFrame.new(75, 6, 0),
+		size = Vector3.new(1.5, 8.5, 24),
+		cframe = CFrame.new(geo.CanBasePos.X + 9, 6.25, 0),
 		color = C.WarmWood,
 		material = Enum.Material.WoodPlanks,
 		parent = folder,
 	})
 
-	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "STEP TO THROW!")
+	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
 	pad:SetAttribute("MinigameId", def.id)
 end
 
@@ -1943,8 +2004,8 @@ local function buildLuksongTinikBooth(root: Folder)
 
 	makePart({
 		name = "JumpLane",
-		size = Vector3.new(38, 0.4, 16),
-		cframe = CFrame.new(-56, 2.05, 0),
+		size = Vector3.new(38, 0.4, 18),
+		cframe = CFrame.new(geo.BarX, 2.05, 0),
 		color = Color3.fromRGB(220, 245, 224),
 		material = Enum.Material.Plastic,
 		topStuds = true,
@@ -1953,15 +2014,15 @@ local function buildLuksongTinikBooth(root: Folder)
 
 	makePart({
 		name = "TakeoffZone",
-		size = Vector3.new(5.5, 0.48, 12),
-		cframe = CFrame.new(geo.BarX + 5.5, 2.08, 0),
+		size = Vector3.new(7.5, 0.48, 14),
+		cframe = CFrame.new(geo.BarX + 6.0, 2.08, 0),
 		color = C.SunYellow,
 		material = Enum.Material.Neon,
 		canCollide = false,
 		parent = folder,
 	})
 
-	for _, zOff in ipairs({ -6.5, 6.5 }) do
+	for _, zOff in ipairs({ -7.0, 7.0 }) do
 		makePart({
 			name = "HurdlePost",
 			size = Vector3.new(14, 1.1, 1.1),
@@ -1975,7 +2036,7 @@ local function buildLuksongTinikBooth(root: Folder)
 
 	makePart({
 		name = "JumpBar",
-		size = Vector3.new(1.0, 1.0, 12.6),
+		size = Vector3.new(1.0, 1.0, 13.6),
 		cframe = CFrame.new(geo.BarX, 2 + geo.BaseBarHeight, 0),
 		color = C.LeafGreen,
 		material = Enum.Material.Neon,
@@ -1983,7 +2044,7 @@ local function buildLuksongTinikBooth(root: Folder)
 		parent = folder,
 	})
 
-	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "STEP TO JUMP!")
+	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
 	pad:SetAttribute("MinigameId", def.id)
 end
 
@@ -1998,7 +2059,7 @@ local function buildHampasPalayokBooth(root: Folder)
 
 	makePart({
 		name = "PalayokMat",
-		size = Vector3.new(0.5, 24, 24),
+		size = Vector3.new(0.5, 26, 26),
 		cframe = CFrame.new(center + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.pi / 2),
 		color = C.Cream,
 		material = Enum.Material.Plastic,
@@ -2006,7 +2067,7 @@ local function buildHampasPalayokBooth(root: Folder)
 		parent = folder,
 	})
 
-	for _, xOff in ipairs({ -9, 9 }) do
+	for _, xOff in ipairs({ -9.5, 9.5 }) do
 		makePart({
 			name = "ArchPost",
 			size = Vector3.new(geo.ArchHeight, 1.4, 1.4),
@@ -2019,17 +2080,29 @@ local function buildHampasPalayokBooth(root: Folder)
 	end
 	makePart({
 		name = "ArchCrossbar",
-		size = Vector3.new(20, 1.5, 1.5),
+		size = Vector3.new(21, 1.5, 1.5),
 		cframe = CFrame.new(center + Vector3.new(0, geo.ArchHeight, 0)),
 		color = C.WarmWood,
 		material = Enum.Material.Wood,
 		parent = folder,
 	})
 
+	-- Clear glowing target zone behind the swinging clay pot
+	makePart({
+		name = "TargetZoneGlow",
+		size = Vector3.new(0.35, 6.2, 6.2),
+		cframe = CFrame.new(center + Vector3.new(0, geo.ArchHeight - geo.RopeLength, 2.8)) * CFrame.Angles(0, math.pi / 2, 0),
+		color = C.SunYellow,
+		material = Enum.Material.Neon,
+		transparency = 0.55,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = folder,
+	})
 	makePart({
 		name = "CenterMarker",
-		size = Vector3.new(1.4, 1.4, 1.4),
-		cframe = CFrame.new(center + Vector3.new(0, geo.ArchHeight - geo.RopeLength, -2.5)),
+		size = Vector3.new(1.8, 1.8, 1.8),
+		cframe = CFrame.new(center + Vector3.new(0, geo.ArchHeight - geo.RopeLength, -2.6)),
 		color = C.SunYellow,
 		material = Enum.Material.Neon,
 		shape = Enum.PartType.Ball,
@@ -2057,7 +2130,7 @@ local function buildHampasPalayokBooth(root: Folder)
 		parent = folder,
 	})
 
-	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "STEP TO SWING!")
+	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
 	pad:SetAttribute("MinigameId", def.id)
 end
 
@@ -2087,13 +2160,11 @@ local function ensureRemotes()
 	syncData.Parent = remotes
 end
 
--- Classic bright sunny Roblox lighting
 Lighting.ClockTime = 13.5
 Lighting.Brightness = 2.6
 Lighting.Ambient = Color3.fromRGB(120, 128, 138)
 Lighting.OutdoorAmbient = Color3.fromRGB(150, 160, 172)
 
--- Remove any previous worlds cleanly
 for _, oldName in ipairs({ "BarangayWorld", "ApexLaunchWorld" }) do
 	local old = Workspace:FindFirstChild(oldName)
 	if old then
@@ -2130,7 +2201,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 	animAccum = 0
 	animClock += stepDt
 
-	-- Animate cheering fiesta NPCs (hopping + waving arms)
 	for _, npc in ipairs(animatedNPCs) do
 		local t = animClock * npc.waveSpeed + npc.phase
 		local hop = math.max(0, math.sin(t)) * npc.hopHeight
@@ -2149,7 +2219,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 
-	-- Gently drift river current foam strips
 	for _, foam in ipairs(animatedFoamStrips) do
 		local x = ((foam.baseX + animClock * foam.speed + foam.span * 0.5) % foam.span) - foam.span * 0.5
 		foam.part.CFrame = CFrame.new(x, foam.y, foam.z)

@@ -157,6 +157,110 @@ local function applyCosmeticsToCharacter(player: Player, character: Model)
 	if humanoid then
 		humanoid.WalkSpeed = if profile.equipped["TurboBoots"] then 24 else 16
 	end
+
+	-- 5. Mythic Fiesta Aura (blazing crimson-gold glow, sparkles & trail)
+	if profile.equipped["MythicFiestaAura"] then
+		local mythicColor = GameConfig.Rarities.Mythic.color
+		local mythicLight = Instance.new("PointLight")
+		mythicLight.Color = mythicColor
+		mythicLight.Brightness = 2.4
+		mythicLight.Range = 18
+		mythicLight.Parent = hrp
+
+		local mythicSparkles = Instance.new("Sparkles")
+		mythicSparkles.SparkleColor = mythicColor
+		mythicSparkles.Parent = hrp
+
+		local attTop = Instance.new("Attachment")
+		attTop.Position = Vector3.new(0, 1.8, 0.7)
+		attTop.Parent = hrp
+
+		local attBot = Instance.new("Attachment")
+		attBot.Position = Vector3.new(0, -1.8, 0.7)
+		attBot.Parent = hrp
+
+		local mythicTrail = Instance.new("Trail")
+		mythicTrail.Name = "MythicFiestaTrail"
+		mythicTrail.Attachment0 = attTop
+		mythicTrail.Attachment1 = attBot
+		mythicTrail.Lifetime = 0.9
+		mythicTrail.LightEmission = 1
+		mythicTrail.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, mythicColor),
+			ColorSequenceKeypoint.new(0.5, GameConfig.Colors.SunYellow),
+			ColorSequenceKeypoint.new(1, GameConfig.Colors.FiestaRed),
+		})
+		mythicTrail.Transparency = NumberSequence.new(0.05, 1)
+		mythicTrail.Parent = cosmetics
+
+		cosmetics.Destroying:Connect(function()
+			mythicLight:Destroy()
+			mythicSparkles:Destroy()
+			attTop:Destroy()
+			attBot:Destroy()
+		end)
+	end
+
+	-- 6. Celestial Bituin Halo (radiant starlight halo + celestial ribbon trail)
+	if profile.equipped["CelestialBituinCrown"] then
+		local celestialColor = GameConfig.Rarities.Celestial.color
+		local head = character:FindFirstChild("Head")
+		if head and head:IsA("BasePart") then
+			local halo = Instance.new("Part")
+			halo.Name = "CelestialHalo"
+			halo.Shape = Enum.PartType.Cylinder
+			halo.Size = Vector3.new(0.28, 3.2, 3.2)
+			halo.Color = celestialColor
+			halo.Material = Enum.Material.Neon
+			halo.CanCollide = false
+			halo.Massless = true
+			halo.CFrame = head.CFrame * CFrame.new(0, 1.55, 0) * CFrame.Angles(0, 0, math.pi / 2)
+			halo.Parent = cosmetics
+
+			local haloWeld = Instance.new("WeldConstraint")
+			haloWeld.Part0 = head
+			haloWeld.Part1 = halo
+			haloWeld.Parent = halo
+
+			local starSparkles = Instance.new("Sparkles")
+			starSparkles.SparkleColor = celestialColor
+			starSparkles.Parent = halo
+		end
+
+		local celLight = Instance.new("PointLight")
+		celLight.Color = celestialColor
+		celLight.Brightness = 2.6
+		celLight.Range = 22
+		celLight.Parent = hrp
+
+		local attTop = Instance.new("Attachment")
+		attTop.Position = Vector3.new(0, 2.2, 0.8)
+		attTop.Parent = hrp
+
+		local attBot = Instance.new("Attachment")
+		attBot.Position = Vector3.new(0, -1.8, 0.8)
+		attBot.Parent = hrp
+
+		local celTrail = Instance.new("Trail")
+		celTrail.Name = "CelestialStarlightTrail"
+		celTrail.Attachment0 = attTop
+		celTrail.Attachment1 = attBot
+		celTrail.Lifetime = 1.05
+		celTrail.LightEmission = 1
+		celTrail.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, celestialColor),
+			ColorSequenceKeypoint.new(0.5, GameConfig.Colors.White),
+			ColorSequenceKeypoint.new(1, GameConfig.Colors.SkyBlue),
+		})
+		celTrail.Transparency = NumberSequence.new(0.0, 1)
+		celTrail.Parent = cosmetics
+
+		cosmetics.Destroying:Connect(function()
+			celLight:Destroy()
+			attTop:Destroy()
+			attBot:Destroy()
+		end)
+	end
 end
 
 local function setupPlayer(player: Player)
@@ -269,11 +373,11 @@ BuyItem.OnServerInvoke = function(player: Player, itemId: unknown)
 		profile.equipped[item.id] = nextEquipped
 		message = if nextEquipped then ("Equipped " .. item.name .. "!") else ("Unequipped " .. item.name)
 	else
-		-- Validate Barya balance and purchase
+		-- Validate Php balance and purchase
 		if profile.baryaValue.Value < item.price then
 			return {
 				ok = false,
-				message = string.format("Need ₱%d more Barya!", item.price - profile.baryaValue.Value),
+				message = string.format("Need Php %d more!", item.price - profile.baryaValue.Value),
 				barya = profile.baryaValue.Value,
 				owned = profile.owned,
 				equipped = profile.equipped,

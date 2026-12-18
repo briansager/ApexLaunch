@@ -2,18 +2,29 @@
 --[=[
 	GameConfig.luau
 	Shared configuration for the Barangay Fiesta Hub ("Laro ng Lahi").
-	Defines Barya currency, Plaza & Sari-Sari Store coordinates, Shop items,
-	and the 4 traditional Filipino minigame zones (Palo Sebo, Tumbang Preso,
-	Luksong Tinik, Hampas Palayok).
+	Defines Php currency, Rarity Tiers, scaled Living Barangay landmarks,
+	Sari-Sari Store items, and the 4 traditional Filipino minigame zones.
 ]=]
 
 export type MinigameId = "PaloSebo" | "TumbangPreso" | "LuksongTinik" | "HampasPalayok"
+
+export type RarityTier = "Common" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Celestial"
+
+export type RarityDef = {
+	id: RarityTier,
+	label: string,
+	color: Color3,
+	multiplier: number,
+	announcement: string,
+}
 
 export type MinigameDef = {
 	id: MinigameId,
 	title: string,
 	subtitle: string,
 	actionVerb: string,
+	tag: string,
+	rewardRangeText: string,
 	accentColor: Color3,
 	centerPos: Vector3,
 	entryPadPos: Vector3,
@@ -22,21 +33,28 @@ export type MinigameDef = {
 	cooldownSeconds: number,
 }
 
-export type ShopItemId = "RainbowTrail" | "GoldenTsinelas" | "FiestaSalakot" | "TurboBoots"
+export type ShopItemId =
+	"RainbowTrail"
+	| "GoldenTsinelas"
+	| "FiestaSalakot"
+	| "TurboBoots"
+	| "MythicFiestaAura"
+	| "CelestialBituinCrown"
 
 export type ShopItemDef = {
 	id: ShopItemId,
 	name: string,
 	description: string,
 	price: number,
+	rarity: RarityTier,
 	accentColor: Color3,
 }
 
 local GameConfig = {}
 
 GameConfig.GameTitle = "BARANGAY FIESTA!"
-GameConfig.CurrencyName = "Barya"
-GameConfig.CurrencySymbol = "₱"
+GameConfig.CurrencyName = "Php"
+GameConfig.CurrencySymbol = "Php "
 GameConfig.StarterBarya = 50
 
 -- Classic playful fiesta color palette
@@ -56,55 +74,110 @@ GameConfig.Colors = {
 	White = Color3.fromRGB(255, 255, 255),
 }
 
+-- Rarity Tier System (Common -> Celestial)
+GameConfig.Rarities = {
+	Common = {
+		id = "Common",
+		label = "COMMON",
+		color = Color3.fromRGB(168, 176, 186),
+		multiplier = 1.0,
+		announcement = "COMMON WIN!",
+	},
+	Rare = {
+		id = "Rare",
+		label = "RARE",
+		color = Color3.fromRGB(56, 189, 248),
+		multiplier = 1.25,
+		announcement = "RARE BONUS!",
+	},
+	Epic = {
+		id = "Epic",
+		label = "EPIC",
+		color = Color3.fromRGB(168, 85, 247),
+		multiplier = 1.5,
+		announcement = "EPIC BONUS!",
+	},
+	Legendary = {
+		id = "Legendary",
+		label = "LEGENDARY",
+		color = Color3.fromRGB(255, 209, 42),
+		multiplier = 2.0,
+		announcement = "LEGENDARY BONUS!",
+	},
+	Mythic = {
+		id = "Mythic",
+		label = "MYTHIC",
+		color = Color3.fromRGB(244, 63, 94),
+		multiplier = 2.75,
+		announcement = "MYTHIC BONUS!",
+	},
+	Celestial = {
+		id = "Celestial",
+		label = "CELESTIAL",
+		color = Color3.fromRGB(45, 245, 216),
+		multiplier = 3.5,
+		announcement = "CELESTIAL JACKPOT!",
+	},
+} :: { [RarityTier]: RarityDef }
+
+GameConfig.RarityOrder = {
+	"Common",
+	"Rare",
+	"Epic",
+	"Legendary",
+	"Mythic",
+	"Celestial",
+} :: { RarityTier }
+
 GameConfig.Plaza = {
 	FloorTopY = 2,
 	SpawnPos = Vector3.new(0, 5, 0),
-	ShopBoothPos = Vector3.new(34, 2, -34),
-	ShopPadPos = Vector3.new(26, 2.3, -26),
+	ShopBoothPos = Vector3.new(44, 2, -44),
+	ShopPadPos = Vector3.new(35, 2.3, -35),
 }
 
--- Living Barangay environment landmarks (shared across builder & future controllers)
+-- Scaled Living Barangay environment landmarks (shared across builder & controllers)
 GameConfig.Environment = {
 	CourtCenter = Vector3.new(0, 2, 0),
-	CourtOuterSize = Vector3.new(76, 0.5, 76),
-	CourtPlaySize = Vector3.new(56, 0.55, 40),
-	StagePos = Vector3.new(-46, 2, -46),
-	DykeZ = -78,
-	RiverCenterZ = -98,
-	RiverWidth = 28,
+	CourtOuterSize = Vector3.new(92, 0.5, 92),
+	CourtPlaySize = Vector3.new(68, 0.55, 48),
+	StagePos = Vector3.new(-62, 2, -62),
+	DykeZ = -102,
+	RiverCenterZ = -124,
+	RiverWidth = 34,
 	BridgeCenterX = 0,
-	LookoutPos = Vector3.new(0, 2, -124),
+	LookoutPos = Vector3.new(0, 2, -156),
 }
 
 -- Canonical geometry constants shared by BarangayBuilder & FiestaController
 GameConfig.ZoneGeometry = {
 	PaloSebo = {
-		PoleBasePos = Vector3.new(0, 2, -52),
+		PoleBasePos = Vector3.new(0, 2, -66),
 		PoleHeight = 32,
 		PoleRadius = 0.85,
-		MatRadius = 11,
+		MatRadius = 12,
 	},
 	TumbangPreso = {
-		ThrowLineX = 42,
-		CanBasePos = Vector3.new(66, 2, 0),
+		ThrowLineX = 54,
+		CanBasePos = Vector3.new(78, 2, 0),
 		CanHeight = 3.2,
 		CanRadius = 1.25,
 		LaneZ = 0,
 	},
 	LuksongTinik = {
-		LaneStartX = -40,
-		BarX = -56,
-		LaneEndX = -70,
+		LaneStartX = -52,
+		BarX = -68,
+		LaneEndX = -82,
 		LaneZ = 0,
-		BaseBarHeight = 2.4,
-		BarRisePerRound = 1.15,
+		BaseBarHeight = 2.2,
+		BarRisePerRound = 1.05,
 	},
 	HampasPalayok = {
-		ArchCenterPos = Vector3.new(0, 2, 52),
+		ArchCenterPos = Vector3.new(0, 2, 66),
 		ArchHeight = 18,
 		RopeLength = 8.5,
-		PotRadius = 2.2,
-		PlayerPos = Vector3.new(0, 5, 45),
+		PotRadius = 2.3,
+		PlayerPos = Vector3.new(0, 5, 59),
 	},
 }
 
@@ -114,48 +187,56 @@ GameConfig.Minigames = {
 		title = "PALO SEBO",
 		subtitle = "Tap fast to climb the greased bamboo pole!",
 		actionVerb = "CLIMB!",
+		tag = "CLIMB",
+		rewardRangeText = "Php 55 - 220",
 		accentColor = Color3.fromRGB(239, 68, 68),
-		centerPos = Vector3.new(0, 2, -52),
-		entryPadPos = Vector3.new(0, 2.3, -34),
-		baseReward = 45,
-		maxRewardPerCall = 120,
-		cooldownSeconds = 0.8,
+		centerPos = Vector3.new(0, 2, -66),
+		entryPadPos = Vector3.new(0, 2.3, -44),
+		baseReward = 55,
+		maxRewardPerCall = 450,
+		cooldownSeconds = 0.7,
 	},
 	TumbangPreso = {
 		id = "TumbangPreso",
 		title = "TUMBANG PRESO",
 		subtitle = "Aim & throw your Tsinelas to knock down the can!",
 		actionVerb = "THROW!",
+		tag = "THROW",
+		rewardRangeText = "Php 25 - 180",
 		accentColor = Color3.fromRGB(56, 189, 248),
-		centerPos = Vector3.new(54, 2, 0),
-		entryPadPos = Vector3.new(34, 2.3, 0),
-		baseReward = 20,
-		maxRewardPerCall = 100,
-		cooldownSeconds = 0.8,
+		centerPos = Vector3.new(66, 2, 0),
+		entryPadPos = Vector3.new(44, 2.3, 0),
+		baseReward = 25,
+		maxRewardPerCall = 450,
+		cooldownSeconds = 0.7,
 	},
 	LuksongTinik = {
 		id = "LuksongTinik",
 		title = "LUKSONG TINIK",
 		subtitle = "Time your jump to clear the rising bar!",
 		actionVerb = "JUMP!",
+		tag = "JUMP",
+		rewardRangeText = "Php 25 - 260",
 		accentColor = Color3.fromRGB(34, 197, 94),
-		centerPos = Vector3.new(-54, 2, 0),
-		entryPadPos = Vector3.new(-34, 2.3, 0),
-		baseReward = 15,
-		maxRewardPerCall = 150,
-		cooldownSeconds = 0.7,
+		centerPos = Vector3.new(-66, 2, 0),
+		entryPadPos = Vector3.new(-44, 2.3, 0),
+		baseReward = 25,
+		maxRewardPerCall = 450,
+		cooldownSeconds = 0.6,
 	},
 	HampasPalayok = {
 		id = "HampasPalayok",
 		title = "HAMPAS PALAYOK",
 		subtitle = "Swing when the clay pot crosses the star!",
 		actionVerb = "SWING!",
+		tag = "SMASH",
+		rewardRangeText = "Php 35 - 240",
 		accentColor = Color3.fromRGB(255, 168, 38),
-		centerPos = Vector3.new(0, 2, 52),
-		entryPadPos = Vector3.new(0, 2.3, 34),
-		baseReward = 30,
-		maxRewardPerCall = 140,
-		cooldownSeconds = 0.7,
+		centerPos = Vector3.new(0, 2, 66),
+		entryPadPos = Vector3.new(0, 2.3, 44),
+		baseReward = 35,
+		maxRewardPerCall = 450,
+		cooldownSeconds = 0.6,
 	},
 } :: { [MinigameId]: MinigameDef }
 
@@ -172,28 +253,48 @@ GameConfig.ShopItems = {
 		name = "Fiesta Rainbow Trail",
 		description = "Leaves a colorful banderitas rainbow behind you!",
 		price = 75,
+		rarity = "Rare",
 		accentColor = Color3.fromRGB(56, 189, 248),
 	},
 	{
 		id = "GoldenTsinelas",
 		name = "Golden Tsinelas",
-		description = "Throws a shiny gold slipper & gives +15% Barya!",
+		description = "Throws a shiny gold slipper & gives +15% Php!",
 		price = 120,
-		accentColor = Color3.fromRGB(255, 209, 42),
+		rarity = "Epic",
+		accentColor = Color3.fromRGB(168, 85, 247),
 	},
 	{
 		id = "FiestaSalakot",
 		name = "Fiesta Salakot Hat",
 		description = "Classic woven Salakot hat with golden sparkles!",
 		price = 180,
-		accentColor = Color3.fromRGB(239, 68, 68),
+		rarity = "Legendary",
+		accentColor = Color3.fromRGB(255, 209, 42),
 	},
 	{
 		id = "TurboBoots",
 		name = "Turbo Fiesta Boots",
 		description = "Run super fast (+8 speed) around the Barangay!",
 		price = 250,
-		accentColor = Color3.fromRGB(34, 197, 94),
+		rarity = "Legendary",
+		accentColor = Color3.fromRGB(255, 209, 42),
+	},
+	{
+		id = "MythicFiestaAura",
+		name = "Mythic Fiesta Aura",
+		description = "Blazing crimson-gold lobby glow & mythic fiesta trail!",
+		price = 420,
+		rarity = "Mythic",
+		accentColor = Color3.fromRGB(244, 63, 94),
+	},
+	{
+		id = "CelestialBituinCrown",
+		name = "Celestial Bituin Halo",
+		description = "Radiant starlight halo & celestial ribbon trail!",
+		price = 750,
+		rarity = "Celestial",
+		accentColor = Color3.fromRGB(45, 245, 216),
 	},
 } :: { ShopItemDef }
 
@@ -208,6 +309,30 @@ end
 
 function GameConfig.getMinigame(id: string): MinigameDef?
 	return (GameConfig.Minigames :: { [string]: MinigameDef })[id]
+end
+
+function GameConfig.getRarity(tier: string): RarityDef?
+	return (GameConfig.Rarities :: { [string]: RarityDef })[tier]
+end
+
+function GameConfig.rollBonusRarity(streak: number): RarityDef?
+	-- Higher streaks unlock higher-tier fiesta bonus drops!
+	local roll = math.random()
+	local luckBoost = math.min(math.max(streak - 1, 0) * 0.06, 0.30)
+	local score = roll + luckBoost
+
+	if streak >= 4 and score >= 1.12 then
+		return GameConfig.Rarities.Celestial
+	elseif streak >= 3 and score >= 0.96 then
+		return GameConfig.Rarities.Mythic
+	elseif streak >= 2 and score >= 0.80 then
+		return GameConfig.Rarities.Legendary
+	elseif score >= 0.68 then
+		return GameConfig.Rarities.Epic
+	elseif score >= 0.52 then
+		return GameConfig.Rarities.Rare
+	end
+	return nil
 end
 
 return GameConfig

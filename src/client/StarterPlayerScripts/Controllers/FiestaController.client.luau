@@ -197,6 +197,34 @@ local function spawnBurst(origin: Vector3, count: number, colors: { Color3 }, sp
 	end
 end
 
+local function spawnAirRing(origin: Vector3, color: Color3, startDiameter: number, endDiameter: number)
+	local ring = Instance.new("Part")
+	ring.Name = "FiestaAirRing"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.35, startDiameter, startDiameter)
+	ring.Color = color
+	ring.Material = Enum.Material.Neon
+	ring.Transparency = 0.2
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CFrame = CFrame.new(origin) * CFrame.Angles(0, 0, math.pi / 2)
+	ring.Parent = vfxFolder
+	Debris:AddItem(ring, 0.45)
+
+	task.spawn(function()
+		local elapsed = 0
+		local duration = 0.38
+		while elapsed < duration and ring.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			elapsed += dt
+			local t = math.clamp(elapsed / duration, 0, 1)
+			local d = startDiameter + (endDiameter - startDiameter) * t
+			ring.Size = Vector3.new(0.35, d, d)
+			ring.Transparency = 0.2 + t * 0.8
+		end
+	end)
+end
+
 local function getWorldBoothPart(boothName: string, partName: string): BasePart?
 	local world = Workspace:FindFirstChild("BarangayWorld")
 	if not world then
@@ -259,13 +287,22 @@ local function updatePalayokVisual(angleRad: number, potVisible: boolean)
 	end
 end
 
-local function awardPlayerBarya(minigameId: MinigameId, amount: number, toastPrefix: string?)
-	AwardBarya:FireServer(minigameId, amount)
-	local displayAmount = if shopState.owned["GoldenTsinelas"] then math.floor(amount * 1.15 + 0.5) else amount
-	local text = if toastPrefix
-		then string.format("%s  +₱%d BARYA!", toastPrefix, displayAmount)
-		else string.format("+₱%d BARYA!", displayAmount)
-	hud:showToast(text, GameConfig.Colors.SunYellow)
+local function awardPlayerBarya(minigameId: MinigameId, amount: number, toastPrefix: string?, streakCount: number?)
+	local rarity = if streakCount and streakCount >= 1 then GameConfig.rollBonusRarity(streakCount) else nil
+	local finalAmount = if rarity then math.floor(amount * rarity.multiplier + 0.5) else amount
+
+	AwardBarya:FireServer(minigameId, finalAmount)
+	local displayAmount = if shopState.owned["GoldenTsinelas"] then math.floor(finalAmount * 1.15 + 0.5) else finalAmount
+
+	if rarity then
+		local rarityText = string.format("%s  +%d Php!", rarity.announcement, displayAmount)
+		hud:showToast(rarityText, rarity.color)
+	else
+		local text = if toastPrefix
+			then string.format("%s  +%d Php!", toastPrefix, displayAmount)
+			else string.format("+%d Php!", displayAmount)
+		hud:showToast(text, GameConfig.Colors.SunYellow)
+	end
 end
 
 -- ============================================================================
@@ -472,9 +509,12 @@ local function handleMinigameAction()
 		if paloCelebrating then
 			return
 		end
-		paloVel = math.min(paloVel + 10.5, 18)
-		paloHeight += 1.45
-		triggerFovPop(2.5)
+		paloVel = math.min(paloVel + 12.5, 22)
+		paloHeight += 2.25
+		triggerFovPop(3.2)
+		local geo = GameConfig.ZoneGeometry.PaloSebo
+		local sparkOrigin = geo.PoleBasePos + Vector3.new(0, 3.0 + paloHeight, 0.9)
+		spawnBurst(sparkOrigin, 6, { GameConfig.Colors.SunYellow, Color3.fromRGB(255, 148, 36), GameConfig.Colors.White }, 11)
 	elseif activeGame == "TumbangPreso" then
 		if tumbangStage == "Aim" then
 			tumbangStage = "Power"
@@ -482,30 +522,47 @@ local function handleMinigameAction()
 		elseif tumbangStage == "Power" then
 			tumbangStage = "Flying"
 			tumbangFlightT = 0
-			triggerFovPop(4.5)
+			triggerFovPop(5.5)
 			if tumbangArrow then
 				tumbangArrow.Transparency = 1
 			end
 
 			local geo = GameConfig.ZoneGeometry.TumbangPreso
-			local lateralZ = (tumbangAim01 - 0.5) * 16 -- [-8 .. +8] studs
-			local distX = 14 + tumbangPower01 * 18 -- [14 .. 32] studs (can is 24 studs away)
+			local lateralZ = (tumbangAim01 - 0.5) * 14 -- forgiving [-7 .. +7] studs
+			local distX = 16 + tumbangPower01 * 16 -- forgiving [16 .. 32] studs (can is 24 studs away)
 			tumbangStartPos = Vector3.new(geo.ThrowLineX, 5.2, 0)
 			tumbangEndPos = Vector3.new(geo.ThrowLineX + distX, 2.5, lateralZ)
 
+			local isGold = shopState.owned["GoldenTsinelas"] == true
 			local slipper = Instance.new("Part")
 			slipper.Name = "FlyingTsinelas"
-			slipper.Size = Vector3.new(2.4, 0.45, 1.1)
-			slipper.Color = if shopState.owned["GoldenTsinelas"]
-				then GameConfig.Colors.SunYellow
-				else GameConfig.Colors.SkyBlue
-			slipper.Material = if shopState.owned["GoldenTsinelas"]
-				then Enum.Material.Neon
-				else Enum.Material.SmoothPlastic
+			slipper.Size = Vector3.new(3.2, 0.6, 1.5)
+			slipper.Color = if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue
+			slipper.Material = Enum.Material.Neon
 			slipper.Anchored = true
 			slipper.CanCollide = false
 			slipper.CFrame = CFrame.new(tumbangStartPos)
 			slipper.Parent = vfxFolder
+
+			-- Bright comet trail behind the flying Tsinelas
+			local att0 = Instance.new("Attachment")
+			att0.Position = Vector3.new(0, 0.25, -0.65)
+			att0.Parent = slipper
+			local att1 = Instance.new("Attachment")
+			att1.Position = Vector3.new(0, -0.25, 0.65)
+			att1.Parent = slipper
+			local trail = Instance.new("Trail")
+			trail.Attachment0 = att0
+			trail.Attachment1 = att1
+			trail.Lifetime = 0.42
+			trail.LightEmission = 1
+			trail.Color = ColorSequence.new(
+				if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue,
+				GameConfig.Colors.White
+			)
+			trail.Transparency = NumberSequence.new(0.05, 1)
+			trail.Parent = slipper
+
 			tumbangSlipper = slipper
 		end
 	elseif activeGame == "LuksongTinik" then
@@ -513,40 +570,46 @@ local function handleMinigameAction()
 			return
 		end
 		luksongJumped = true
-		triggerFovPop(4.0)
+		triggerFovPop(5.0)
 		local geo = GameConfig.ZoneGeometry.LuksongTinik
 		local distToBar = luksongX - geo.BarX -- positive when approaching bar
-		-- Sweet spot is ~3 to 9 studs before the bar
-		local accuracy = 1.0 - math.clamp(math.abs(distToBar - 5.5) / 8.0, 0, 0.55)
-		local neededHeight = geo.BaseBarHeight + (luksongRound - 1) * geo.BarRisePerRound + 3.4
-		local targetPeak = neededHeight * (0.72 + accuracy * 0.46)
-		-- v = sqrt(2 * g * h)
-		luksongVy = math.sqrt(2 * 52 * targetPeak)
+		-- Generous forgiving jump window (~2 to 13 studs before bar)
+		local accuracy = 1.0 - math.clamp(math.abs(distToBar - 6.5) / 11.5, 0, 0.4)
+		local neededHeight = geo.BaseBarHeight + (luksongRound - 1) * geo.BarRisePerRound + 4.0
+		local targetPeak = neededHeight * (0.95 + accuracy * 0.45)
+		luksongVy = math.sqrt(2 * 50 * targetPeak)
+		spawnAirRing(Vector3.new(luksongX, GameConfig.Plaza.FloorTopY + 1.2, geo.LaneZ), GameConfig.Colors.SunYellow, 2.0, 9.0)
 	elseif activeGame == "HampasPalayok" then
 		if palayokCooldown > 0 then
 			return
 		end
-		palayokCooldown = 0.95
+		palayokCooldown = 0.85
 		palayokSwingAnim = 1.0
-		triggerFovPop(3.5)
+		triggerFovPop(4.5)
 
 		local geo = GameConfig.ZoneGeometry.HampasPalayok
 		local pivot = geo.ArchCenterPos + Vector3.new(0, geo.ArchHeight, 0)
 		local potPos = pivot + Vector3.new(math.sin(palayokAngle) * geo.RopeLength, -math.cos(palayokAngle) * geo.RopeLength, 0)
 
-		if math.abs(palayokAngle - palayokAimAngle) <= 0.22 then
+		-- Exaggerated bamboo swing wind burst
+		spawnBurst(geo.PlayerPos + Vector3.new(0, 2.2, 3.8), 6, { GameConfig.Colors.Cream, GameConfig.Colors.SunYellow }, 14)
+
+		-- Wide, forgiving sweet spot
+		if math.abs(palayokAngle - palayokAimAngle) <= 0.34 then
 			palayokStreak += 1
-			triggerFovPop(6.0)
+			triggerFovPop(8.5)
 			updatePalayokVisual(palayokAngle, false)
-			spawnBurst(potPos, 14, {
+			spawnAirRing(potPos, GameConfig.Colors.SunYellow, 2.5, 13.0)
+			spawnBurst(potPos, 22, {
 				Color3.fromRGB(194, 96, 46),
 				GameConfig.Colors.SunYellow,
 				GameConfig.Colors.FiestaRed,
 				GameConfig.Colors.SkyBlue,
-			}, 26)
+				GameConfig.Colors.LeafGreen,
+			}, 30)
 
-			local reward = GameConfig.Minigames.HampasPalayok.baseReward + (palayokStreak - 1) * 10
-			awardPlayerBarya("HampasPalayok", reward, "SMASH! x" .. tostring(palayokStreak))
+			local reward = GameConfig.Minigames.HampasPalayok.baseReward + (palayokStreak - 1) * 14
+			awardPlayerBarya("HampasPalayok", reward, "SMASH! x" .. tostring(palayokStreak), palayokStreak)
 		else
 			palayokStreak = 0
 			hud:showToast("WHOOSH! AIM & SWING ON THE POT!", GameConfig.Colors.FiestaRed)
@@ -562,21 +625,24 @@ local function stepPaloSebo(dt: number, hum: Humanoid, hrp: BasePart, camera: Ca
 	local topHeight = geo.PoleHeight - 3.0
 
 	if not paloCelebrating then
-		local greaseSlide = 3.0 + (paloHeight / topHeight) * 4.4
-		paloVel = math.max(paloVel - 24 * dt, -greaseSlide)
+		local greaseSlide = 1.9 + (paloHeight / topHeight) * 2.8
+		paloVel = math.max(paloVel - 20 * dt, -greaseSlide)
 		paloHeight = math.clamp(paloHeight + paloVel * dt, 0, topHeight)
 
 		if paloHeight >= topHeight then
 			paloCelebrating = true
 			paloWins += 1
-			triggerFovPop(7.5)
-			spawnBurst(geo.PoleBasePos + Vector3.new(0, geo.PoleHeight, 0), 18, {
+			triggerFovPop(10.0)
+			local summitPos = geo.PoleBasePos + Vector3.new(0, geo.PoleHeight, 0)
+			spawnAirRing(summitPos, GameConfig.Colors.SunYellow, 2.5, 16.0)
+			spawnBurst(summitPos, 28, {
 				GameConfig.Colors.FiestaRed,
 				GameConfig.Colors.SunYellow,
 				GameConfig.Colors.SkyBlue,
 				GameConfig.Colors.LeafGreen,
-			}, 24)
-			awardPlayerBarya("PaloSebo", GameConfig.Minigames.PaloSebo.baseReward, "SUMMIT REACHED!")
+				GameConfig.Rarities.Mythic.color,
+			}, 30)
+			awardPlayerBarya("PaloSebo", GameConfig.Minigames.PaloSebo.baseReward + (paloWins - 1) * 10, "SUMMIT REACHED!", paloWins)
 
 			task.delay(1.2, function()
 				if activeGame == "PaloSebo" then
@@ -654,8 +720,8 @@ local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera
 			label = if shiftLocked then "SHIFT-LOCK AIM" else "AIM LEFT / RIGHT",
 			value01 = tumbangAim01,
 			showNeedle = true,
-			sweetSpotStart = 0.42,
-			sweetSpotEnd = 0.58,
+			sweetSpotStart = 0.34,
+			sweetSpotEnd = 0.66,
 			scoreText = "Streak: " .. tostring(tumbangStreak),
 			actionText = "LOCK AIM! [SPACE]",
 		})
@@ -685,13 +751,13 @@ local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera
 			)
 		end
 
-		tumbangPower01 = 0.5 - 0.5 * math.cos(tumbangClock * 3.8)
+		tumbangPower01 = 0.5 - 0.5 * math.cos(tumbangClock * 3.4)
 		hud:updateMinigameMeter({
 			label = "THROW POWER",
 			value01 = tumbangPower01,
 			showNeedle = true,
-			sweetSpotStart = 0.44,
-			sweetSpotEnd = 0.72,
+			sweetSpotStart = 0.36,
+			sweetSpotEnd = 0.76,
 			scoreText = "Streak: " .. tostring(tumbangStreak),
 			actionText = "THROW TSINELAS! [SPACE]",
 		})
@@ -711,17 +777,18 @@ local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera
 			local dz = tumbangEndPos.Z - canCenter.Z
 			local hitDist = math.sqrt(dx * dx + dz * dz)
 
-			if hitDist <= 4.4 then
+			if hitDist <= 6.2 then
 				tumbangStreak += 1
-				triggerFovPop(6.5)
+				triggerFovPop(9.0)
 				tumbangCanTumbling = true
 				tumbangCanPos = canCenter
-				tumbangCanVel = Vector3.new(22, 16, (tumbangAim01 - 0.5) * 14)
+				tumbangCanVel = Vector3.new(26, 20, (tumbangAim01 - 0.5) * 16)
 				tumbangCanRot = Vector3.zero
-				spawnBurst(canCenter, 12, { GameConfig.Colors.SunYellow, GameConfig.Colors.SkyBlue, GameConfig.Colors.FiestaRed }, 18)
+				spawnAirRing(canCenter, GameConfig.Colors.SkyBlue, 2.0, 12.0)
+				spawnBurst(canCenter, 20, { GameConfig.Colors.SunYellow, GameConfig.Colors.SkyBlue, GameConfig.Colors.FiestaRed, GameConfig.Colors.White }, 24)
 
-				local reward = GameConfig.Minigames.TumbangPreso.baseReward + (tumbangStreak - 1) * 5
-				awardPlayerBarya("TumbangPreso", reward, "CAN HIT! x" .. tostring(tumbangStreak))
+				local reward = GameConfig.Minigames.TumbangPreso.baseReward + (tumbangStreak - 1) * 8
+				awardPlayerBarya("TumbangPreso", reward, "CAN HIT! x" .. tostring(tumbangStreak), tumbangStreak)
 			else
 				tumbangStreak = 0
 				hud:showToast("MISSED THE CAN! TRY AGAIN!", GameConfig.Colors.FiestaRed)
@@ -755,7 +822,7 @@ local function stepLuksongTinik(dt: number, hum: Humanoid, hrp: BasePart, camera
 		luksongX -= runSpeed * dt
 
 		if luksongJumped then
-			luksongVy -= 52 * dt
+			luksongVy -= 50 * dt
 			luksongY += luksongVy * dt
 			if luksongY <= 0 then
 				luksongY = 0
@@ -763,21 +830,24 @@ local function stepLuksongTinik(dt: number, hum: Humanoid, hrp: BasePart, camera
 			end
 		end
 
-		-- Check crossing the hurdle bar at geo.BarX
+		-- Check crossing the hurdle bar at geo.BarX (forgiving clearance!)
 		if prevX > geo.BarX and luksongX <= geo.BarX then
-			if luksongY >= barHeight - 0.65 then
+			if luksongY >= barHeight - 1.35 then
 				luksongClearedThisRun = true
-				triggerFovPop(7.0)
+				triggerFovPop(8.5)
 				local bar = getWorldBoothPart("LuksongTinik", "JumpBar")
 				if bar then
 					bar.Color = GameConfig.Colors.SunYellow
 				end
-				spawnBurst(Vector3.new(geo.BarX, GameConfig.Plaza.FloorTopY + barHeight, 0), 10, {
+				local clearPos = Vector3.new(geo.BarX, GameConfig.Plaza.FloorTopY + barHeight, 0)
+				spawnAirRing(clearPos, GameConfig.Colors.LeafGreen, 2.5, 13.0)
+				spawnBurst(clearPos, 16, {
 					GameConfig.Colors.LeafGreen,
 					GameConfig.Colors.SunYellow,
-				}, 16)
-				local reward = GameConfig.Minigames.LuksongTinik.baseReward + luksongRound * 10
-				awardPlayerBarya("LuksongTinik", reward, "ROUND " .. tostring(luksongRound) .. " CLEARED!")
+					GameConfig.Colors.SkyBlue,
+				}, 20)
+				local reward = GameConfig.Minigames.LuksongTinik.baseReward + luksongRound * 15
+				awardPlayerBarya("LuksongTinik", reward, "ROUND " .. tostring(luksongRound) .. " CLEARED!", luksongRound)
 			else
 				luksongPaused = true
 				luksongRound = 1
@@ -830,8 +900,8 @@ local function stepLuksongTinik(dt: number, hum: Humanoid, hrp: BasePart, camera
 		label = string.format("ROUND %d  •  BAR %.1fm", luksongRound, barHeight),
 		value01 = progress,
 		showNeedle = true,
-		sweetSpotStart = 0.25,
-		sweetSpotEnd = 0.46,
+		sweetSpotStart = 0.18,
+		sweetSpotEnd = 0.50,
 		scoreText = "Round: " .. tostring(luksongRound),
 		actionText = if luksongJumped then "AIRBORNE!" else "JUMP! [SPACE]",
 	})
@@ -888,8 +958,8 @@ local function stepHampasPalayok(dt: number, hum: Humanoid, hrp: BasePart, camer
 		label = if shiftLocked then "SHIFT-LOCK SWING!" else "SWING ON THE STAR!",
 		value01 = needle01,
 		showNeedle = true,
-		sweetSpotStart = math.clamp(aimCenter01 - 0.14, 0, 0.72),
-		sweetSpotEnd = math.clamp(aimCenter01 + 0.14, 0.28, 1),
+		sweetSpotStart = math.clamp(aimCenter01 - 0.22, 0, 0.56),
+		sweetSpotEnd = math.clamp(aimCenter01 + 0.22, 0.44, 1),
 		scoreText = "Streak: " .. tostring(palayokStreak),
 		actionText = if palayokCooldown > 0 then "NEW POT..." else "SWING! [SPACE]",
 	})
@@ -921,28 +991,27 @@ local function checkPlazaPads()
 		end
 	end
 
-	-- Check 4 Minigame Entry Pads
+	-- Check 4 Minigame Entry Pads (NO auto-start: show chunky PLAY button or press E)
 	local closestNearby: MinigameId? = nil
+	local closestDistSq = 180
 	for _, id in ipairs(GameConfig.MinigameOrder) do
 		local def = GameConfig.Minigames[id]
 		local dx = pos.X - def.entryPadPos.X
 		local dz = pos.Z - def.entryPadPos.Z
 		local distSq = dx * dx + dz * dz
 
-		if distSq <= 24 and math.abs(pos.Y - def.entryPadPos.Y) < 6 and now >= padLockUntil then
-			enterMinigame(id)
-			return
-		elseif distSq <= 140 then
+		if distSq <= closestDistSq and math.abs(pos.Y - def.entryPadPos.Y) < 8 then
+			closestDistSq = distSq
 			closestNearby = id
 		end
 	end
 
 	nearbyGame = closestNearby
-	if closestNearby then
+	if closestNearby and now >= padLockUntil then
 		local def = GameConfig.Minigames[closestNearby]
-		hud:setPlazaPrompt(nil, "PLAY " .. def.title .. "!")
+		hud:setPlazaPrompt(nil, "PLAY " .. def.title .. "! [E]")
 	else
-		hud:setPlazaPrompt("Walk onto a glowing Fiesta Pad to play!", nil)
+		hud:setPlazaPrompt(nil, nil)
 	end
 end
 
@@ -972,6 +1041,13 @@ hud:onQuickPlayPressed(function()
 	if nearbyGame and not activeGame then
 		enterMinigame(nearbyGame)
 	end
+end)
+
+hud:onGameSelected(function(id: MinigameId)
+	if activeGame then
+		exitMinigame()
+	end
+	enterMinigame(id)
 end)
 
 hud:onShopItemClicked(function(itemId: ShopItemId)
@@ -1017,6 +1093,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	else
 		if input.KeyCode == Enum.KeyCode.E and nearbyGame then
 			enterMinigame(nearbyGame)
+		elseif input.KeyCode == Enum.KeyCode.G then
+			hud:setGamesOpen(not hud:isGamesOpen())
 		elseif input.KeyCode == Enum.KeyCode.B then
 			hud:setShopOpen(not hud:isShopOpen())
 		end
