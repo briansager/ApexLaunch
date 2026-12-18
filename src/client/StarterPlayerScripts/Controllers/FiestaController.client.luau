@@ -241,6 +241,24 @@ local function getWorldBoothPart(boothName: string, partName: string): BasePart?
 	return nil
 end
 
+local function verifyPaloSeboBooth(): BasePart?
+	local pole = getWorldBoothPart("PaloSebo", "BambooPole")
+	local flag = getWorldBoothPart("PaloSebo", "SummitFlag")
+	local pad = getWorldBoothPart("PaloSebo", "EntryPad")
+	if not pole or not flag or not pad then
+		warn(
+			string.format(
+				"[FiestaController] Cannot start Palo Sebo: missing physical booth parts in Workspace.BarangayWorld.PaloSebo (BambooPole=%s, SummitFlag=%s, EntryPad=%s)",
+				tostring(pole ~= nil),
+				tostring(flag ~= nil),
+				tostring(pad ~= nil)
+			)
+		)
+		return nil
+	end
+	return pole
+end
+
 local function clearClientVFX()
 	vfxFolder:ClearAllChildren()
 	tumbangArrow = nil
@@ -317,6 +335,9 @@ local function exitMinigame()
 	activeGame = nil
 	padLockUntil = os.clock() + 1.8
 	fovPopOffset = 0
+	paloHeight = 0
+	paloVel = 0
+	paloCelebrating = false
 
 	clearClientVFX()
 	resetTinCanTransform()
@@ -380,6 +401,16 @@ local function enterMinigame(id: MinigameId)
 		return
 	end
 
+	-- Verify physical 3D Palo Sebo pole, summit flag, and entry pad exist before starting
+	local verifiedPaloPole: BasePart? = nil
+	if id == "PaloSebo" then
+		verifiedPaloPole = verifyPaloSeboBooth()
+		if not verifiedPaloPole then
+			hud:showToast("Palo Sebo is still loading! Try again!", GameConfig.Colors.FiestaRed)
+			return
+		end
+	end
+
 	local def = GameConfig.Minigames[id]
 	activeGame = id
 	fovPopOffset = 0
@@ -412,8 +443,11 @@ local function enterMinigame(id: MinigameId)
 		paloVel = 0
 		paloWins = 0
 		paloCelebrating = false
-		local base = GameConfig.ZoneGeometry.PaloSebo.PoleBasePos
-		hrp.CFrame = CFrame.lookAt(base + Vector3.new(0, 3.2, 1.55), base + Vector3.new(0, 3.2, 0))
+		local pole = verifiedPaloPole
+		local base = if pole
+			then Vector3.new(pole.Position.X, pole.Position.Y - pole.Size.X * 0.5, pole.Position.Z)
+			else GameConfig.ZoneGeometry.PaloSebo.PoleBasePos
+		hrp.CFrame = CFrame.lookAt(base + Vector3.new(0, 3.2, 1.65), base + Vector3.new(0, 3.2, 0))
 		frameInitialThirdPersonCamera(
 			camera,
 			hum,
@@ -509,11 +543,17 @@ local function handleMinigameAction()
 		if paloCelebrating then
 			return
 		end
+		local pole = getWorldBoothPart("PaloSebo", "BambooPole")
+		if not pole then
+			warn("[FiestaController] Palo Sebo BambooPole missing during climb; exiting cleanly.")
+			exitMinigame()
+			return
+		end
 		paloVel = math.min(paloVel + 12.5, 22)
 		paloHeight += 2.25
 		triggerFovPop(3.2)
-		local geo = GameConfig.ZoneGeometry.PaloSebo
-		local sparkOrigin = geo.PoleBasePos + Vector3.new(0, 3.0 + paloHeight, 0.9)
+		local poleBase = Vector3.new(pole.Position.X, pole.Position.Y - pole.Size.X * 0.5, pole.Position.Z)
+		local sparkOrigin = poleBase + Vector3.new(0, 3.0 + paloHeight, 1.0)
 		spawnBurst(sparkOrigin, 6, { GameConfig.Colors.SunYellow, Color3.fromRGB(255, 148, 36), GameConfig.Colors.White }, 11)
 	elseif activeGame == "TumbangPreso" then
 		if tumbangStage == "Aim" then
@@ -621,8 +661,19 @@ end
 -- PER-FRAME MINIGAME UPDATES
 -- ============================================================================
 local function stepPaloSebo(dt: number, hum: Humanoid, hrp: BasePart, camera: Camera?)
-	local geo = GameConfig.ZoneGeometry.PaloSebo
-	local topHeight = geo.PoleHeight - 3.0
+	if activeGame ~= "PaloSebo" then
+		return
+	end
+	local pole = getWorldBoothPart("PaloSebo", "BambooPole")
+	if not pole then
+		warn("[FiestaController] Palo Sebo BambooPole missing in Workspace.BarangayWorld; exiting cleanly.")
+		exitMinigame()
+		return
+	end
+
+	local poleHeight = pole.Size.X
+	local poleBase = Vector3.new(pole.Position.X, pole.Position.Y - poleHeight * 0.5, pole.Position.Z)
+	local topHeight = poleHeight - 3.0
 
 	if not paloCelebrating then
 		local greaseSlide = 1.9 + (paloHeight / topHeight) * 2.8
@@ -633,7 +684,7 @@ local function stepPaloSebo(dt: number, hum: Humanoid, hrp: BasePart, camera: Ca
 			paloCelebrating = true
 			paloWins += 1
 			triggerFovPop(10.0)
-			local summitPos = geo.PoleBasePos + Vector3.new(0, geo.PoleHeight, 0)
+			local summitPos = poleBase + Vector3.new(0, poleHeight, 0)
 			spawnAirRing(summitPos, GameConfig.Colors.SunYellow, 2.5, 16.0)
 			spawnBurst(summitPos, 28, {
 				GameConfig.Colors.FiestaRed,
@@ -655,8 +706,8 @@ local function stepPaloSebo(dt: number, hum: Humanoid, hrp: BasePart, camera: Ca
 		end
 	end
 
-	local charPos = geo.PoleBasePos + Vector3.new(0, 3.0 + paloHeight, 1.55)
-	hrp.CFrame = CFrame.lookAt(charPos, geo.PoleBasePos + Vector3.new(0, 3.0 + paloHeight, 0))
+	local charPos = poleBase + Vector3.new(0, 3.0 + paloHeight, 1.65)
+	hrp.CFrame = CFrame.lookAt(charPos, poleBase + Vector3.new(0, 3.0 + paloHeight, 0))
 
 	local desiredOffset = Vector3.new(2.2, 2.0 + math.min(paloHeight * 0.04, 1.4), 0)
 	ensureThirdPersonCamera(camera, hum, desiredOffset, dt)

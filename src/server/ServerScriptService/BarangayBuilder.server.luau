@@ -94,14 +94,15 @@ local function createSignBillboard(
 	accentColor: Color3,
 	offsetY: number,
 	widthPx: number?,
-	heightPx: number?
+	heightPx: number?,
+	maxDistance: number?
 )
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "BoothSign"
-	billboard.Size = UDim2.fromOffset(widthPx or 250, heightPx or 76)
+	billboard.Size = UDim2.fromOffset(widthPx or 180, heightPx or 46)
 	billboard.StudsOffset = Vector3.new(0, offsetY, 0)
 	billboard.AlwaysOnTop = false
-	billboard.MaxDistance = 180
+	billboard.MaxDistance = maxDistance or 85
 	billboard.Parent = parent
 
 	local card = Instance.new("Frame")
@@ -111,18 +112,18 @@ local function createSignBillboard(
 	card.Parent = billboard
 
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 14)
+	corner.CornerRadius = UDim.new(0, 10)
 	corner.Parent = card
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = C.DarkOutline
-	stroke.Thickness = 3
+	stroke.Thickness = 2.5
 	stroke.Parent = card
 
 	local title = Instance.new("TextLabel")
 	title.BackgroundTransparency = 1
-	title.Position = UDim2.new(0, 8, 0, 6)
-	title.Size = UDim2.new(1, -16, 0, 36)
+	title.Position = UDim2.new(0, 6, 0, 3)
+	title.Size = UDim2.new(1, -12, 0, 22)
 	title.Font = Enum.Font.FredokaOne
 	title.Text = titleText
 	title.TextColor3 = C.White
@@ -133,8 +134,8 @@ local function createSignBillboard(
 
 	local sub = Instance.new("TextLabel")
 	sub.BackgroundTransparency = 1
-	sub.Position = UDim2.new(0, 10, 0, 44)
-	sub.Size = UDim2.new(1, -20, 0, 24)
+	sub.Position = UDim2.new(0, 6, 0, 25)
+	sub.Size = UDim2.new(1, -12, 0, 16)
 	sub.Font = Enum.Font.Cartoon
 	sub.Text = subText
 	sub.TextColor3 = C.Cream
@@ -142,6 +143,58 @@ local function createSignBillboard(
 	sub.TextStrokeTransparency = 0.2
 	sub.TextScaled = true
 	sub.Parent = card
+end
+
+local function createFasciaSurfaceGui(
+	parent: BasePart,
+	face: Enum.NormalId,
+	titleText: string,
+	subText: string?,
+	bgColor: Color3
+)
+	local surfaceGui = Instance.new("SurfaceGui")
+	surfaceGui.Name = "FasciaSign"
+	surfaceGui.Face = face
+	surfaceGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	surfaceGui.PixelsPerStud = 42
+	surfaceGui.Parent = parent
+
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = bgColor
+	bg.BorderSizePixel = 0
+	bg.Parent = surfaceGui
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = C.DarkOutline
+	stroke.Thickness = 6
+	stroke.Parent = bg
+
+	local title = Instance.new("TextLabel")
+	title.BackgroundTransparency = 1
+	title.Position = UDim2.fromScale(0.04, if subText then 0.08 else 0.14)
+	title.Size = UDim2.fromScale(0.92, if subText then 0.56 else 0.72)
+	title.Font = Enum.Font.FredokaOne
+	title.Text = titleText
+	title.TextColor3 = C.White
+	title.TextStrokeColor3 = C.DarkOutline
+	title.TextStrokeTransparency = 0
+	title.TextScaled = true
+	title.Parent = bg
+
+	if subText then
+		local sub = Instance.new("TextLabel")
+		sub.BackgroundTransparency = 1
+		sub.Position = UDim2.fromScale(0.06, 0.64)
+		sub.Size = UDim2.fromScale(0.88, 0.28)
+		sub.Font = Enum.Font.Cartoon
+		sub.Text = subText
+		sub.TextColor3 = C.Cream
+		sub.TextStrokeColor3 = C.DarkOutline
+		sub.TextStrokeTransparency = 0.18
+		sub.TextScaled = true
+		sub.Parent = bg
+	end
 end
 
 local function buildBanderitasString(parent: Instance, startPos: Vector3, endPos: Vector3, flagCount: number, sagAmount: number?)
@@ -232,6 +285,85 @@ local function buildDroopingWire(parent: Instance, startPos: Vector3, endPos: Ve
 	end
 end
 
+local function buildPathChevrons(parent: Instance, startPos: Vector3, endPos: Vector3, color: Color3, chevronCount: number)
+	local flatStart = Vector3.new(startPos.X, 2.34, startPos.Z)
+	local flatEnd = Vector3.new(endPos.X, 2.34, endPos.Z)
+	local delta = flatEnd - flatStart
+	local dist = delta.Magnitude
+	if dist < 8 then
+		return
+	end
+	local dir = delta.Unit
+
+	-- Subtle thin glowing guide strip along the floor
+	makePart({
+		name = "BreadcrumbStrip",
+		size = Vector3.new(0.45, 0.05, dist - 10),
+		cframe = CFrame.lookAt((flatStart + flatEnd) * 0.5, flatEnd),
+		color = color,
+		material = Enum.Material.Neon,
+		transparency = 0.62,
+		canCollide = false,
+		parent = parent,
+	})
+
+	-- Crisp glowing floor chevrons pointing toward the target pad
+	for i = 1, chevronCount do
+		local t = (i / (chevronCount + 1)) * 0.72 + 0.14
+		local pos = flatStart:Lerp(flatEnd, t)
+		local baseCF = CFrame.lookAt(pos, pos + dir)
+		makePart({
+			name = "BreadcrumbChevronL_" .. tostring(i),
+			size = Vector3.new(0.32, 0.06, 2.0),
+			cframe = baseCF * CFrame.new(-0.62, 0.02, 0) * CFrame.Angles(0, math.rad(-38), 0),
+			color = color,
+			material = Enum.Material.Neon,
+			transparency = 0.28,
+			canCollide = false,
+			parent = parent,
+		})
+		makePart({
+			name = "BreadcrumbChevronR_" .. tostring(i),
+			size = Vector3.new(0.32, 0.06, 2.0),
+			cframe = baseCF * CFrame.new(0.62, 0.02, 0) * CFrame.Angles(0, math.rad(38), 0),
+			color = color,
+			material = Enum.Material.Neon,
+			transparency = 0.28,
+			canCollide = false,
+			parent = parent,
+		})
+	end
+end
+
+local function buildBoothBeacon(parent: Instance, basePos: Vector3, color: Color3, startY: number?)
+	local y0 = startY or 6
+	local beamH = 68
+	-- Soft translucent outer vertical light pillar
+	makePart({
+		name = "BoothBeaconOuter",
+		size = Vector3.new(beamH, 3.6, 3.6),
+		cframe = CFrame.new(basePos.X, y0 + beamH * 0.5, basePos.Z) * CFrame.Angles(0, 0, math.pi / 2),
+		color = color,
+		material = Enum.Material.Neon,
+		transparency = 0.84,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = parent,
+	})
+	-- Subtle bright inner core beam
+	makePart({
+		name = "BoothBeaconCore",
+		size = Vector3.new(beamH, 1.1, 1.1),
+		cframe = CFrame.new(basePos.X, y0 + beamH * 0.5, basePos.Z) * CFrame.Angles(0, 0, math.pi / 2),
+		color = color,
+		material = Enum.Material.Neon,
+		transparency = 0.68,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = parent,
+	})
+end
+
 local function createEntryPad(parent: Instance, name: string, pos: Vector3, color: Color3, labelTitle: string, labelSub: string): Part
 	local pad = makePart({
 		name = name,
@@ -253,7 +385,7 @@ local function createEntryPad(parent: Instance, name: string, pos: Vector3, colo
 		parent = parent,
 	})
 
-	createSignBillboard(pad, labelTitle, labelSub, color, 6.4)
+	createSignBillboard(pad, labelTitle, labelSub, color, 4.6, 180, 46, 85)
 	return pad
 end
 
@@ -694,6 +826,14 @@ local function buildCoveredCourtAndGround(root: Folder)
 	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, 0), Vector3.new(38, trussY, 0), 18, 2.2)
 	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, -18), Vector3.new(38, trussY, 18), 18, 2.4)
 	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, 18), Vector3.new(38, trussY, -18), 18, 2.4)
+
+	-- Instant "Gamer Instinct" glowing ground breadcrumbs from Spawn to all 4 booths & Sari-Sari Store
+	local spawnOrigin = Vector3.new(0, 2.34, 0)
+	for _, id in ipairs(GameConfig.MinigameOrder) do
+		local def = GameConfig.Minigames[id]
+		buildPathChevrons(plazaFolder, spawnOrigin, def.entryPadPos, def.accentColor, 4)
+	end
+	buildPathChevrons(plazaFolder, spawnOrigin, GameConfig.Plaza.ShopPadPos, C.SunYellow, 4)
 end
 
 -- ============================================================================
@@ -734,7 +874,7 @@ local function buildMarketStall(parent: Instance, originCF: CFrame, stallTitle: 
 			})
 		end
 	end
-	local canopy = makePart({
+	makePart({
 		name = "StallCanopy",
 		size = Vector3.new(10.2, 0.55, 6.2),
 		cframe = originCF * CFrame.new(0, 7.8, 0) * CFrame.Angles(math.rad(10), 0, 0),
@@ -754,7 +894,17 @@ local function buildMarketStall(parent: Instance, originCF: CFrame, stallTitle: 
 			parent = stall,
 		})
 	end
-	createSignBillboard(canopy, stallTitle, "FIESTA TREATS!", canopyColor, 2.2, 190, 56)
+	-- Crisp SurfaceGui fascia mounted directly on the front of the stall canopy
+	local fascia = makePart({
+		name = "StallFasciaSign",
+		size = Vector3.new(9.6, 1.85, 0.3),
+		cframe = originCF * CFrame.new(0, 7.6, -2.95),
+		color = canopyColor,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = stall,
+	})
+	createFasciaSurfaceGui(fascia, Enum.NormalId.Front, stallTitle, "FIESTA TREATS!", canopyColor)
 end
 
 local function buildRiverDykeAndFootbridge(root: Folder)
@@ -933,14 +1083,15 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 	end
 	local bannerBar = makePart({
 		name = "LookoutBannerBar",
-		size = Vector3.new(31, 1.0, 1.0),
+		size = Vector3.new(26, 2.8, 0.7),
 		cframe = CFrame.new(lookout.X, 15.2, lookout.Z - 7),
-		color = C.FiestaRed,
+		color = C.SkyBlue,
 		material = Enum.Material.SmoothPlastic,
 		canCollide = false,
 		parent = riverFolder,
 	})
-	createSignBillboard(bannerBar, "BARANGAY LOOKOUT", "MABUHAY SA FIESTA!", C.SkyBlue, 2.8, 270, 76)
+	createFasciaSurfaceGui(bannerBar, Enum.NormalId.Back, "BARANGAY LOOKOUT", "MABUHAY SA FIESTA!", C.SkyBlue)
+	createSignBillboard(bannerBar, "BARANGAY LOOKOUT", "MABUHAY SA FIESTA!", C.SkyBlue, 2.2, 176, 44, 85)
 	buildBanderitasString(riverFolder, Vector3.new(-15, 15.0, lookout.Z - 7), Vector3.new(15, 15.0, lookout.Z - 7), 12, 1.6)
 	buildStringLanterns(riverFolder, Vector3.new(-15, 14.2, lookout.Z - 7), Vector3.new(15, 14.2, lookout.Z - 7), 8, 1.2)
 
@@ -1434,7 +1585,7 @@ local function buildFiestaStage(root: Folder)
 	bannerSub.TextScaled = true
 	bannerSub.Parent = bannerBg
 
-	createSignBillboard(backdrop, "MALIGAYANG FIESTA!", "LIVE BARANGAY STAGE!", C.FiestaRed, 7.8, 280, 78)
+	createSignBillboard(backdrop, "MALIGAYANG FIESTA!", "LIVE BARANGAY STAGE!", C.FiestaRed, 7.2, 196, 48, 110)
 
 	for _, sx in ipairs({ -11.5, 11.5 }) do
 		makePart({
@@ -1454,6 +1605,17 @@ local function buildFiestaStage(root: Folder)
 		material = Enum.Material.SmoothPlastic,
 		parent = stageFolder,
 	})
+	-- Crisp SurfaceGui mounted directly on the Stage front canopy fascia
+	local stageFascia = makePart({
+		name = "StageFasciaSign",
+		size = Vector3.new(22, 2.4, 0.4),
+		cframe = stageCF * CFrame.new(0, 16.4, -6.4),
+		color = C.FiestaRed,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = stageFolder,
+	})
+	createFasciaSurfaceGui(stageFascia, Enum.NormalId.Front, "MALIGAYANG FIESTA!", "BARANGAY STAGE", C.FiestaRed)
 
 	for _, sx in ipairs({ -10.0, 10.0 }) do
 		makePart({
@@ -1808,6 +1970,17 @@ local function buildSariSariStore(root: Folder)
 			parent = shopFolder,
 		})
 	end
+	-- Crisp SurfaceGui sign mounted directly on the Sari-Sari Store awning front
+	local storeSign = makePart({
+		name = "StoreAwningSign",
+		size = Vector3.new(13.8, 2.2, 0.35),
+		cframe = lookCF * CFrame.new(0, 11.4, -5.2),
+		color = C.FiestaRed,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = shopFolder,
+	})
+	createFasciaSurfaceGui(storeSign, Enum.NormalId.Front, "SARI-SARI STORE", "AURAS, HATS & BOOSTS!", C.FiestaRed)
 	for i, jarColor in ipairs({ C.FiestaRed, C.SkyBlue, C.LeafGreen, C.SunYellow }) do
 		makePart({
 			name = "Garapon_" .. tostring(i),
@@ -1871,7 +2044,7 @@ local function buildPaloSeboBooth(root: Folder)
 
 	makePart({
 		name = "BambooPole",
-		size = Vector3.new(geo.PoleHeight, geo.PoleRadius * 2, geo.PoleRadius * 2),
+		size = Vector3.new(geo.PoleHeight, geo.PoleRadius * 2.2, geo.PoleRadius * 2.2),
 		cframe = CFrame.new(base + Vector3.new(0, geo.PoleHeight * 0.5, 0)) * CFrame.Angles(0, 0, math.pi / 2),
 		color = C.Bamboo,
 		material = Enum.Material.SmoothPlastic,
@@ -1879,13 +2052,15 @@ local function buildPaloSeboBooth(root: Folder)
 		parent = folder,
 	})
 
-	for h = 5, geo.PoleHeight - 2, 5 do
+	-- Glowing climb milestone rings up the greased bamboo pole
+	for h = 4, geo.PoleHeight - 2, 4 do
+		local isGlowRing = (h % 8 == 0)
 		makePart({
 			name = "BambooRing_" .. tostring(h),
-			size = Vector3.new(0.45, geo.PoleRadius * 2.25, geo.PoleRadius * 2.25),
+			size = Vector3.new(0.5, geo.PoleRadius * 2.65, geo.PoleRadius * 2.65),
 			cframe = CFrame.new(base + Vector3.new(0, h, 0)) * CFrame.Angles(0, 0, math.pi / 2),
-			color = Color3.fromRGB(122, 148, 52),
-			material = Enum.Material.SmoothPlastic,
+			color = if isGlowRing then C.SunYellow else Color3.fromRGB(122, 148, 52),
+			material = if isGlowRing then Enum.Material.Neon else Enum.Material.SmoothPlastic,
 			shape = Enum.PartType.Cylinder,
 			canCollide = false,
 			parent = folder,
@@ -1895,8 +2070,8 @@ local function buildPaloSeboBooth(root: Folder)
 	local topPos = base + Vector3.new(0, geo.PoleHeight, 0)
 	makePart({
 		name = "PrizeStar",
-		size = Vector3.new(2.8, 2.8, 2.8),
-		cframe = CFrame.new(topPos + Vector3.new(0, 1.4, 0)),
+		size = Vector3.new(3.0, 3.0, 3.0),
+		cframe = CFrame.new(topPos + Vector3.new(0, 1.5, 0)),
 		color = C.SunYellow,
 		material = Enum.Material.Neon,
 		shape = Enum.PartType.Ball,
@@ -1904,14 +2079,16 @@ local function buildPaloSeboBooth(root: Folder)
 		parent = folder,
 	})
 	makePart({
-		name = "PrizeFlag",
-		size = Vector3.new(5.2, 3.0, 0.3),
-		cframe = CFrame.new(topPos + Vector3.new(2.8, -1.2, 0)),
+		name = "SummitFlag",
+		size = Vector3.new(5.6, 3.2, 0.35),
+		cframe = CFrame.new(topPos + Vector3.new(3.0, -1.2, 0)),
 		color = C.FiestaRed,
 		material = Enum.Material.Neon,
 		canCollide = false,
 		parent = folder,
 	})
+
+	buildBoothBeacon(folder, base, def.accentColor, geo.PoleHeight + 3)
 
 	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
 	pad:SetAttribute("MinigameId", def.id)
@@ -1990,6 +2167,8 @@ local function buildTumbangPresoBooth(root: Folder)
 		parent = folder,
 	})
 
+	buildBoothBeacon(folder, geo.CanBasePos, def.accentColor, 6)
+
 	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
 	pad:SetAttribute("MinigameId", def.id)
 end
@@ -2043,6 +2222,8 @@ local function buildLuksongTinikBooth(root: Folder)
 		canCollide = false,
 		parent = folder,
 	})
+
+	buildBoothBeacon(folder, Vector3.new(geo.BarX, 2, geo.LaneZ), def.accentColor, 14)
 
 	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
 	pad:SetAttribute("MinigameId", def.id)
@@ -2129,6 +2310,8 @@ local function buildHampasPalayokBooth(root: Folder)
 		canCollide = false,
 		parent = folder,
 	})
+
+	buildBoothBeacon(folder, center, def.accentColor, geo.ArchHeight + 2)
 
 	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
 	pad:SetAttribute("MinigameId", def.id)
