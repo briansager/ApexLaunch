@@ -131,9 +131,10 @@ GameConfig.RarityOrder = {
 
 GameConfig.Plaza = {
 	FloorTopY = 2,
-	SpawnPos = Vector3.new(0, 5, 0),
+	SpawnPos = Vector3.new(29, 5, 8), -- ~17 studs ahead of hero Tumbang Preso EntryPad, clear of East hoop
 	ShopBoothPos = Vector3.new(44, 2, -44),
 	ShopPadPos = Vector3.new(35, 2.3, -35),
+	ShowcasePos = Vector3.new(20, 2, -26),
 }
 
 -- Scaled Living Barangay environment landmarks (shared across builder & controllers)

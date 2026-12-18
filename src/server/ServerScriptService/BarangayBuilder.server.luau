@@ -17,9 +17,36 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
+
+-- Optional Studio Toolbox / Blender mesh template hook (ServerStorage.Templates)
+local function tryCloneTemplate(templateName: string, targetCF: CFrame, parent: Instance): Instance?
+	local templatesFolder = ServerStorage:FindFirstChild("Templates")
+	if not templatesFolder then
+		return nil
+	end
+	local template = templatesFolder:FindFirstChild(templateName)
+	if not template then
+		return nil
+	end
+	local clone = template:Clone()
+	if clone:IsA("Model") then
+		clone:PivotTo(targetCF)
+		for _, desc in ipairs(clone:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Anchored = true
+			end
+		end
+	elseif clone:IsA("BasePart") then
+		clone.CFrame = targetCF
+		clone.Anchored = true
+	end
+	clone.Parent = parent
+	return clone
+end
 
 local C = GameConfig.Colors
 
@@ -56,6 +83,12 @@ type AnimatedFoam = {
 
 local animatedNPCs: { AnimatedNPC } = {}
 local animatedFoamStrips: { AnimatedFoam } = {}
+local heroPulseRing: Part? = nil
+local showcaseMythicSipa: Part? = nil
+local showcaseCelestialHalo: Part? = nil
+local showcaseParolStar: Part? = nil
+local showcaseMythicBaseCF = CFrame.identity
+local showcaseCelestialBaseCF = CFrame.identity
 
 local function makePart(props: {
 	name: string,
@@ -692,11 +725,16 @@ local function buildCoveredCourtAndGround(root: Folder)
 	buildWoodenBleachers(plazaFolder, Vector3.new(22, 2, 28.5), 22, -1)
 	buildWoodenBleachers(plazaFolder, Vector3.new(-22, 2, -28.5), 22, 1)
 
-	-- Classic SpawnLocation safely centered facing games & fiesta stage
+	-- Classic SpawnLocation oriented to frame the hero Tumbang Preso booth ~17 studs ahead
+	local spawnPos = GameConfig.Plaza.SpawnPos
+	local heroTarget = GameConfig.ZoneGeometry.TumbangPreso.CanBasePos
 	local spawnLoc = Instance.new("SpawnLocation")
 	spawnLoc.Name = "PlazaSpawn"
-	spawnLoc.Size = Vector3.new(10, 0.5, 10)
-	spawnLoc.CFrame = CFrame.lookAt(Vector3.new(0, 2.55, 0), Vector3.new(-30, 2.55, -30))
+	spawnLoc.Size = Vector3.new(8, 0.45, 8)
+	spawnLoc.CFrame = CFrame.lookAt(
+		Vector3.new(spawnPos.X, 2.55, spawnPos.Z),
+		Vector3.new(heroTarget.X, 2.55, heroTarget.Z)
+	)
 	spawnLoc.Color = C.FiestaRed
 	spawnLoc.Material = Enum.Material.Plastic
 	spawnLoc.TopSurface = Enum.SurfaceType.Studs
@@ -704,6 +742,53 @@ local function buildCoveredCourtAndGround(root: Folder)
 	spawnLoc.Neutral = true
 	spawnLoc.Duration = 0
 	spawnLoc.Parent = plazaFolder
+
+	-- One pulsing ground marker & local "Walk here to play" cue at the hero Tumbang Preso EntryPad
+	local heroPadPos = GameConfig.Minigames.TumbangPreso.entryPadPos
+	local pulseRing = makePart({
+		name = "HeroPulseRing",
+		size = Vector3.new(0.22, 11.5, 11.5),
+		cframe = CFrame.new(heroPadPos.X, 2.38, heroPadPos.Z) * CFrame.Angles(0, 0, math.pi / 2),
+		color = C.SunYellow,
+		material = Enum.Material.Neon,
+		transparency = 0.25,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = plazaFolder,
+	})
+	heroPulseRing = pulseRing
+
+	local walkCue = Instance.new("BillboardGui")
+	walkCue.Name = "HeroWalkCue"
+	walkCue.Size = UDim2.fromOffset(162, 34)
+	walkCue.StudsOffset = Vector3.new(0, 2.3, 0)
+	walkCue.AlwaysOnTop = false
+	walkCue.MaxDistance = 42
+	walkCue.Parent = pulseRing
+
+	local walkCard = Instance.new("Frame")
+	walkCard.Size = UDim2.fromScale(1, 1)
+	walkCard.BackgroundColor3 = C.SunYellow
+	walkCard.BorderSizePixel = 0
+	walkCard.Parent = walkCue
+
+	local walkCorner = Instance.new("UICorner")
+	walkCorner.CornerRadius = UDim.new(0, 10)
+	walkCorner.Parent = walkCard
+
+	local walkStroke = Instance.new("UIStroke")
+	walkStroke.Color = C.DarkOutline
+	walkStroke.Thickness = 2.5
+	walkStroke.Parent = walkCard
+
+	local walkLbl = Instance.new("TextLabel")
+	walkLbl.BackgroundTransparency = 1
+	walkLbl.Size = UDim2.fromScale(1, 1)
+	walkLbl.Font = Enum.Font.FredokaOne
+	walkLbl.Text = "Walk here to play!"
+	walkLbl.TextColor3 = C.DarkOutline
+	walkLbl.TextSize = 15
+	walkLbl.Parent = walkCard
 
 	-- 8 Steel Truss Roof Pillars & High Open-Air Striped Canopy Roof
 	local pillarXs = { -38, -14, 14, 38 }
@@ -1509,6 +1594,23 @@ local function buildFiestaStage(root: Folder)
 		material = Enum.Material.WoodPlanks,
 		parent = stageFolder,
 	})
+	-- Proper raised front stage apron extending cleanly toward the audience
+	makePart({
+		name = "StageFrontApron",
+		size = Vector3.new(28, 2.2, 4.4),
+		cframe = stageCF * CFrame.new(0, 1.1, -8.8),
+		color = C.DykeConcrete,
+		material = Enum.Material.Concrete,
+		parent = stageFolder,
+	})
+	makePart({
+		name = "StageApronTrim",
+		size = Vector3.new(28.4, 0.35, 0.5),
+		cframe = stageCF * CFrame.new(0, 2.25, -10.9),
+		color = C.SunYellow,
+		material = Enum.Material.SmoothPlastic,
+		parent = stageFolder,
+	})
 	makePart({
 		name = "StageSkirt",
 		size = Vector3.new(26.2, 2.8, 0.4),
@@ -1519,16 +1621,16 @@ local function buildFiestaStage(root: Folder)
 	})
 	makePart({
 		name = "StageStep1",
-		size = Vector3.new(8, 1.0, 2.2),
-		cframe = stageCF * CFrame.new(0, 0.5, -9.0),
+		size = Vector3.new(12, 0.9, 2.4),
+		cframe = stageCF * CFrame.new(0, 0.45, -12.1),
 		color = C.DykeConcrete,
 		material = Enum.Material.Concrete,
 		parent = stageFolder,
 	})
 	makePart({
 		name = "StageStep2",
-		size = Vector3.new(8, 2.0, 1.8),
-		cframe = stageCF * CFrame.new(0, 1.0, -7.7),
+		size = Vector3.new(12, 1.6, 1.8),
+		cframe = stageCF * CFrame.new(0, 0.8, -11.0),
 		color = C.DykeConcrete,
 		material = Enum.Material.Concrete,
 		parent = stageFolder,
@@ -2181,6 +2283,7 @@ local function buildLuksongTinikBooth(root: Folder)
 	local def = GameConfig.Minigames.LuksongTinik
 	local geo = GameConfig.ZoneGeometry.LuksongTinik
 
+	-- Painted running lane deck
 	makePart({
 		name = "JumpLane",
 		size = Vector3.new(38, 0.4, 18),
@@ -2191,16 +2294,73 @@ local function buildLuksongTinikBooth(root: Folder)
 		parent = folder,
 	})
 
+	-- Crisp painted lane borders (LeafGreen outer + White inner stripes)
+	for _, zSide in ipairs({ -1, 1 }) do
+		makePart({
+			name = "LaneBorderOuter",
+			size = Vector3.new(38, 0.46, 0.9),
+			cframe = CFrame.new(geo.BarX, 2.08, zSide * 8.6),
+			color = C.LeafGreen,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = folder,
+		})
+		makePart({
+			name = "LaneBorderWhite",
+			size = Vector3.new(38, 0.48, 0.35),
+			cframe = CFrame.new(geo.BarX, 2.09, zSide * 7.8),
+			color = C.White,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = folder,
+		})
+
+		-- Colorful sideline fiesta flags along both sides of the lane
+		for i, xFlag in ipairs({ geo.LaneStartX - 2, geo.BarX + 6, geo.BarX - 6, geo.LaneEndX + 2 }) do
+			local fColor = BANDERITAS_COLORS[((i - 1) % #BANDERITAS_COLORS) + 1]
+			makePart({
+				name = "SidelineFlagPost",
+				size = Vector3.new(0.28, 4.6, 0.28),
+				cframe = CFrame.new(xFlag, 4.3, zSide * 9.4),
+				color = C.WarmWood,
+				material = Enum.Material.Wood,
+				canCollide = false,
+				parent = folder,
+			})
+			makePart({
+				name = "SidelineFlag",
+				size = Vector3.new(1.8, 1.1, 0.16),
+				cframe = CFrame.new(xFlag - 0.9, 6.0, zSide * 9.4),
+				color = fColor,
+				material = Enum.Material.SmoothPlastic,
+				canCollide = false,
+				parent = folder,
+			})
+		end
+	end
+
+	-- Chalk foul line & glowing takeoff zone
 	makePart({
-		name = "TakeoffZone",
-		size = Vector3.new(7.5, 0.48, 14),
-		cframe = CFrame.new(geo.BarX + 6.0, 2.08, 0),
-		color = C.SunYellow,
+		name = "ChalkFoulLine",
+		size = Vector3.new(0.75, 0.5, 15.2),
+		cframe = CFrame.new(geo.BarX + 2.4, 2.1, 0),
+		color = C.White,
 		material = Enum.Material.Neon,
 		canCollide = false,
 		parent = folder,
 	})
+	makePart({
+		name = "TakeoffZone",
+		size = Vector3.new(7.5, 0.48, 14),
+		cframe = CFrame.new(geo.BarX + 6.5, 2.08, 0),
+		color = C.SunYellow,
+		material = Enum.Material.Neon,
+		transparency = 0.2,
+		canCollide = false,
+		parent = folder,
+	})
 
+	-- Twin bamboo hurdle posts
 	for _, zOff in ipairs({ -7.0, 7.0 }) do
 		makePart({
 			name = "HurdlePost",
@@ -2209,6 +2369,21 @@ local function buildLuksongTinikBooth(root: Folder)
 			color = C.WarmWood,
 			material = Enum.Material.Wood,
 			shape = Enum.PartType.Cylinder,
+			parent = folder,
+		})
+	end
+
+	-- 6 Stacked solid glowing 3D bamboo/foam "Tinik" hurdle segments (dynamically stacked per round)
+	for i = 1, 6 do
+		local segVisible = (i <= 2)
+		makePart({
+			name = "TinikSegment_" .. tostring(i),
+			size = Vector3.new(0.9, 0.76, 13.4),
+			cframe = CFrame.new(geo.BarX, 2 + (i - 0.5) * 0.95, 0),
+			color = if i % 2 == 1 then C.Bamboo else C.SunYellow,
+			material = Enum.Material.SmoothPlastic,
+			transparency = if segVisible then 0 else 1,
+			canCollide = false,
 			parent = folder,
 		})
 	end
@@ -2318,6 +2493,426 @@ local function buildHampasPalayokBooth(root: Folder)
 end
 
 -- ============================================================================
+-- 5B. RICH LAYERED BARANGAY PROPS & SILHOUETTES (WITH ServerStorage.Templates)
+-- ============================================================================
+local function buildTropicalTree(parent: Instance, pos: Vector3, isBanana: boolean)
+	local templateName = if isBanana then "BananaTree" else "TropicalPalm"
+	if tryCloneTemplate(templateName, CFrame.new(pos), parent) then
+		return
+	end
+
+	local trunkH = if isBanana then 9.5 else 14.5
+	-- Terracotta planter base for palms near court/plaza
+	if not isBanana then
+		makePart({
+			name = "PalmPot",
+			size = Vector3.new(2.0, 3.6, 3.6),
+			cframe = CFrame.new(pos + Vector3.new(0, 1.0, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+			color = Color3.fromRGB(194, 96, 46),
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Cylinder,
+			parent = parent,
+		})
+	end
+
+	-- Curved/tapered trunk segments
+	local trunkColor = if isBanana then Color3.fromRGB(110, 148, 64) else C.WarmWood
+	makePart({
+		name = "TreeTrunk",
+		size = Vector3.new(trunkH, 1.35, 1.35),
+		cframe = CFrame.new(pos + Vector3.new(0, trunkH * 0.5 + 0.5, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+		color = trunkColor,
+		material = Enum.Material.Wood,
+		shape = Enum.PartType.Cylinder,
+		parent = parent,
+	})
+
+	-- Fanned tropical palm / banana frond canopy
+	local crownPos = pos + Vector3.new(0, trunkH + 0.8, 0)
+	local frondCount = if isBanana then 6 else 7
+	local frondLen = if isBanana then 6.2 else 7.6
+	local frondW = if isBanana then 2.3 else 1.5
+	local frondColor = if isBanana then Color3.fromRGB(72, 178, 64) else C.LeafGreen
+	for i = 1, frondCount do
+		local yaw = (i / frondCount) * math.pi * 2
+		makePart({
+			name = "TropicalFrond_" .. tostring(i),
+			size = Vector3.new(frondW, 0.35, frondLen),
+			cframe = CFrame.new(crownPos) * CFrame.Angles(0, yaw, 0) * CFrame.new(0, 0.4, frondLen * 0.45) * CFrame.Angles(math.rad(-22), 0, 0),
+			color = frondColor,
+			material = Enum.Material.Plastic,
+			canCollide = false,
+			parent = parent,
+		})
+	end
+end
+
+local function buildWoodenCrateStack(parent: Instance, originCF: CFrame)
+	if tryCloneTemplate("FiestaCrates", originCF, parent) then
+		return
+	end
+	makePart({
+		name = "FiestaCrate_1",
+		size = Vector3.new(2.8, 2.8, 2.8),
+		cframe = originCF * CFrame.new(-1.5, 1.4, 0),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = parent,
+	})
+	makePart({
+		name = "FiestaCrate_2",
+		size = Vector3.new(2.6, 2.6, 2.6),
+		cframe = originCF * CFrame.new(1.5, 1.3, 0.3) * CFrame.Angles(0, math.rad(14), 0),
+		color = Color3.fromRGB(196, 138, 76),
+		material = Enum.Material.WoodPlanks,
+		parent = parent,
+	})
+	makePart({
+		name = "FiestaCrate_Top",
+		size = Vector3.new(2.4, 2.4, 2.4),
+		cframe = originCF * CFrame.new(0, 3.85, 0.1) * CFrame.Angles(0, math.rad(-18), 0),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = parent,
+	})
+end
+
+local function buildMonoblocChair(parent: Instance, originCF: CFrame, chairColor: Color3)
+	if tryCloneTemplate("MonoblocChair", originCF, parent) then
+		return
+	end
+	makePart({
+		name = "MonoblocSeat",
+		size = Vector3.new(2.1, 0.3, 2.0),
+		cframe = originCF * CFrame.new(0, 1.5, 0),
+		color = chairColor,
+		material = Enum.Material.SmoothPlastic,
+		parent = parent,
+	})
+	makePart({
+		name = "MonoblocBack",
+		size = Vector3.new(2.1, 2.0, 0.28),
+		cframe = originCF * CFrame.new(0, 2.55, 0.88) * CFrame.Angles(math.rad(-8), 0, 0),
+		color = chairColor,
+		material = Enum.Material.SmoothPlastic,
+		parent = parent,
+	})
+	for _, lx in ipairs({ -0.85, 0.85 }) do
+		for _, lz in ipairs({ -0.8, 0.8 }) do
+			makePart({
+				name = "MonoblocLeg",
+				size = Vector3.new(0.24, 1.5, 0.24),
+				cframe = originCF * CFrame.new(lx, 0.75, lz),
+				color = chairColor,
+				material = Enum.Material.SmoothPlastic,
+				canCollide = false,
+				parent = parent,
+			})
+		end
+	end
+end
+
+local function buildBasketballRack(parent: Instance, originCF: CFrame)
+	if tryCloneTemplate("BasketballRack", originCF, parent) then
+		return
+	end
+	makePart({
+		name = "RackFrame",
+		size = Vector3.new(6.2, 0.35, 1.6),
+		cframe = originCF * CFrame.new(0, 2.4, 0),
+		color = C.CourtBlue,
+		material = Enum.Material.Metal,
+		parent = parent,
+	})
+	for _, lx in ipairs({ -2.8, 2.8 }) do
+		makePart({
+			name = "RackLeg",
+			size = Vector3.new(0.35, 2.5, 1.6),
+			cframe = originCF * CFrame.new(lx, 1.25, 0),
+			color = C.CourtBlue,
+			material = Enum.Material.Metal,
+			parent = parent,
+		})
+	end
+	for i = 1, 3 do
+		makePart({
+			name = "Basketball_" .. tostring(i),
+			size = Vector3.new(1.5, 1.5, 1.5),
+			cframe = originCF * CFrame.new(-1.8 + (i - 1) * 1.8, 3.25, 0),
+			color = Color3.fromRGB(249, 115, 22),
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Ball,
+			canCollide = false,
+			parent = parent,
+		})
+	end
+end
+
+local function buildLampPost(parent: Instance, originCF: CFrame)
+	if tryCloneTemplate("LampPost", originCF, parent) then
+		return
+	end
+	makePart({
+		name = "LampColumn",
+		size = Vector3.new(13.5, 0.75, 0.75),
+		cframe = originCF * CFrame.new(0, 6.75, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color = C.DarkOutline,
+		material = Enum.Material.Metal,
+		shape = Enum.PartType.Cylinder,
+		parent = parent,
+	})
+	makePart({
+		name = "LampArm",
+		size = Vector3.new(0.4, 0.4, 2.8),
+		cframe = originCF * CFrame.new(0, 13.4, -1.2),
+		color = C.DarkOutline,
+		material = Enum.Material.Metal,
+		canCollide = false,
+		parent = parent,
+	})
+	local bulb = makePart({
+		name = "LampGlobe",
+		size = Vector3.new(1.7, 1.7, 1.7),
+		cframe = originCF * CFrame.new(0, 12.9, -2.3),
+		color = C.SunYellow,
+		material = Enum.Material.Neon,
+		shape = Enum.PartType.Ball,
+		canCollide = false,
+		parent = parent,
+	})
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 224, 154)
+	light.Brightness = 1.1
+	light.Range = 26
+	light.Parent = bulb
+end
+
+local function buildRichBarangayProps(root: Folder)
+	local propsFolder = Instance.new("Folder")
+	propsFolder.Name = "BarangayProps"
+	propsFolder.Parent = root
+
+	-- 1. Potted Palms & Tropical Banana Trees framing court, stage, dyke, and lookout
+	local palmSpots = {
+		{ pos = Vector3.new(-44, 2, -38), banana = false },
+		{ pos = Vector3.new(-44, 2, 38), banana = false },
+		{ pos = Vector3.new(44, 2, 38), banana = false },
+		{ pos = Vector3.new(-80, 2, -56), banana = true },
+		{ pos = Vector3.new(-52, 2, -80), banana = true },
+		{ pos = Vector3.new(58, 2, -80), banana = true },
+		{ pos = Vector3.new(86, 2, -20), banana = true },
+		{ pos = Vector3.new(-86, 2, 22), banana = true },
+		{ pos = Vector3.new(-24, 2, -158), banana = false },
+		{ pos = Vector3.new(24, 2, -158), banana = false },
+	}
+	for _, spot in ipairs(palmSpots) do
+		buildTropicalTree(propsFolder, spot.pos, spot.banana)
+	end
+
+	-- 2. Stacked Wooden Fiesta Crates near Sari-Sari Store, stage, and food stalls
+	buildWoodenCrateStack(propsFolder, CFrame.new(52, 2, -40) * CFrame.Angles(0, math.rad(22), 0))
+	buildWoodenCrateStack(propsFolder, CFrame.new(-74, 2, -56) * CFrame.Angles(0, math.rad(-35), 0))
+	buildWoodenCrateStack(propsFolder, CFrame.new(-56, 2, 48) * CFrame.Angles(0, math.rad(15), 0))
+	buildWoodenCrateStack(propsFolder, CFrame.new(56, 2, 48) * CFrame.Angles(0, math.rad(-20), 0))
+
+	-- 3. Colorful Plastic Monobloc Chairs grouped around court sidelines, stalls & store
+	local monoblocSpecs = {
+		{ cf = CFrame.new(-34, 2, 30) * CFrame.Angles(0, math.rad(165), 0), color = C.White },
+		{ cf = CFrame.new(-37, 2, 29) * CFrame.Angles(0, math.rad(145), 0), color = C.SkyBlue },
+		{ cf = CFrame.new(34, 2, 30) * CFrame.Angles(0, math.rad(-165), 0), color = C.FiestaRed },
+		{ cf = CFrame.new(37, 2, 29) * CFrame.Angles(0, math.rad(-145), 0), color = C.White },
+		{ cf = CFrame.new(47, 2, -26) * CFrame.Angles(0, math.rad(82), 0), color = C.SkyBlue },
+		{ cf = CFrame.new(47, 2, -22) * CFrame.Angles(0, math.rad(104), 0), color = C.White },
+		{ cf = CFrame.new(-42, 2, 44) * CFrame.Angles(0, math.rad(-38), 0), color = C.FiestaRed },
+		{ cf = CFrame.new(42, 2, 44) * CFrame.Angles(0, math.rad(38), 0), color = C.SunYellow },
+	}
+	for _, m in ipairs(monoblocSpecs) do
+		buildMonoblocChair(propsFolder, m.cf, m.color)
+	end
+
+	-- 4. Basketball Racks with bright orange basketballs near both baselines
+	buildBasketballRack(propsFolder, CFrame.new(-34, 2, -16) * CFrame.Angles(0, math.rad(90), 0))
+	buildBasketballRack(propsFolder, CFrame.new(34, 2, 16) * CFrame.Angles(0, math.rad(-90), 0))
+
+	-- 5. Raised Concrete Street Curbs bordering the barangay avenues
+	local curbColor = Color3.fromRGB(204, 200, 192)
+	makePart({
+		name = "RoadCurbNorthInner",
+		size = Vector3.new(204, 0.55, 0.8),
+		cframe = CFrame.new(0, 2.28, -83.2),
+		color = curbColor,
+		material = Enum.Material.Concrete,
+		parent = propsFolder,
+	})
+	makePart({
+		name = "RoadCurbSouthInner",
+		size = Vector3.new(204, 0.55, 0.8),
+		cframe = CFrame.new(0, 2.28, 83.8),
+		color = curbColor,
+		material = Enum.Material.Concrete,
+		parent = propsFolder,
+	})
+
+	-- 6. Decorative Curved-Arm Lamp Posts with Warm PointLight Halos
+	local lampSpecs = {
+		CFrame.new(-46, 2, -18) * CFrame.Angles(0, math.rad(-90), 0),
+		CFrame.new(46, 2, 18) * CFrame.Angles(0, math.rad(90), 0),
+		CFrame.new(-24, 2, -96) * CFrame.Angles(0, math.rad(180), 0),
+		CFrame.new(24, 2, -96) * CFrame.Angles(0, math.rad(180), 0),
+		CFrame.new(-24, 2, 46) * CFrame.Angles(0, 0, 0),
+		CFrame.new(24, 2, 46) * CFrame.Angles(0, 0, 0),
+	}
+	for _, lcf in ipairs(lampSpecs) do
+		buildLampPost(propsFolder, lcf)
+	end
+end
+
+-- ============================================================================
+-- 5C. COMMUNAL FIESTA TROPHY & RARITY SHOWCASE STAND
+-- ============================================================================
+local function buildFiestaShowcase(root: Folder)
+	local showcase = Instance.new("Folder")
+	showcase.Name = "FiestaShowcase"
+	showcase.Parent = root
+
+	local pos = GameConfig.Plaza.ShowcasePos
+	local standCF = CFrame.lookAt(pos, Vector3.new(0, pos.Y, 0))
+
+	-- Tiered wooden & concrete showcase plinth
+	makePart({
+		name = "ShowcaseBase",
+		size = Vector3.new(13, 1.4, 5.2),
+		cframe = standCF * CFrame.new(0, 0.7, 0),
+		color = C.DykeConcrete,
+		material = Enum.Material.Concrete,
+		parent = showcase,
+	})
+	-- Crisp front SurfaceGui fascia
+	local fascia = makePart({
+		name = "ShowcaseFascia",
+		size = Vector3.new(12.2, 1.25, 0.25),
+		cframe = standCF * CFrame.new(0, 0.75, -2.65),
+		color = C.CourtBlue,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = showcase,
+	})
+	createFasciaSurfaceGui(fascia, Enum.NormalId.Front, "FIESTA SHOWCASE", "LEGENDARY • MYTHIC • CELESTIAL", C.CourtBlue)
+
+	-- Left Pedestal: Legendary Salakot Trophy
+	makePart({
+		name = "PedestalLegendary",
+		size = Vector3.new(3.0, 2.4, 3.0),
+		cframe = standCF * CFrame.new(-4.2, 2.6, 0),
+		color = GameConfig.Rarities.Legendary.color,
+		material = Enum.Material.SmoothPlastic,
+		parent = showcase,
+	})
+	makePart({
+		name = "TrophySalakotBrim",
+		size = Vector3.new(0.4, 2.8, 2.8),
+		cframe = standCF * CFrame.new(-4.2, 4.4, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color = C.SunYellow,
+		material = Enum.Material.WoodPlanks,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = showcase,
+	})
+	local salakotTop = makePart({
+		name = "TrophySalakotCrown",
+		size = Vector3.new(1.2, 1.0, 1.2),
+		cframe = standCF * CFrame.new(-4.2, 4.85, 0),
+		color = C.FiestaRed,
+		material = Enum.Material.Neon,
+		shape = Enum.PartType.Ball,
+		canCollide = false,
+		parent = showcase,
+	})
+	local legSparkles = Instance.new("Sparkles")
+	legSparkles.SparkleColor = GameConfig.Rarities.Legendary.color
+	legSparkles.Parent = salakotTop
+
+	-- Right Pedestal: Mythic Sipa Trail Silhouette
+	local mythicColor = GameConfig.Rarities.Mythic.color
+	makePart({
+		name = "PedestalMythic",
+		size = Vector3.new(3.0, 3.0, 3.0),
+		cframe = standCF * CFrame.new(4.2, 2.9, 0),
+		color = mythicColor,
+		material = Enum.Material.SmoothPlastic,
+		parent = showcase,
+	})
+	showcaseMythicBaseCF = standCF * CFrame.new(4.2, 5.5, 0)
+	local sipa = makePart({
+		name = "MythicSipaTrophy",
+		size = Vector3.new(1.4, 1.4, 1.4),
+		cframe = showcaseMythicBaseCF,
+		color = mythicColor,
+		material = Enum.Material.Neon,
+		shape = Enum.PartType.Ball,
+		canCollide = false,
+		parent = showcase,
+	})
+	-- Distinct Sipa washer + crimson-gold plume ribbons
+	makePart({
+		name = "MythicSipaRibbonA",
+		size = Vector3.new(0.22, 2.2, 0.7),
+		cframe = showcaseMythicBaseCF * CFrame.new(0, 1.0, 0) * CFrame.Angles(0, 0, math.rad(16)),
+		color = C.SunYellow,
+		material = Enum.Material.Neon,
+		canCollide = false,
+		parent = sipa,
+	})
+	makePart({
+		name = "MythicSipaRibbonB",
+		size = Vector3.new(0.22, 2.2, 0.7),
+		cframe = showcaseMythicBaseCF * CFrame.new(0, 1.0, 0) * CFrame.Angles(0, math.pi / 2, math.rad(-16)),
+		color = mythicColor,
+		material = Enum.Material.Neon,
+		canCollide = false,
+		parent = sipa,
+	})
+	showcaseMythicSipa = sipa
+
+	-- Center Tall Pedestal: Celestial Parol Halo + Slow Sparkle
+	local celestialColor = GameConfig.Rarities.Celestial.color
+	makePart({
+		name = "PedestalCelestial",
+		size = Vector3.new(3.4, 3.8, 3.4),
+		cframe = standCF * CFrame.new(0, 3.3, 0),
+		color = celestialColor,
+		material = Enum.Material.SmoothPlastic,
+		parent = showcase,
+	})
+	showcaseCelestialBaseCF = standCF * CFrame.new(0, 6.7, 0)
+	local parol = makePart({
+		name = "CelestialParolStar",
+		size = Vector3.new(2.0, 2.0, 0.65),
+		cframe = showcaseCelestialBaseCF * CFrame.Angles(0, 0, math.rad(45)),
+		color = C.SunYellow,
+		material = Enum.Material.Neon,
+		canCollide = false,
+		parent = showcase,
+	})
+	local halo = makePart({
+		name = "CelestialParolHalo",
+		size = Vector3.new(0.3, 3.6, 3.6),
+		cframe = showcaseCelestialBaseCF * CFrame.Angles(0, 0, math.pi / 2),
+		color = celestialColor,
+		material = Enum.Material.Neon,
+		transparency = 0.25,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = showcase,
+	})
+	local celSparkles = Instance.new("Sparkles")
+	celSparkles.SparkleColor = celestialColor
+	celSparkles.Parent = halo
+	showcaseParolStar = parol
+	showcaseCelestialHalo = halo
+end
+
+-- ============================================================================
 -- 6. REMOTES, LIGHTING, BUILD & LIGHTWEIGHT AMBIENT ANIMATION LOOP
 -- ============================================================================
 local function ensureRemotes()
@@ -2365,6 +2960,8 @@ buildCoveredCourtAndGround(worldRoot)
 buildRiverDykeAndFootbridge(worldRoot)
 buildFiestaStage(worldRoot)
 buildNeighborhoodAndStreets(worldRoot)
+buildRichBarangayProps(worldRoot)
+buildFiestaShowcase(worldRoot)
 buildCelebratingNPCs(worldRoot)
 buildSariSariStore(worldRoot)
 buildPaloSeboBooth(worldRoot)
@@ -2405,5 +3002,24 @@ RunService.Heartbeat:Connect(function(dt: number)
 	for _, foam in ipairs(animatedFoamStrips) do
 		local x = ((foam.baseX + animClock * foam.speed + foam.span * 0.5) % foam.span) - foam.span * 0.5
 		foam.part.CFrame = CFrame.new(x, foam.y, foam.z)
+	end
+
+	-- Pulse hero ground marker gently so fresh spawns immediately notice where to walk
+	if heroPulseRing then
+		local pulse = 0.5 + 0.5 * math.sin(animClock * 3.6)
+		local d = 10.6 + pulse * 2.2
+		heroPulseRing.Size = Vector3.new(0.22, d, d)
+		heroPulseRing.Transparency = 0.18 + pulse * 0.38
+	end
+
+	-- Gently float & spin Mythic Sipa and Celestial Parol Halo on the communal showcase
+	if showcaseMythicSipa then
+		local bob = math.sin(animClock * 2.6) * 0.35
+		showcaseMythicSipa.CFrame = showcaseMythicBaseCF * CFrame.new(0, bob, 0) * CFrame.Angles(0, animClock * 1.4, 0)
+	end
+	if showcaseParolStar and showcaseCelestialHalo then
+		local bob = math.sin(animClock * 2.0 + 1.2) * 0.4
+		showcaseParolStar.CFrame = showcaseCelestialBaseCF * CFrame.new(0, bob, 0) * CFrame.Angles(0, animClock * 1.1, math.rad(45))
+		showcaseCelestialHalo.CFrame = showcaseCelestialBaseCF * CFrame.new(0, bob, 0) * CFrame.Angles(math.sin(animClock * 1.2) * 0.25, animClock * 0.9, math.pi / 2)
 	end
 end)

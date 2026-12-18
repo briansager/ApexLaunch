@@ -1,10 +1,13 @@
 --!strict
 --[=[
 	FiestaHUD.luau
-	Clean, exaggerated, bouncy classic Roblox HUD ("Grow a Garden" / "Steal a Brainrot" / Barangay Fiesta style).
-	Uses ONLY Enum.Font.FredokaOne (titles/buttons/counters) and Enum.Font.Cartoon / Enum.Font.SourceSansBold (captions).
-	Displays Php currency, uncluttered top-right bar (Php pill, GAMES, SHOP!),
-	Game Selector modal, Rarity-tiered Sari-Sari Store modal, and TweenService UIScale pops.
+	16:9-budgeted classic Roblox HUD for the Barangay Fiesta Hub:
+	- Bottom-left: compact Php balance pill with reward pulse
+	- Left-edge stack: compact SHOP & INDEX (Collection) buttons
+	- Top-center: compact GAMES / PLAZA bar (<= 400x64 equivalent)
+	- Central 60% W x 60% H stays completely clear of fixed panels
+	- Coalesced toasts, Game Selector modal, Rarity Sari-Sari Store, & INDEX Collection modal
+	- Uses ONLY Enum.Font.FredokaOne, Enum.Font.Cartoon, and Enum.Font.SourceSansBold
 ]=]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -34,6 +37,7 @@ export type MinigameMeterState = {
 export type FiestaHUDController = {
 	screenGui: ScreenGui,
 	updateShopState: (self: FiestaHUDController, state: ShopState) -> (),
+	pulsePhpCounter: (self: FiestaHUDController) -> (),
 	setPlazaPrompt: (self: FiestaHUDController, promptText: string?, quickPlayLabel: string?) -> (),
 	enterMinigameUI: (self: FiestaHUDController, def: GameConfig.MinigameDef) -> (),
 	updateMinigameMeter: (self: FiestaHUDController, meter: MinigameMeterState) -> (),
@@ -42,9 +46,13 @@ export type FiestaHUDController = {
 	isShopOpen: (self: FiestaHUDController) -> boolean,
 	setGamesOpen: (self: FiestaHUDController, isOpen: boolean) -> (),
 	isGamesOpen: (self: FiestaHUDController) -> boolean,
+	setIndexOpen: (self: FiestaHUDController, isOpen: boolean) -> (),
+	isIndexOpen: (self: FiestaHUDController) -> boolean,
 	showToast: (self: FiestaHUDController, message: string, bgColor: Color3?) -> (),
+	clearToast: (self: FiestaHUDController) -> (),
 	onActionPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onExitPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
+	onPlazaPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onQuickPlayPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onGameSelected: (self: FiestaHUDController, callback: (MinigameId) -> ()) -> (),
 	onShopItemClicked: (self: FiestaHUDController, callback: (ShopItemId) -> ()) -> (),
@@ -57,6 +65,7 @@ local C = GameConfig.Colors
 
 local TWEEN_POP = TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local TWEEN_PRESS = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local TWEEN_PULSE = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
 local function addCorner(parent: GuiObject, radius: number)
 	local corner = Instance.new("UICorner")
@@ -85,7 +94,7 @@ end
 
 local function popWidget(widget: GuiObject, startScale: number?)
 	local uiScale = ensureUIScale(widget)
-	uiScale.Scale = startScale or 0.72
+	uiScale.Scale = startScale or 0.76
 	TweenService:Create(uiScale, TWEEN_POP, { Scale = 1 }):Play()
 end
 
@@ -123,61 +132,98 @@ type ShopRowWidgets = {
 	button: TextButton,
 }
 
+type IndexRowWidgets = {
+	statusBadge: TextLabel,
+	card: Frame,
+}
+
 function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local screenGui = Instance.new("ScreenGui")
 	screenGui.Name = "BarangayFiestaHUD"
 	screenGui.ResetOnSpawn = false
-	screenGui.IgnoreGuiInset = false -- Cleanly below Roblox top-left menu icons
+	screenGui.IgnoreGuiInset = false -- Cleanly below Roblox top-left CoreGui icons
 	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screenGui.Parent = parent
 
 	-- =========================================================================
-	-- 1. UNCLUTTERED TOP-RIGHT BAR: Php PILL, GAMES BUTTON, SHOP! BUTTON
+	-- 1A. TOP-CENTER: COMPACT GAMES / PLAZA BAR (<= 400x64 EQUIVALENT)
 	-- =========================================================================
-	local topRight = Instance.new("Frame")
-	topRight.Name = "TopRightBar"
-	topRight.AnchorPoint = Vector2.new(1, 0)
-	topRight.Position = UDim2.new(1, -14, 0, 10)
-	topRight.Size = UDim2.fromOffset(0, 48)
-	topRight.AutomaticSize = Enum.AutomaticSize.X
-	topRight.BackgroundTransparency = 1
-	topRight.Parent = screenGui
+	local topCenterBar = Instance.new("Frame")
+	topCenterBar.Name = "TopCenterNavBar"
+	topCenterBar.AnchorPoint = Vector2.new(0.5, 0)
+	topCenterBar.Position = UDim2.new(0.5, 0, 0, 10)
+	topCenterBar.Size = UDim2.fromOffset(290, 44)
+	topCenterBar.BackgroundTransparency = 1
+	topCenterBar.Parent = screenGui
 
-	local trLayout = Instance.new("UIListLayout")
-	trLayout.FillDirection = Enum.FillDirection.Horizontal
-	trLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
-	trLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	trLayout.Padding = UDim.new(0, 10)
-	trLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	trLayout.Parent = topRight
+	local tcLayout = Instance.new("UIListLayout")
+	tcLayout.FillDirection = Enum.FillDirection.Horizontal
+	tcLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	tcLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	tcLayout.Padding = UDim.new(0, 10)
+	tcLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	tcLayout.Parent = topCenterBar
 
-	-- Chunky Php Currency Pill (AutomaticSize so wide balances never clip or overlap)
+	local gamesBtn = Instance.new("TextButton")
+	gamesBtn.Name = "GamesSelectorButton"
+	gamesBtn.Size = UDim2.fromOffset(136, 42)
+	gamesBtn.BackgroundColor3 = C.SkyBlue
+	gamesBtn.BorderSizePixel = 0
+	gamesBtn.AutoButtonColor = true
+	gamesBtn.Text = "GAMES"
+	gamesBtn.TextSize = 20
+	gamesBtn.LayoutOrder = 1
+	styleBoldText(gamesBtn, Enum.Font.FredokaOne)
+	gamesBtn.Parent = topCenterBar
+	addCorner(gamesBtn, 14)
+	addStroke(gamesBtn, 3)
+	attachButtonBounce(gamesBtn)
+
+	local plazaReturnBtn = Instance.new("TextButton")
+	plazaReturnBtn.Name = "PlazaReturnButton"
+	plazaReturnBtn.Size = UDim2.fromOffset(136, 42)
+	plazaReturnBtn.BackgroundColor3 = C.SunYellow
+	plazaReturnBtn.BorderSizePixel = 0
+	plazaReturnBtn.AutoButtonColor = true
+	plazaReturnBtn.Text = "PLAZA"
+	plazaReturnBtn.TextSize = 20
+	plazaReturnBtn.LayoutOrder = 2
+	styleBoldText(plazaReturnBtn, Enum.Font.FredokaOne)
+	plazaReturnBtn.Parent = topCenterBar
+	addCorner(plazaReturnBtn, 14)
+	addStroke(plazaReturnBtn, 3)
+	attachButtonBounce(plazaReturnBtn)
+
+	-- =========================================================================
+	-- 1B. BOTTOM-LEFT: COMPACT Php BALANCE PILL (~240x64 EQUIVALENT)
+	-- =========================================================================
 	local phpPill = Instance.new("Frame")
 	phpPill.Name = "PhpCounterPill"
-	phpPill.Size = UDim2.fromOffset(0, 44)
+	phpPill.AnchorPoint = Vector2.new(0, 1)
+	phpPill.Position = UDim2.new(0, 14, 1, -14)
+	phpPill.Size = UDim2.fromOffset(0, 46)
 	phpPill.AutomaticSize = Enum.AutomaticSize.X
 	phpPill.BackgroundColor3 = C.SunYellow
 	phpPill.BorderSizePixel = 0
-	phpPill.LayoutOrder = 1
-	phpPill.Parent = topRight
+	phpPill.Parent = screenGui
 	addCorner(phpPill, 14)
 	addStroke(phpPill, 3)
 
 	local phpPadding = Instance.new("UIPadding")
-	phpPadding.PaddingLeft = UDim.new(0, 7)
-	phpPadding.PaddingRight = UDim.new(0, 12)
+	phpPadding.PaddingLeft = UDim.new(0, 8)
+	phpPadding.PaddingRight = UDim.new(0, 14)
 	phpPadding.Parent = phpPill
 
 	local phpLayout = Instance.new("UIListLayout")
 	phpLayout.FillDirection = Enum.FillDirection.Horizontal
 	phpLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	phpLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	phpLayout.Padding = UDim.new(0, 7)
+	phpLayout.Padding = UDim.new(0, 8)
 	phpLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	phpLayout.Parent = phpPill
 
 	local phpBadge = Instance.new("TextLabel")
-	phpBadge.Size = UDim2.fromOffset(44, 30)
+	phpBadge.Size = UDim2.fromOffset(46, 30)
 	phpBadge.BackgroundColor3 = C.FiestaRed
 	phpBadge.BorderSizePixel = 0
 	phpBadge.Text = "Php"
@@ -193,52 +239,69 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	baryaValueLabel.Size = UDim2.fromOffset(0, 32)
 	baryaValueLabel.AutomaticSize = Enum.AutomaticSize.X
 	baryaValueLabel.Text = "50"
-	baryaValueLabel.TextSize = 22
+	baryaValueLabel.TextSize = 23
 	baryaValueLabel.TextXAlignment = Enum.TextXAlignment.Left
 	baryaValueLabel.LayoutOrder = 2
 	styleBoldText(baryaValueLabel, Enum.Font.FredokaOne)
 	baryaValueLabel.Parent = phpPill
 
-	-- GAMES Selector Button
-	local gamesBtn = Instance.new("TextButton")
-	gamesBtn.Name = "GamesSelectorButton"
-	gamesBtn.Size = UDim2.fromOffset(114, 44)
-	gamesBtn.BackgroundColor3 = C.SkyBlue
-	gamesBtn.BorderSizePixel = 0
-	gamesBtn.AutoButtonColor = true
-	gamesBtn.Text = "GAMES"
-	gamesBtn.TextSize = 20
-	gamesBtn.LayoutOrder = 2
-	styleBoldText(gamesBtn, Enum.Font.FredokaOne)
-	gamesBtn.Parent = topRight
-	addCorner(gamesBtn, 14)
-	addStroke(gamesBtn, 3)
-	attachButtonBounce(gamesBtn)
+	-- =========================================================================
+	-- 1C. LEFT-EDGE STACK: COMPACT SHOP & INDEX (COLLECTION) BUTTONS (~96x72)
+	-- =========================================================================
+	local leftEdgeStack = Instance.new("Frame")
+	leftEdgeStack.Name = "LeftEdgeStack"
+	leftEdgeStack.AnchorPoint = Vector2.new(0, 0.5)
+	leftEdgeStack.Position = UDim2.new(0, 14, 0.5, 0)
+	leftEdgeStack.Size = UDim2.fromOffset(88, 122)
+	leftEdgeStack.BackgroundTransparency = 1
+	leftEdgeStack.Parent = screenGui
 
-	-- Sari-Sari SHOP! Button
+	local leftLayout = Instance.new("UIListLayout")
+	leftLayout.FillDirection = Enum.FillDirection.Vertical
+	leftLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	leftLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	leftLayout.Padding = UDim.new(0, 10)
+	leftLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	leftLayout.Parent = leftEdgeStack
+
 	local shopBtn = Instance.new("TextButton")
 	shopBtn.Name = "ShopToggleButton"
-	shopBtn.Size = UDim2.fromOffset(108, 44)
+	shopBtn.Size = UDim2.fromOffset(86, 54)
 	shopBtn.BackgroundColor3 = C.LeafGreen
 	shopBtn.BorderSizePixel = 0
 	shopBtn.AutoButtonColor = true
-	shopBtn.Text = "SHOP!"
+	shopBtn.Text = "SHOP"
 	shopBtn.TextSize = 20
-	shopBtn.LayoutOrder = 3
+	shopBtn.LayoutOrder = 1
 	styleBoldText(shopBtn, Enum.Font.FredokaOne)
-	shopBtn.Parent = topRight
+	shopBtn.Parent = leftEdgeStack
 	addCorner(shopBtn, 14)
 	addStroke(shopBtn, 3)
 	attachButtonBounce(shopBtn)
 
+	local indexBtn = Instance.new("TextButton")
+	indexBtn.Name = "IndexToggleButton"
+	indexBtn.Size = UDim2.fromOffset(86, 54)
+	indexBtn.BackgroundColor3 = GameConfig.Rarities.Epic.color
+	indexBtn.BorderSizePixel = 0
+	indexBtn.AutoButtonColor = true
+	indexBtn.Text = "INDEX"
+	indexBtn.TextSize = 19
+	indexBtn.LayoutOrder = 2
+	styleBoldText(indexBtn, Enum.Font.FredokaOne)
+	indexBtn.Parent = leftEdgeStack
+	addCorner(indexBtn, 14)
+	addStroke(indexBtn, 3)
+	attachButtonBounce(indexBtn)
+
 	-- =========================================================================
-	-- 2. FLOATING PAD PROMPT (CLEAN IDLE: ONLY SHOWN WHEN NEAR AN ENTRY PAD)
+	-- 2. BOTTOM-CENTER PAD PROMPT & AUTO-FADING ARRIVAL HINT
 	-- =========================================================================
 	local plazaBar = Instance.new("Frame")
 	plazaBar.Name = "PlazaPromptBar"
 	plazaBar.AnchorPoint = Vector2.new(0.5, 1)
-	plazaBar.Position = UDim2.new(0.5, 0, 1, -18)
-	plazaBar.Size = UDim2.fromOffset(300, 56)
+	plazaBar.Position = UDim2.new(0.5, 0, 1, -14)
+	plazaBar.Size = UDim2.fromOffset(396, 56)
 	plazaBar.BackgroundTransparency = 1
 	plazaBar.Parent = screenGui
 
@@ -246,7 +309,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	quickPlayBtn.Name = "QuickPlayPadButton"
 	quickPlayBtn.AnchorPoint = Vector2.new(0.5, 1)
 	quickPlayBtn.Position = UDim2.new(0.5, 0, 1, 0)
-	quickPlayBtn.Size = UDim2.fromOffset(276, 52)
+	quickPlayBtn.Size = UDim2.fromOffset(276, 50)
 	quickPlayBtn.BackgroundColor3 = C.LeafGreen
 	quickPlayBtn.BorderSizePixel = 0
 	quickPlayBtn.AutoButtonColor = true
@@ -255,31 +318,30 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	quickPlayBtn.Visible = false
 	styleBoldText(quickPlayBtn, Enum.Font.FredokaOne)
 	quickPlayBtn.Parent = plazaBar
-	addCorner(quickPlayBtn, 16)
+	addCorner(quickPlayBtn, 15)
 	addStroke(quickPlayBtn, 3)
 	attachButtonBounce(quickPlayBtn)
 
-	-- Compact, dismissible & auto-fading bottom-center onboarding pill on spawn
 	local onboardingPill = Instance.new("TextButton")
 	onboardingPill.Name = "OnboardingHintPill"
 	onboardingPill.AnchorPoint = Vector2.new(0.5, 1)
 	onboardingPill.Position = UDim2.new(0.5, 0, 1, -2)
-	onboardingPill.Size = UDim2.fromOffset(396, 34)
+	onboardingPill.Size = UDim2.fromOffset(388, 34)
 	onboardingPill.BackgroundColor3 = C.Cream
 	onboardingPill.BorderSizePixel = 0
 	onboardingPill.AutoButtonColor = true
 	onboardingPill.Font = Enum.Font.SourceSansBold
-	onboardingPill.Text = "Step on a glowing pad or click GAMES to play! [E]"
+	onboardingPill.Text = "Walk ahead to Tumbang Preso or click GAMES! [E]"
 	onboardingPill.TextColor3 = C.DarkOutline
 	onboardingPill.TextSize = 15
 	onboardingPill.Visible = true
 	onboardingPill.Parent = plazaBar
 	addCorner(onboardingPill, 12)
 	addStroke(onboardingPill, 2.5)
-	popWidget(onboardingPill, 0.82)
+	popWidget(onboardingPill, 0.84)
 
 	-- =========================================================================
-	-- 3. ACTIVE MINIGAME OVERLAY (COMPACT HEADER & TIDY 16:9 BOTTOM CONTROLS)
+	-- 3. ACTIVE MINIGAME OVERLAY (KEEPS CENTRAL 60%x60% COMPLETELY CLEAR)
 	-- =========================================================================
 	local minigameLayer = Instance.new("Frame")
 	minigameLayer.Name = "ActiveMinigameOverlay"
@@ -312,7 +374,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	mgSubtitle.Position = UDim2.fromOffset(8, 26)
 	mgSubtitle.Size = UDim2.new(1, -16, 0, 16)
 	mgSubtitle.Font = Enum.Font.Cartoon
-	mgSubtitle.Text = "Tap Space to climb!"
+	mgSubtitle.Text = "Tap SPACE or CLIMB to beat the grease!"
 	mgSubtitle.TextColor3 = C.Cream
 	mgSubtitle.TextStrokeColor3 = C.DarkOutline
 	mgSubtitle.TextStrokeTransparency = 0.2
@@ -423,11 +485,11 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addStroke(exitBtn, 2.8)
 	attachButtonBounce(exitBtn)
 
-	-- Crisp, tiny Shift Lock Hint Badge (Bottom-Left, Tumbang Preso & Hampas Palayok only)
+	-- Tiny Shift Lock Hint Badge placed cleanly above the bottom-left Php pill
 	local shiftLockHint = Instance.new("TextLabel")
 	shiftLockHint.Name = "ShiftLockHintBadge"
 	shiftLockHint.AnchorPoint = Vector2.new(0, 1)
-	shiftLockHint.Position = UDim2.new(0, 14, 1, -14)
+	shiftLockHint.Position = UDim2.new(0, 14, 1, -68)
 	shiftLockHint.Size = UDim2.fromOffset(138, 28)
 	shiftLockHint.BackgroundColor3 = C.DarkOutline
 	shiftLockHint.BackgroundTransparency = 0.12
@@ -444,17 +506,17 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addStroke(shiftLockHint, 2.2, C.SunYellow)
 
 	-- =========================================================================
-	-- 4. BOUNCY EXAGGERATED TOAST POPUP ("+55 Php!", "MYTHIC BONUS! +140 Php!")
+	-- 4. COALESCED SINGLE TOAST PILL (NEVER STACKS)
 	-- =========================================================================
 	local toastLabel = Instance.new("TextLabel")
 	toastLabel.Name = "RewardToast"
 	toastLabel.AnchorPoint = Vector2.new(0.5, 0)
-	toastLabel.Position = UDim2.new(0.5, 0, 0, 64)
-	toastLabel.Size = UDim2.fromOffset(350, 44)
+	toastLabel.Position = UDim2.new(0.5, 0, 0, 62)
+	toastLabel.Size = UDim2.fromOffset(350, 42)
 	toastLabel.BackgroundColor3 = C.SunYellow
 	toastLabel.BorderSizePixel = 0
-	toastLabel.Text = "+55 Php!"
-	toastLabel.TextSize = 22
+	toastLabel.Text = "+Php 25"
+	toastLabel.TextSize = 21
 	toastLabel.Visible = false
 	toastLabel.ZIndex = 60
 	styleBoldText(toastLabel, Enum.Font.FredokaOne)
@@ -463,35 +525,35 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addStroke(toastLabel, 3)
 
 	-- =========================================================================
-	-- 5. BRIGHT EXAGGERATED GAME SELECTOR MODAL
+	-- 5. GAME SELECTOR MODAL
 	-- =========================================================================
 	local gamesModal = Instance.new("Frame")
 	gamesModal.Name = "GameSelectorModal"
 	gamesModal.AnchorPoint = Vector2.new(0.5, 0.5)
 	gamesModal.Position = UDim2.fromScale(0.5, 0.5)
-	gamesModal.Size = UDim2.fromOffset(500, 444)
+	gamesModal.Size = UDim2.fromOffset(490, 436)
 	gamesModal.BackgroundColor3 = C.Cream
 	gamesModal.BorderSizePixel = 0
 	gamesModal.Visible = false
 	gamesModal.ZIndex = 50
 	gamesModal.Parent = screenGui
-	addCorner(gamesModal, 22)
-	addStroke(gamesModal, 3.5)
+	addCorner(gamesModal, 20)
+	addStroke(gamesModal, 3.2)
 
 	local gamesBanner = Instance.new("Frame")
-	gamesBanner.Size = UDim2.new(1, 0, 0, 62)
+	gamesBanner.Size = UDim2.new(1, 0, 0, 58)
 	gamesBanner.BackgroundColor3 = C.SkyBlue
 	gamesBanner.BorderSizePixel = 0
 	gamesBanner.Parent = gamesModal
 	addCorner(gamesBanner, 18)
-	addStroke(gamesBanner, 3.2)
+	addStroke(gamesBanner, 3)
 
 	local gamesTitle = Instance.new("TextLabel")
 	gamesTitle.BackgroundTransparency = 1
 	gamesTitle.Position = UDim2.fromOffset(18, 0)
-	gamesTitle.Size = UDim2.new(1, -80, 1, 0)
+	gamesTitle.Size = UDim2.new(1, -76, 1, 0)
 	gamesTitle.Text = "FIESTA GAMES!"
-	gamesTitle.TextSize = 30
+	gamesTitle.TextSize = 28
 	gamesTitle.TextXAlignment = Enum.TextXAlignment.Left
 	styleBoldText(gamesTitle, Enum.Font.FredokaOne)
 	gamesTitle.Parent = gamesBanner
@@ -499,21 +561,21 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local closeGamesBtn = Instance.new("TextButton")
 	closeGamesBtn.AnchorPoint = Vector2.new(1, 0.5)
 	closeGamesBtn.Position = UDim2.new(1, -12, 0.5, 0)
-	closeGamesBtn.Size = UDim2.fromOffset(42, 42)
+	closeGamesBtn.Size = UDim2.fromOffset(40, 40)
 	closeGamesBtn.BackgroundColor3 = C.FiestaRed
 	closeGamesBtn.BorderSizePixel = 0
 	closeGamesBtn.Text = "X"
-	closeGamesBtn.TextSize = 23
+	closeGamesBtn.TextSize = 22
 	styleBoldText(closeGamesBtn, Enum.Font.FredokaOne)
 	closeGamesBtn.Parent = gamesBanner
 	addCorner(closeGamesBtn, 12)
-	addStroke(closeGamesBtn, 2.8)
+	addStroke(closeGamesBtn, 2.5)
 	attachButtonBounce(closeGamesBtn)
 
 	local gamesList = Instance.new("Frame")
 	gamesList.BackgroundTransparency = 1
-	gamesList.Position = UDim2.fromOffset(16, 74)
-	gamesList.Size = UDim2.new(1, -32, 1, -88)
+	gamesList.Position = UDim2.fromOffset(14, 70)
+	gamesList.Size = UDim2.new(1, -28, 1, -84)
 	gamesList.Parent = gamesModal
 
 	local gamesLayout = Instance.new("UIListLayout")
@@ -527,18 +589,18 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		local def = GameConfig.Minigames[id]
 
 		local card = Instance.new("Frame")
-		card.Size = UDim2.new(1, 0, 0, 82)
+		card.Size = UDim2.new(1, 0, 0, 80)
 		card.BackgroundColor3 = C.White
 		card.BorderSizePixel = 0
 		card.LayoutOrder = i
 		card.Parent = gamesList
 		addCorner(card, 14)
-		addStroke(card, 2.8)
+		addStroke(card, 2.6)
 
 		local tagBadge = Instance.new("TextLabel")
 		tagBadge.AnchorPoint = Vector2.new(0, 0.5)
 		tagBadge.Position = UDim2.new(0, 10, 0.5, 0)
-		tagBadge.Size = UDim2.fromOffset(78, 56)
+		tagBadge.Size = UDim2.fromOffset(76, 54)
 		tagBadge.BackgroundColor3 = def.accentColor
 		tagBadge.BorderSizePixel = 0
 		tagBadge.Text = def.tag
@@ -546,34 +608,34 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		styleBoldText(tagBadge, Enum.Font.FredokaOne)
 		tagBadge.Parent = card
 		addCorner(tagBadge, 12)
-		addStroke(tagBadge, 2.5)
+		addStroke(tagBadge, 2.4)
 
 		local nameLbl = Instance.new("TextLabel")
 		nameLbl.BackgroundTransparency = 1
-		nameLbl.Position = UDim2.fromOffset(98, 8)
-		nameLbl.Size = UDim2.new(1, -220, 0, 28)
+		nameLbl.Position = UDim2.fromOffset(96, 8)
+		nameLbl.Size = UDim2.new(1, -214, 0, 26)
 		nameLbl.Font = Enum.Font.FredokaOne
 		nameLbl.Text = def.title
 		nameLbl.TextColor3 = C.DarkOutline
-		nameLbl.TextSize = 21
+		nameLbl.TextSize = 20
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 		nameLbl.Parent = card
 
 		local rewardLbl = Instance.new("TextLabel")
 		rewardLbl.BackgroundTransparency = 1
-		rewardLbl.Position = UDim2.fromOffset(98, 36)
-		rewardLbl.Size = UDim2.new(1, -220, 0, 20)
+		rewardLbl.Position = UDim2.fromOffset(96, 34)
+		rewardLbl.Size = UDim2.new(1, -214, 0, 20)
 		rewardLbl.Font = Enum.Font.SourceSansBold
 		rewardLbl.Text = "REWARD: " .. def.rewardRangeText
 		rewardLbl.TextColor3 = C.FiestaRed
-		rewardLbl.TextSize = 16
+		rewardLbl.TextSize = 15
 		rewardLbl.TextXAlignment = Enum.TextXAlignment.Left
 		rewardLbl.Parent = card
 
 		local subLbl = Instance.new("TextLabel")
 		subLbl.BackgroundTransparency = 1
-		subLbl.Position = UDim2.fromOffset(98, 56)
-		subLbl.Size = UDim2.new(1, -220, 0, 20)
+		subLbl.Position = UDim2.fromOffset(96, 54)
+		subLbl.Size = UDim2.new(1, -214, 0, 20)
 		subLbl.Font = Enum.Font.Cartoon
 		subLbl.Text = def.subtitle
 		subLbl.TextColor3 = Color3.fromRGB(92, 82, 74)
@@ -585,17 +647,17 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		local playBtn = Instance.new("TextButton")
 		playBtn.Name = "Play_" .. id
 		playBtn.AnchorPoint = Vector2.new(1, 0.5)
-		playBtn.Position = UDim2.new(1, -12, 0.5, 0)
-		playBtn.Size = UDim2.fromOffset(102, 52)
+		playBtn.Position = UDim2.new(1, -10, 0.5, 0)
+		playBtn.Size = UDim2.fromOffset(98, 50)
 		playBtn.BackgroundColor3 = C.LeafGreen
 		playBtn.BorderSizePixel = 0
 		playBtn.AutoButtonColor = true
 		playBtn.Text = "PLAY"
-		playBtn.TextSize = 23
+		playBtn.TextSize = 22
 		styleBoldText(playBtn, Enum.Font.FredokaOne)
 		playBtn.Parent = card
 		addCorner(playBtn, 14)
-		addStroke(playBtn, 3)
+		addStroke(playBtn, 2.8)
 		attachButtonBounce(playBtn)
 
 		playBtn.MouseButton1Click:Connect(function()
@@ -613,29 +675,29 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	shopModal.Name = "SariSariShopModal"
 	shopModal.AnchorPoint = Vector2.new(0.5, 0.5)
 	shopModal.Position = UDim2.fromScale(0.5, 0.5)
-	shopModal.Size = UDim2.fromOffset(486, 446)
+	shopModal.Size = UDim2.fromOffset(482, 440)
 	shopModal.BackgroundColor3 = C.Cream
 	shopModal.BorderSizePixel = 0
 	shopModal.Visible = false
 	shopModal.ZIndex = 50
 	shopModal.Parent = screenGui
-	addCorner(shopModal, 22)
-	addStroke(shopModal, 3.5)
+	addCorner(shopModal, 20)
+	addStroke(shopModal, 3.2)
 
 	local shopBanner = Instance.new("Frame")
-	shopBanner.Size = UDim2.new(1, 0, 0, 62)
+	shopBanner.Size = UDim2.new(1, 0, 0, 58)
 	shopBanner.BackgroundColor3 = C.FiestaRed
 	shopBanner.BorderSizePixel = 0
 	shopBanner.Parent = shopModal
 	addCorner(shopBanner, 18)
-	addStroke(shopBanner, 3.2)
+	addStroke(shopBanner, 3)
 
 	local shopTitle = Instance.new("TextLabel")
 	shopTitle.BackgroundTransparency = 1
 	shopTitle.Position = UDim2.fromOffset(18, 0)
-	shopTitle.Size = UDim2.new(1, -80, 1, 0)
+	shopTitle.Size = UDim2.new(1, -76, 1, 0)
 	shopTitle.Text = "SARI-SARI STORE"
-	shopTitle.TextSize = 29
+	shopTitle.TextSize = 28
 	shopTitle.TextXAlignment = Enum.TextXAlignment.Left
 	styleBoldText(shopTitle, Enum.Font.FredokaOne)
 	shopTitle.Parent = shopBanner
@@ -643,21 +705,21 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local closeShopBtn = Instance.new("TextButton")
 	closeShopBtn.AnchorPoint = Vector2.new(1, 0.5)
 	closeShopBtn.Position = UDim2.new(1, -12, 0.5, 0)
-	closeShopBtn.Size = UDim2.fromOffset(42, 42)
+	closeShopBtn.Size = UDim2.fromOffset(40, 40)
 	closeShopBtn.BackgroundColor3 = C.SunYellow
 	closeShopBtn.BorderSizePixel = 0
 	closeShopBtn.Text = "X"
-	closeShopBtn.TextSize = 23
+	closeShopBtn.TextSize = 22
 	styleBoldText(closeShopBtn, Enum.Font.FredokaOne)
 	closeShopBtn.Parent = shopBanner
 	addCorner(closeShopBtn, 12)
-	addStroke(closeShopBtn, 2.8)
+	addStroke(closeShopBtn, 2.5)
 	attachButtonBounce(closeShopBtn)
 
 	local shopList = Instance.new("ScrollingFrame")
 	shopList.BackgroundTransparency = 1
-	shopList.Position = UDim2.fromOffset(14, 74)
-	shopList.Size = UDim2.new(1, -28, 1, -88)
+	shopList.Position = UDim2.fromOffset(14, 70)
+	shopList.Size = UDim2.new(1, -28, 1, -84)
 	shopList.CanvasSize = UDim2.new(0, 0, 0, #GameConfig.ShopItems * 92)
 	shopList.ScrollBarThickness = 6
 	shopList.BorderSizePixel = 0
@@ -683,7 +745,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		card.LayoutOrder = i
 		card.Parent = shopList
 		addCorner(card, 14)
-		addStroke(card, 2.8)
+		addStroke(card, 2.6)
 
 		local swatch = Instance.new("Frame")
 		swatch.AnchorPoint = Vector2.new(0, 0.5)
@@ -693,7 +755,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		swatch.BorderSizePixel = 0
 		swatch.Parent = card
 		addCorner(swatch, 6)
-		addStroke(swatch, 2.2)
+		addStroke(swatch, 2.0)
 
 		local rarityPill = Instance.new("TextLabel")
 		rarityPill.Position = UDim2.fromOffset(32, 7)
@@ -714,14 +776,14 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		nameLbl.Font = Enum.Font.FredokaOne
 		nameLbl.Text = item.name
 		nameLbl.TextColor3 = C.DarkOutline
-		nameLbl.TextSize = 19
+		nameLbl.TextSize = 18
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 		nameLbl.Parent = card
 
 		local descLbl = Instance.new("TextLabel")
 		descLbl.BackgroundTransparency = 1
 		descLbl.Position = UDim2.fromOffset(32, 53)
-		descLbl.Size = UDim2.new(1, -162, 0, 24)
+		descLbl.Size = UDim2.new(1, -162, 0, 22)
 		descLbl.Font = Enum.Font.Cartoon
 		descLbl.Text = item.description
 		descLbl.TextColor3 = Color3.fromRGB(90, 78, 72)
@@ -733,16 +795,16 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		local buyBtn = Instance.new("TextButton")
 		buyBtn.AnchorPoint = Vector2.new(1, 0.5)
 		buyBtn.Position = UDim2.new(1, -10, 0.5, 0)
-		buyBtn.Size = UDim2.fromOffset(118, 48)
+		buyBtn.Size = UDim2.fromOffset(116, 46)
 		buyBtn.BackgroundColor3 = C.LeafGreen
 		buyBtn.BorderSizePixel = 0
 		buyBtn.AutoButtonColor = true
 		buyBtn.Text = "Php " .. tostring(item.price)
-		buyBtn.TextSize = 19
+		buyBtn.TextSize = 18
 		styleBoldText(buyBtn, Enum.Font.FredokaOne)
 		buyBtn.Parent = card
-		addCorner(buyBtn, 14)
-		addStroke(buyBtn, 2.8)
+		addCorner(buyBtn, 12)
+		addStroke(buyBtn, 2.6)
 		attachButtonBounce(buyBtn)
 
 		buyBtn.MouseButton1Click:Connect(function()
@@ -755,19 +817,150 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	end
 
 	-- =========================================================================
+	-- 7. LIGHTWEIGHT INDEX (COLLECTION) MODAL
+	-- =========================================================================
+	local indexModal = Instance.new("Frame")
+	indexModal.Name = "RarityIndexModal"
+	indexModal.AnchorPoint = Vector2.new(0.5, 0.5)
+	indexModal.Position = UDim2.fromScale(0.5, 0.5)
+	indexModal.Size = UDim2.fromOffset(472, 430)
+	indexModal.BackgroundColor3 = C.Cream
+	indexModal.BorderSizePixel = 0
+	indexModal.Visible = false
+	indexModal.ZIndex = 50
+	indexModal.Parent = screenGui
+	addCorner(indexModal, 20)
+	addStroke(indexModal, 3.2)
+
+	local indexBanner = Instance.new("Frame")
+	indexBanner.Size = UDim2.new(1, 0, 0, 58)
+	indexBanner.BackgroundColor3 = GameConfig.Rarities.Epic.color
+	indexBanner.BorderSizePixel = 0
+	indexBanner.Parent = indexModal
+	addCorner(indexBanner, 18)
+	addStroke(indexBanner, 3)
+
+	local indexTitle = Instance.new("TextLabel")
+	indexTitle.BackgroundTransparency = 1
+	indexTitle.Position = UDim2.fromOffset(18, 0)
+	indexTitle.Size = UDim2.new(1, -76, 1, 0)
+	indexTitle.Text = "RARITY INDEX (0/" .. tostring(#GameConfig.ShopItems) .. ")"
+	indexTitle.TextSize = 26
+	indexTitle.TextXAlignment = Enum.TextXAlignment.Left
+	styleBoldText(indexTitle, Enum.Font.FredokaOne)
+	indexTitle.Parent = indexBanner
+
+	local closeIndexBtn = Instance.new("TextButton")
+	closeIndexBtn.AnchorPoint = Vector2.new(1, 0.5)
+	closeIndexBtn.Position = UDim2.new(1, -12, 0.5, 0)
+	closeIndexBtn.Size = UDim2.fromOffset(40, 40)
+	closeIndexBtn.BackgroundColor3 = C.FiestaRed
+	closeIndexBtn.BorderSizePixel = 0
+	closeIndexBtn.Text = "X"
+	closeIndexBtn.TextSize = 22
+	styleBoldText(closeIndexBtn, Enum.Font.FredokaOne)
+	closeIndexBtn.Parent = indexBanner
+	addCorner(closeIndexBtn, 12)
+	addStroke(closeIndexBtn, 2.5)
+	attachButtonBounce(closeIndexBtn)
+
+	local indexList = Instance.new("ScrollingFrame")
+	indexList.BackgroundTransparency = 1
+	indexList.Position = UDim2.fromOffset(14, 70)
+	indexList.Size = UDim2.new(1, -28, 1, -84)
+	indexList.CanvasSize = UDim2.new(0, 0, 0, #GameConfig.ShopItems * 76)
+	indexList.ScrollBarThickness = 6
+	indexList.BorderSizePixel = 0
+	indexList.Parent = indexModal
+
+	local indexLayout = Instance.new("UIListLayout")
+	indexLayout.Padding = UDim.new(0, 8)
+	indexLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	indexLayout.Parent = indexList
+
+	local indexRows: { [string]: IndexRowWidgets } = {}
+	for i, item in ipairs(GameConfig.ShopItems) do
+		local rarityDef = GameConfig.Rarities[item.rarity]
+		local rarityColor = if rarityDef then rarityDef.color else item.accentColor
+		local rarityLabel = if rarityDef then rarityDef.label else "COMMON"
+
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, -8, 0, 66)
+		card.BackgroundColor3 = Color3.fromRGB(238, 232, 222)
+		card.BorderSizePixel = 0
+		card.LayoutOrder = i
+		card.Parent = indexList
+		addCorner(card, 12)
+		addStroke(card, 2.4)
+
+		local tierPill = Instance.new("TextLabel")
+		tierPill.AnchorPoint = Vector2.new(0, 0.5)
+		tierPill.Position = UDim2.new(0, 10, 0.5, 0)
+		tierPill.Size = UDim2.fromOffset(92, 34)
+		tierPill.BackgroundColor3 = rarityColor
+		tierPill.BorderSizePixel = 0
+		tierPill.Text = rarityLabel
+		tierPill.TextSize = 13
+		styleBoldText(tierPill, Enum.Font.SourceSansBold)
+		tierPill.Parent = card
+		addCorner(tierPill, 10)
+		addStroke(tierPill, 2.0)
+
+		local itemLbl = Instance.new("TextLabel")
+		itemLbl.BackgroundTransparency = 1
+		itemLbl.Position = UDim2.fromOffset(112, 10)
+		itemLbl.Size = UDim2.new(1, -220, 0, 24)
+		itemLbl.Font = Enum.Font.FredokaOne
+		itemLbl.Text = item.name
+		itemLbl.TextColor3 = C.DarkOutline
+		itemLbl.TextSize = 18
+		itemLbl.TextXAlignment = Enum.TextXAlignment.Left
+		itemLbl.Parent = card
+
+		local subLbl = Instance.new("TextLabel")
+		subLbl.BackgroundTransparency = 1
+		subLbl.Position = UDim2.fromOffset(112, 34)
+		subLbl.Size = UDim2.new(1, -220, 0, 20)
+		subLbl.Font = Enum.Font.Cartoon
+		subLbl.Text = item.description
+		subLbl.TextColor3 = Color3.fromRGB(92, 82, 74)
+		subLbl.TextSize = 12
+		subLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		subLbl.TextXAlignment = Enum.TextXAlignment.Left
+		subLbl.Parent = card
+
+		local statusBadge = Instance.new("TextLabel")
+		statusBadge.AnchorPoint = Vector2.new(1, 0.5)
+		statusBadge.Position = UDim2.new(1, -10, 0.5, 0)
+		statusBadge.Size = UDim2.fromOffset(92, 34)
+		statusBadge.BackgroundColor3 = Color3.fromRGB(160, 152, 144)
+		statusBadge.BorderSizePixel = 0
+		statusBadge.Text = "LOCKED"
+		statusBadge.TextSize = 14
+		styleBoldText(statusBadge, Enum.Font.FredokaOne)
+		statusBadge.Parent = card
+		addCorner(statusBadge, 10)
+		addStroke(statusBadge, 2.0)
+
+		indexRows[item.id] = { statusBadge = statusBadge, card = card }
+	end
+
+	-- =========================================================================
 	-- CALLBACKS & CONTROLLER
 	-- =========================================================================
 	local actionCallback: (() -> ())? = nil
 	local exitCallback: (() -> ())? = nil
+	local plazaCallback: (() -> ())? = nil
 	local quickPlayCallback: (() -> ())? = nil
 	local toastSerial = 0
+	local lastToastMsg: string? = nil
 	local lastQuickPlayLabel: string? = nil
 	local onboardingDismissed = false
 
 	local CONTROL_REMINDERS: { [MinigameId]: string } = {
 		PaloSebo = "Tap SPACE or CLIMB to beat the grease!",
 		TumbangPreso = "Press SPACE to lock aim & throw! (SHIFT = Lock Aim)",
-		LuksongTinik = "Press SPACE or JUMP right before the bar!",
+		LuksongTinik = "Press SPACE or JUMP right before the hurdle!",
 		HampasPalayok = "Press SPACE or SWING when the pot hits the star!",
 	}
 
@@ -799,10 +992,16 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		dismissOnboarding(true)
 	end)
 
+	local function closeAllModals()
+		shopModal.Visible = false
+		gamesModal.Visible = false
+		indexModal.Visible = false
+	end
+
 	local function openShop(isOpen: boolean)
 		if isOpen then
 			dismissOnboarding(false)
-			gamesModal.Visible = false
+			closeAllModals()
 			shopModal.Visible = true
 			popWidget(shopModal, 0.78)
 		else
@@ -813,7 +1012,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local function openGames(isOpen: boolean)
 		if isOpen then
 			dismissOnboarding(false)
-			shopModal.Visible = false
+			closeAllModals()
 			gamesModal.Visible = true
 			popWidget(gamesModal, 0.78)
 		else
@@ -821,10 +1020,20 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		end
 	end
 
+	local function openIndex(isOpen: boolean)
+		if isOpen then
+			dismissOnboarding(false)
+			closeAllModals()
+			indexModal.Visible = true
+			popWidget(indexModal, 0.78)
+		else
+			indexModal.Visible = false
+		end
+	end
+
 	shopBtn.MouseButton1Click:Connect(function()
 		openShop(not shopModal.Visible)
 	end)
-
 	closeShopBtn.MouseButton1Click:Connect(function()
 		openShop(false)
 	end)
@@ -832,9 +1041,22 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	gamesBtn.MouseButton1Click:Connect(function()
 		openGames(not gamesModal.Visible)
 	end)
-
 	closeGamesBtn.MouseButton1Click:Connect(function()
 		openGames(false)
+	end)
+
+	indexBtn.MouseButton1Click:Connect(function()
+		openIndex(not indexModal.Visible)
+	end)
+	closeIndexBtn.MouseButton1Click:Connect(function()
+		openIndex(false)
+	end)
+
+	plazaReturnBtn.MouseButton1Click:Connect(function()
+		closeAllModals()
+		if plazaCallback then
+			plazaCallback()
+		end
 	end)
 
 	actionBtn.MouseButton1Click:Connect(function()
@@ -861,11 +1083,18 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		updateShopState = function(_self: FiestaHUDController, state: ShopState)
 			baryaValueLabel.Text = formatNumber(state.barya)
 
+			local ownedCount = 0
 			for _, item in ipairs(GameConfig.ShopItems) do
+				local isOwned = state.owned[item.id] == true
+				local isEquipped = state.equipped[item.id] == true
+				if isOwned then
+					ownedCount += 1
+				end
+
 				local row = shopRows[item.id]
 				if row then
-					if state.owned[item.id] then
-						if state.equipped[item.id] then
+					if isOwned then
+						if isEquipped then
 							row.button.Text = "EQUIPPED"
 							row.button.BackgroundColor3 = C.SkyBlue
 						else
@@ -879,7 +1108,32 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 							else Color3.fromRGB(160, 152, 144)
 					end
 				end
+
+				local idxRow = indexRows[item.id]
+				if idxRow then
+					if isEquipped then
+						idxRow.statusBadge.Text = "EQUIPPED"
+						idxRow.statusBadge.BackgroundColor3 = C.SkyBlue
+						idxRow.card.BackgroundColor3 = C.White
+					elseif isOwned then
+						idxRow.statusBadge.Text = "UNLOCKED"
+						idxRow.statusBadge.BackgroundColor3 = C.LeafGreen
+						idxRow.card.BackgroundColor3 = C.White
+					else
+						idxRow.statusBadge.Text = "LOCKED"
+						idxRow.statusBadge.BackgroundColor3 = Color3.fromRGB(160, 152, 144)
+						idxRow.card.BackgroundColor3 = Color3.fromRGB(238, 232, 222)
+					end
+				end
 			end
+
+			indexTitle.Text = string.format("RARITY INDEX (%d/%d)", ownedCount, #GameConfig.ShopItems)
+		end,
+
+		pulsePhpCounter = function(_self: FiestaHUDController)
+			local uiScale = ensureUIScale(phpPill)
+			uiScale.Scale = 1.22
+			TweenService:Create(uiScale, TWEEN_PULSE, { Scale = 1 }):Play()
 		end,
 
 		setPlazaPrompt = function(_self: FiestaHUDController, _promptText: string?, quickPlayLabel: string?)
@@ -899,8 +1153,8 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 		enterMinigameUI = function(_self: FiestaHUDController, def: GameConfig.MinigameDef)
 			dismissOnboarding(false)
-			shopModal.Visible = false
-			gamesModal.Visible = false
+			closeAllModals()
+			topCenterBar.Visible = false
 			plazaBar.Visible = false
 			minigameLayer.Visible = true
 			shiftLockHint.Visible = (def.id == "TumbangPreso" or def.id == "HampasPalayok")
@@ -943,6 +1197,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		exitMinigameUI = function(_self: FiestaHUDController)
 			minigameLayer.Visible = false
 			shiftLockHint.Visible = false
+			topCenterBar.Visible = true
 			plazaBar.Visible = true
 		end,
 
@@ -962,19 +1217,37 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			return gamesModal.Visible
 		end,
 
+		setIndexOpen = function(_self: FiestaHUDController, isOpen: boolean)
+			openIndex(isOpen)
+		end,
+
+		isIndexOpen = function(_self: FiestaHUDController): boolean
+			return indexModal.Visible
+		end,
+
 		showToast = function(_self: FiestaHUDController, message: string, bgColor: Color3?)
+			-- Coalesce repeated identical messages cleanly into one pill without stacking
+			local isRepeated = (toastLabel.Visible and lastToastMsg == message)
 			toastSerial += 1
 			local serial = toastSerial
+			lastToastMsg = message
 			toastLabel.Text = message
 			toastLabel.BackgroundColor3 = bgColor or C.SunYellow
 			toastLabel.Visible = true
-			popWidget(toastLabel, 0.62)
+			popWidget(toastLabel, if isRepeated then 0.9 else 0.72)
 
-			task.delay(2.2, function()
+			task.delay(1.8, function()
 				if toastSerial == serial then
 					toastLabel.Visible = false
+					lastToastMsg = nil
 				end
 			end)
+		end,
+
+		clearToast = function(_self: FiestaHUDController)
+			toastSerial += 1
+			lastToastMsg = nil
+			toastLabel.Visible = false
 		end,
 
 		onActionPressed = function(_self: FiestaHUDController, callback: () -> ())
@@ -983,6 +1256,10 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 		onExitPressed = function(_self: FiestaHUDController, callback: () -> ())
 			exitCallback = callback
+		end,
+
+		onPlazaPressed = function(_self: FiestaHUDController, callback: () -> ())
+			plazaCallback = callback
 		end,
 
 		onQuickPlayPressed = function(_self: FiestaHUDController, callback: () -> ())

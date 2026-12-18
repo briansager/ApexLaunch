@@ -55,6 +55,9 @@ local activeGame: MinigameId? = nil
 local nearbyGame: MinigameId? = nil
 local padLockUntil = 0
 local shopPadCooldown = 0
+local isExiting = false
+local sessionToken = 0
+local exitCooldownUntil: { [MinigameId]: number } = {}
 
 -- Saved movement & third-person camera state
 type SavedMovementState = {
@@ -104,6 +107,10 @@ local luksongVy = 0
 local luksongJumped = false
 local luksongClearedThisRun = false
 local luksongPaused = false
+local luksongClipped = false
+local luksongKnockVx = 0
+local luksongSpin = 0
+local luksongSprintClock = 0
 
 local palayokClock = 0
 local palayokStreak = 0
@@ -277,12 +284,28 @@ local function resetTinCanTransform()
 end
 
 local function updateLuksongBarHeight()
+	local geo = GameConfig.ZoneGeometry.LuksongTinik
+	local h = geo.BaseBarHeight + (luksongRound - 1) * geo.BarRisePerRound
 	local bar = getWorldBoothPart("LuksongTinik", "JumpBar")
 	if bar then
-		local geo = GameConfig.ZoneGeometry.LuksongTinik
-		local h = geo.BaseBarHeight + (luksongRound - 1) * geo.BarRisePerRound
 		bar.CFrame = CFrame.new(geo.BarX, GameConfig.Plaza.FloorTopY + h, geo.LaneZ)
 		bar.Color = GameConfig.Colors.LeafGreen
+	end
+
+	-- Visibly stack glowing 3D "Tinik" hurdle segments up to the current round height
+	local visibleSegments = math.clamp(luksongRound + 1, 2, 6)
+	local segSpacing = h / visibleSegments
+	for i = 1, 6 do
+		local seg = getWorldBoothPart("LuksongTinik", "TinikSegment_" .. tostring(i))
+		if seg then
+			if i <= visibleSegments then
+				seg.Transparency = 0.05
+				seg.CFrame = CFrame.new(geo.BarX, GameConfig.Plaza.FloorTopY + (i - 0.5) * segSpacing, geo.LaneZ)
+				seg.Color = if i % 2 == 1 then GameConfig.Colors.Bamboo else GameConfig.Colors.SunYellow
+			else
+				seg.Transparency = 1
+			end
+		end
 	end
 end
 
@@ -305,20 +328,75 @@ local function updatePalayokVisual(angleRad: number, potVisible: boolean)
 	end
 end
 
-local function awardPlayerBarya(minigameId: MinigameId, amount: number, toastPrefix: string?, streakCount: number?)
+local function spawnFloatingPhpCue(worldPos: Vector3, amount: number, accentColor: Color3)
+	local anchor = Instance.new("Part")
+	anchor.Name = "FloatingPhpCue"
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	anchor.Transparency = 1
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CFrame = CFrame.new(worldPos + Vector3.new(0, 2.2, 0))
+	anchor.Parent = vfxFolder
+	Debris:AddItem(anchor, 0.85)
+
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(150, 38)
+	bb.AlwaysOnTop = true
+	bb.Parent = anchor
+
+	local lbl = Instance.new("TextLabel")
+	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.Font = Enum.Font.FredokaOne
+	lbl.Text = "+Php " .. tostring(amount)
+	lbl.TextColor3 = accentColor
+	lbl.TextStrokeColor3 = GameConfig.Colors.DarkOutline
+	lbl.TextStrokeTransparency = 0
+	lbl.TextSize = 26
+	lbl.Parent = bb
+
+	task.spawn(function()
+		local elapsed = 0
+		local duration = 0.72
+		local startPos = anchor.Position
+		while elapsed < duration and anchor.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			elapsed += dt
+			local t = math.clamp(elapsed / duration, 0, 1)
+			anchor.Position = startPos + Vector3.new(0, t * 4.2, 0)
+			lbl.TextTransparency = if t > 0.55 then (t - 0.55) / 0.45 else 0
+			lbl.TextStrokeTransparency = if t > 0.55 then (t - 0.55) / 0.45 else 0
+		end
+	end)
+end
+
+local function awardPlayerBarya(
+	minigameId: MinigameId,
+	amount: number,
+	toastPrefix: string?,
+	streakCount: number?,
+	worldCuePos: Vector3?
+)
 	local rarity = if streakCount and streakCount >= 1 then GameConfig.rollBonusRarity(streakCount) else nil
 	local finalAmount = if rarity then math.floor(amount * rarity.multiplier + 0.5) else amount
 
 	AwardBarya:FireServer(minigameId, finalAmount)
 	local displayAmount = if shopState.owned["GoldenTsinelas"] then math.floor(finalAmount * 1.15 + 0.5) else finalAmount
 
+	-- One clean currency-counter pulse + optional rising "+Php X" world cue (~0.7s)
+	hud:pulsePhpCounter()
+	local cueColor = if rarity then rarity.color else GameConfig.Colors.SunYellow
+	if worldCuePos then
+		spawnFloatingPhpCue(worldCuePos, displayAmount, cueColor)
+	end
+
 	if rarity then
-		local rarityText = string.format("%s  +%d Php!", rarity.announcement, displayAmount)
+		local rarityText = string.format("%s  +Php %d!", rarity.announcement, displayAmount)
 		hud:showToast(rarityText, rarity.color)
 	else
 		local text = if toastPrefix
-			then string.format("%s  +%d Php!", toastPrefix, displayAmount)
-			else string.format("+%d Php!", displayAmount)
+			then string.format("%s  +Php %d!", toastPrefix, displayAmount)
+			else string.format("+Php %d!", displayAmount)
 		hud:showToast(text, GameConfig.Colors.SunYellow)
 	end
 end
@@ -327,21 +405,56 @@ end
 -- ENTER / EXIT MINIGAMES
 -- ============================================================================
 local function exitMinigame()
-	if not activeGame then
+	if isExiting or not activeGame then
 		return
 	end
+	isExiting = true
 
 	local exitingId = activeGame
+	local now = os.clock()
+	sessionToken += 1 -- Invalidates ALL pending task.delay timers & auto-restart callbacks
 	activeGame = nil
-	padLockUntil = os.clock() + 1.8
+	nearbyGame = nil
+	padLockUntil = now + 2.5
+	exitCooldownUntil[exitingId] = now + 2.5
 	fovPopOffset = 0
+
+	-- Reset all per-minigame state flags cleanly
 	paloHeight = 0
 	paloVel = 0
+	paloWins = 0
 	paloCelebrating = false
+
+	tumbangStage = "Aim"
+	tumbangClock = 0
+	tumbangAim01 = 0.5
+	tumbangManualAim = false
+	tumbangPower01 = 0.5
+	tumbangStreak = 0
+	tumbangFlightT = 0
+	tumbangCanTumbling = false
+
+	luksongRound = 1
+	luksongX = GameConfig.ZoneGeometry.LuksongTinik.LaneStartX
+	luksongY = 0
+	luksongVy = 0
+	luksongJumped = false
+	luksongClearedThisRun = false
+	luksongPaused = false
+	luksongClipped = false
+	luksongKnockVx = 0
+	luksongSpin = 0
+	luksongSprintClock = 0
+
+	palayokClock = 0
+	palayokStreak = 0
+	palayokAngle = 0
+	palayokAimAngle = 0
+	palayokCooldown = 0
+	palayokSwingAnim = 0
 
 	clearClientVFX()
 	resetTinCanTransform()
-	luksongRound = 1
 	updateLuksongBarHeight()
 	updatePalayokVisual(0, true)
 
@@ -357,14 +470,13 @@ local function exitMinigame()
 			hum.JumpPower = saved.jumpPower
 			hum.JumpHeight = saved.jumpHeight
 			hum.AutoRotate = saved.autoRotate
-			hum.CameraOffset = saved.cameraOffset
 		else
 			hum.WalkSpeed = if shopState.equipped["TurboBoots"] then 24 else 16
 			hum.JumpPower = 50
 			hum.JumpHeight = 7.2
 			hum.AutoRotate = true
-			hum.CameraOffset = Vector3.zero
 		end
+		hum.CameraOffset = Vector3.zero
 	end
 
 	if hrp then
@@ -372,12 +484,14 @@ local function exitMinigame()
 		hrp.AssemblyLinearVelocity = Vector3.zero
 		hrp.AssemblyAngularVelocity = Vector3.zero
 
-		-- Step player slightly back toward the plaza center so they aren't still on the entry pad
+		-- Teleport cleanly well outside the EntryPad radius toward center court facing inward
 		local def = GameConfig.Minigames[exitingId]
-		local toCenter = (GameConfig.Plaza.SpawnPos - def.entryPadPos)
+		local courtCenter = GameConfig.Environment.CourtCenter
+		local toCenter = (courtCenter - def.entryPadPos)
 		local flatDir = Vector3.new(toCenter.X, 0, toCenter.Z)
-		local exitPos = def.entryPadPos + (if flatDir.Magnitude > 0.1 then flatDir.Unit * 10 else Vector3.zero)
-		hrp.CFrame = CFrame.new(exitPos.X, GameConfig.Plaza.FloorTopY + 3.5, exitPos.Z)
+		local exitPos = def.entryPadPos + (if flatDir.Magnitude > 0.1 then flatDir.Unit * 22 else Vector3.zero)
+		local safePos = Vector3.new(exitPos.X, GameConfig.Plaza.FloorTopY + 3.5, exitPos.Z)
+		hrp.CFrame = CFrame.lookAt(safePos, Vector3.new(courtCenter.X, safePos.Y, courtCenter.Z))
 	end
 
 	local camera = Workspace.CurrentCamera
@@ -389,11 +503,14 @@ local function exitMinigame()
 		camera.FieldOfView = DEFAULT_FOV
 	end
 
+	hud:clearToast()
+	hud:setPlazaPrompt(nil, nil)
 	hud:exitMinigameUI()
+	isExiting = false
 end
 
 local function enterMinigame(id: MinigameId)
-	if activeGame then
+	if isExiting or activeGame then
 		return
 	end
 	local _, hum, hrp = getCharParts()
@@ -412,6 +529,7 @@ local function enterMinigame(id: MinigameId)
 	end
 
 	local def = GameConfig.Minigames[id]
+	sessionToken += 1
 	activeGame = id
 	fovPopOffset = 0
 	clearClientVFX()
@@ -489,6 +607,10 @@ local function enterMinigame(id: MinigameId)
 		luksongJumped = false
 		luksongClearedThisRun = false
 		luksongPaused = false
+		luksongClipped = false
+		luksongKnockVx = 0
+		luksongSpin = 0
+		luksongSprintClock = 0
 		updateLuksongBarHeight()
 		local geo = GameConfig.ZoneGeometry.LuksongTinik
 		hrp.CFrame = CFrame.lookAt(
@@ -637,19 +759,19 @@ local function handleMinigameAction()
 		-- Wide, forgiving sweet spot
 		if math.abs(palayokAngle - palayokAimAngle) <= 0.34 then
 			palayokStreak += 1
-			triggerFovPop(8.5)
+			triggerFovPop(8.0)
 			updatePalayokVisual(palayokAngle, false)
-			spawnAirRing(potPos, GameConfig.Colors.SunYellow, 2.5, 13.0)
-			spawnBurst(potPos, 22, {
+			spawnAirRing(potPos, GameConfig.Colors.SunYellow, 2.5, 11.5)
+			-- Clean clay shatter beat (big multi-color confetti reserved for streak milestones)
+			local burstCount = if palayokStreak >= 3 then 18 else 10
+			spawnBurst(potPos, burstCount, {
 				Color3.fromRGB(194, 96, 46),
 				GameConfig.Colors.SunYellow,
 				GameConfig.Colors.FiestaRed,
-				GameConfig.Colors.SkyBlue,
-				GameConfig.Colors.LeafGreen,
-			}, 30)
+			}, 24)
 
 			local reward = GameConfig.Minigames.HampasPalayok.baseReward + (palayokStreak - 1) * 14
-			awardPlayerBarya("HampasPalayok", reward, "SMASH! x" .. tostring(palayokStreak), palayokStreak)
+			awardPlayerBarya("HampasPalayok", reward, "SMASH! x" .. tostring(palayokStreak), palayokStreak, potPos)
 		else
 			palayokStreak = 0
 			hud:showToast("WHOOSH! AIM & SWING ON THE POT!", GameConfig.Colors.FiestaRed)
@@ -693,15 +815,17 @@ local function stepPaloSebo(dt: number, hum: Humanoid, hrp: BasePart, camera: Ca
 				GameConfig.Colors.LeafGreen,
 				GameConfig.Rarities.Mythic.color,
 			}, 30)
-			awardPlayerBarya("PaloSebo", GameConfig.Minigames.PaloSebo.baseReward + (paloWins - 1) * 10, "SUMMIT REACHED!", paloWins)
+			awardPlayerBarya("PaloSebo", GameConfig.Minigames.PaloSebo.baseReward + (paloWins - 1) * 10, "SUMMIT REACHED!", paloWins, summitPos)
 
+			local token = sessionToken
 			task.delay(1.2, function()
-				if activeGame == "PaloSebo" then
-					paloHeight = 0
-					paloVel = 0
-					paloCelebrating = false
-					triggerFovPop(-4.0)
+				if sessionToken ~= token or activeGame ~= "PaloSebo" then
+					return
 				end
+				paloHeight = 0
+				paloVel = 0
+				paloCelebrating = false
+				triggerFovPop(-4.0)
 			end)
 		end
 	end
@@ -830,32 +954,35 @@ local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera
 
 			if hitDist <= 6.2 then
 				tumbangStreak += 1
-				triggerFovPop(9.0)
+				triggerFovPop(8.5)
 				tumbangCanTumbling = true
 				tumbangCanPos = canCenter
 				tumbangCanVel = Vector3.new(26, 20, (tumbangAim01 - 0.5) * 16)
 				tumbangCanRot = Vector3.zero
-				spawnAirRing(canCenter, GameConfig.Colors.SkyBlue, 2.0, 12.0)
-				spawnBurst(canCenter, 20, { GameConfig.Colors.SunYellow, GameConfig.Colors.SkyBlue, GameConfig.Colors.FiestaRed, GameConfig.Colors.White }, 24)
+				spawnAirRing(canCenter, GameConfig.Colors.SkyBlue, 2.0, 11.0)
+				local hitBurstCount = if tumbangStreak >= 3 then 18 else 9
+				spawnBurst(canCenter, hitBurstCount, { GameConfig.Colors.SunYellow, GameConfig.Colors.SkyBlue, GameConfig.Colors.White }, 20)
 
 				local reward = GameConfig.Minigames.TumbangPreso.baseReward + (tumbangStreak - 1) * 8
-				awardPlayerBarya("TumbangPreso", reward, "CAN HIT! x" .. tostring(tumbangStreak), tumbangStreak)
+				awardPlayerBarya("TumbangPreso", reward, "CAN HIT! x" .. tostring(tumbangStreak), tumbangStreak, canCenter)
 			else
 				tumbangStreak = 0
 				hud:showToast("MISSED THE CAN! TRY AGAIN!", GameConfig.Colors.FiestaRed)
 			end
 
+			local token = sessionToken
 			task.delay(1.0, function()
-				if activeGame == "TumbangPreso" then
-					if tumbangSlipper then
-						tumbangSlipper:Destroy()
-						tumbangSlipper = nil
-					end
-					resetTinCanTransform()
-					tumbangStage = "Aim"
-					tumbangManualAim = false
-					tumbangClock = 0
+				if sessionToken ~= token or activeGame ~= "TumbangPreso" then
+					return
 				end
+				if tumbangSlipper then
+					tumbangSlipper:Destroy()
+					tumbangSlipper = nil
+				end
+				resetTinCanTransform()
+				tumbangStage = "Aim"
+				tumbangManualAim = false
+				tumbangClock = 0
 			end)
 		end
 	end
@@ -864,11 +991,22 @@ local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera
 end
 
 local function stepLuksongTinik(dt: number, hum: Humanoid, hrp: BasePart, camera: Camera?)
+	if activeGame ~= "LuksongTinik" then
+		return
+	end
 	local geo = GameConfig.ZoneGeometry.LuksongTinik
 	local barHeight = geo.BaseBarHeight + (luksongRound - 1) * geo.BarRisePerRound
+	luksongSprintClock += dt
 
-	if not luksongPaused then
-		local runSpeed = 16 + math.min(luksongRound * 1.4, 10)
+	if luksongClipped then
+		-- Knockback bounce + comic spin in 3D when clipping the Tinik hurdle!
+		luksongX += luksongKnockVx * dt
+		luksongKnockVx *= math.max(0, 1 - dt * 3.2)
+		luksongVy -= 56 * dt
+		luksongY = math.max(0, luksongY + luksongVy * dt)
+		luksongSpin += dt * 11.5
+	elseif not luksongPaused then
+		local runSpeed = 16.5 + math.min(luksongRound * 1.35, 10)
 		local prevX = luksongX
 		luksongX -= runSpeed * dt
 
@@ -881,40 +1019,60 @@ local function stepLuksongTinik(dt: number, hum: Humanoid, hrp: BasePart, camera
 			end
 		end
 
-		-- Check crossing the hurdle bar at geo.BarX (forgiving clearance!)
+		-- Check crossing the 3D Tinik hurdle at geo.BarX (forgiving clearance!)
 		if prevX > geo.BarX and luksongX <= geo.BarX then
 			if luksongY >= barHeight - 1.35 then
 				luksongClearedThisRun = true
-				triggerFovPop(8.5)
+				triggerFovPop(9.0)
 				local bar = getWorldBoothPart("LuksongTinik", "JumpBar")
 				if bar then
 					bar.Color = GameConfig.Colors.SunYellow
 				end
+				for i = 1, 6 do
+					local seg = getWorldBoothPart("LuksongTinik", "TinikSegment_" .. tostring(i))
+					if seg and seg.Transparency < 0.5 then
+						seg.Color = GameConfig.Colors.SunYellow
+					end
+				end
 				local clearPos = Vector3.new(geo.BarX, GameConfig.Plaza.FloorTopY + barHeight, 0)
-				spawnAirRing(clearPos, GameConfig.Colors.LeafGreen, 2.5, 13.0)
-				spawnBurst(clearPos, 16, {
+				spawnAirRing(clearPos, GameConfig.Colors.LeafGreen, 2.5, 14.0)
+				spawnBurst(clearPos, 20, {
 					GameConfig.Colors.LeafGreen,
 					GameConfig.Colors.SunYellow,
 					GameConfig.Colors.SkyBlue,
-				}, 20)
+					GameConfig.Colors.FiestaRed,
+				}, 22)
 				local reward = GameConfig.Minigames.LuksongTinik.baseReward + luksongRound * 15
-				awardPlayerBarya("LuksongTinik", reward, "ROUND " .. tostring(luksongRound) .. " CLEARED!", luksongRound)
+				awardPlayerBarya("LuksongTinik", reward, "ROUND " .. tostring(luksongRound) .. " CLEARED!", luksongRound, clearPos)
 			else
 				luksongPaused = true
+				luksongClipped = true
+				luksongKnockVx = 24
+				luksongVy = 18
+				luksongSpin = 0
 				luksongRound = 1
-				triggerFovPop(-4.5)
-				hud:showToast("CLIPPED THE BAR! TRY AGAIN!", GameConfig.Colors.FiestaRed)
-				task.delay(1.0, function()
-					if activeGame == "LuksongTinik" then
-						luksongX = geo.LaneStartX
-						luksongY = 0
-						luksongVy = 0
-						luksongJumped = false
-						luksongClearedThisRun = false
-						luksongPaused = false
-						updateLuksongBarHeight()
-						triggerFovPop(-2.5)
+				triggerFovPop(-5.0)
+				spawnBurst(Vector3.new(geo.BarX, GameConfig.Plaza.FloorTopY + barHeight * 0.6, 0), 10, {
+					GameConfig.Colors.FiestaRed,
+					GameConfig.Colors.SunYellow,
+				}, 18)
+				hud:showToast("BONK! CLIPPED THE TINIK!", GameConfig.Colors.FiestaRed)
+				local token = sessionToken
+				task.delay(1.05, function()
+					if sessionToken ~= token or activeGame ~= "LuksongTinik" then
+						return
 					end
+					luksongX = geo.LaneStartX
+					luksongY = 0
+					luksongVy = 0
+					luksongJumped = false
+					luksongClearedThisRun = false
+					luksongPaused = false
+					luksongClipped = false
+					luksongKnockVx = 0
+					luksongSpin = 0
+					updateLuksongBarHeight()
+					triggerFovPop(-2.5)
 				end)
 			end
 		end
@@ -925,36 +1083,53 @@ local function stepLuksongTinik(dt: number, hum: Humanoid, hrp: BasePart, camera
 			if luksongClearedThisRun then
 				luksongRound += 1
 			end
+			local token = sessionToken
 			task.delay(0.45, function()
-				if activeGame == "LuksongTinik" then
-					luksongX = geo.LaneStartX
-					luksongY = 0
-					luksongVy = 0
-					luksongJumped = false
-					luksongClearedThisRun = false
-					luksongPaused = false
-					updateLuksongBarHeight()
-					triggerFovPop(-2.5)
+				if sessionToken ~= token or activeGame ~= "LuksongTinik" then
+					return
 				end
+				luksongX = geo.LaneStartX
+				luksongY = 0
+				luksongVy = 0
+				luksongJumped = false
+				luksongClearedThisRun = false
+				luksongPaused = false
+				luksongClipped = false
+				luksongKnockVx = 0
+				luksongSpin = 0
+				updateLuksongBarHeight()
+				triggerFovPop(-2.5)
 			end)
 		end
 	end
 
-	local pos = Vector3.new(luksongX, GameConfig.Plaza.FloorTopY + 3.0 + luksongY, geo.LaneZ)
-	hrp.CFrame = CFrame.lookAt(pos, Vector3.new(geo.LaneEndX - 10, pos.Y, geo.LaneZ))
+	-- 3D approach sprint bob/lean, exaggerated jump pitch, or knockback comic spin
+	local sprintBob = if (not luksongJumped and not luksongPaused and not luksongClipped)
+		then math.abs(math.sin(luksongSprintClock * 14)) * 0.45
+		else 0
+	local pos = Vector3.new(luksongX, GameConfig.Plaza.FloorTopY + 3.0 + luksongY + sprintBob, geo.LaneZ)
+	local baseCF = CFrame.lookAt(pos, Vector3.new(geo.LaneEndX - 10, pos.Y, geo.LaneZ))
+	if luksongClipped then
+		hrp.CFrame = baseCF * CFrame.Angles(math.rad(28), luksongSpin, math.rad(16))
+	elseif luksongJumped then
+		local airPitch = math.clamp(luksongVy * 0.015, -0.32, 0.36)
+		hrp.CFrame = baseCF * CFrame.Angles(airPitch, 0, 0)
+	else
+		hrp.CFrame = baseCF * CFrame.Angles(math.rad(-10), 0, 0)
+	end
 
 	local desiredOffset = Vector3.new(0, 2.2 + barHeight * 0.25, 2.5)
 	ensureThirdPersonCamera(camera, hum, desiredOffset, dt)
 
 	local progress = math.clamp((geo.LaneStartX - luksongX) / (geo.LaneStartX - geo.LaneEndX), 0, 1)
 	hud:updateMinigameMeter({
-		label = string.format("ROUND %d  •  BAR %.1fm", luksongRound, barHeight),
+		label = string.format("ROUND %d  •  TINIK %.1fm", luksongRound, barHeight),
 		value01 = progress,
 		showNeedle = true,
 		sweetSpotStart = 0.18,
 		sweetSpotEnd = 0.50,
 		scoreText = "Round: " .. tostring(luksongRound),
-		actionText = if luksongJumped then "AIRBORNE!" else "JUMP! [SPACE]",
+		actionText = if luksongClipped then "BONK!" elseif luksongJumped then "AIRBORNE!" else "JUMP! [SPACE]",
 	})
 end
 
@@ -1020,7 +1195,7 @@ end
 -- PLAZA PAD DETECTION
 -- ============================================================================
 local function checkPlazaPads()
-	if activeGame then
+	if activeGame or isExiting then
 		return
 	end
 	local _, _, hrp = getCharParts()
@@ -1042,18 +1217,21 @@ local function checkPlazaPads()
 		end
 	end
 
-	-- Check 4 Minigame Entry Pads (NO auto-start: show chunky PLAY button or press E)
+	-- Check 4 Minigame Entry Pads (NO auto-start; respect per-minigame exitCooldownUntil)
 	local closestNearby: MinigameId? = nil
 	local closestDistSq = 180
 	for _, id in ipairs(GameConfig.MinigameOrder) do
-		local def = GameConfig.Minigames[id]
-		local dx = pos.X - def.entryPadPos.X
-		local dz = pos.Z - def.entryPadPos.Z
-		local distSq = dx * dx + dz * dz
+		local cooldownUntil = exitCooldownUntil[id] or 0
+		if now >= cooldownUntil then
+			local def = GameConfig.Minigames[id]
+			local dx = pos.X - def.entryPadPos.X
+			local dz = pos.Z - def.entryPadPos.Z
+			local distSq = dx * dx + dz * dz
 
-		if distSq <= closestDistSq and math.abs(pos.Y - def.entryPadPos.Y) < 8 then
-			closestDistSq = distSq
-			closestNearby = id
+			if distSq <= closestDistSq and math.abs(pos.Y - def.entryPadPos.Y) < 8 then
+				closestDistSq = distSq
+				closestNearby = id
+			end
 		end
 	end
 
@@ -1088,6 +1266,19 @@ end)
 
 hud:onActionPressed(handleMinigameAction)
 hud:onExitPressed(exitMinigame)
+hud:onPlazaPressed(function()
+	if activeGame then
+		exitMinigame()
+		return
+	end
+	local _, _, hrp = getCharParts()
+	if hrp then
+		local spawnPos = GameConfig.Plaza.SpawnPos
+		local heroTarget = GameConfig.ZoneGeometry.TumbangPreso.CanBasePos
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.CFrame = CFrame.lookAt(spawnPos, Vector3.new(heroTarget.X, spawnPos.Y, heroTarget.Z))
+	end
+end)
 hud:onQuickPlayPressed(function()
 	if nearbyGame and not activeGame then
 		enterMinigame(nearbyGame)
