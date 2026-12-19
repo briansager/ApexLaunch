@@ -129,11 +129,17 @@ GameConfig.RarityOrder = {
 	"Celestial",
 } :: { RarityTier }
 
+local shopBoothPos = Vector3.new(38, 2, -36)
+local shopOriginCFrame = CFrame.lookAt(shopBoothPos, Vector3.new(0, shopBoothPos.Y, 0))
+local shopPadCFrame = shopOriginCFrame * CFrame.new(0, 0.3, -9.2)
+
 GameConfig.Plaza = {
 	FloorTopY = 2,
 	SpawnPos = Vector3.new(29, 5, 8), -- ~17 studs ahead of hero Tumbang Preso EntryPad, clear of East hoop
-	ShopBoothPos = Vector3.new(44, 2, -44),
-	ShopPadPos = Vector3.new(35, 2.3, -35),
+	ShopBoothPos = shopBoothPos,
+	ShopOriginCFrame = shopOriginCFrame,
+	ShopPadCFrame = shopPadCFrame,
+	ShopPadPos = shopPadCFrame.Position,
 	ShowcasePos = Vector3.new(20, 2, -26),
 }
 

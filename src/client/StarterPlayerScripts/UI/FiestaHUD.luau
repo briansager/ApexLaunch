@@ -295,26 +295,31 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	attachButtonBounce(indexBtn)
 
 	-- =========================================================================
-	-- 2. BOTTOM-CENTER PAD PROMPT & AUTO-FADING ARRIVAL HINT
+	-- 2. BOTTOM-CENTER PAD PROMPT & AUTO-FADING ARRIVAL HINT (CLAMPED TO 16:9)
 	-- =========================================================================
 	local plazaBar = Instance.new("Frame")
 	plazaBar.Name = "PlazaPromptBar"
 	plazaBar.AnchorPoint = Vector2.new(0.5, 1)
 	plazaBar.Position = UDim2.new(0.5, 0, 1, -14)
-	plazaBar.Size = UDim2.fromOffset(396, 56)
+	plazaBar.Size = UDim2.new(0.52, 0, 0, 56)
 	plazaBar.BackgroundTransparency = 1
 	plazaBar.Parent = screenGui
+
+	local plazaSizeLimit = Instance.new("UISizeConstraint")
+	plazaSizeLimit.MaxSize = Vector2.new(380, 56)
+	plazaSizeLimit.MinSize = Vector2.new(200, 44)
+	plazaSizeLimit.Parent = plazaBar
 
 	local quickPlayBtn = Instance.new("TextButton")
 	quickPlayBtn.Name = "QuickPlayPadButton"
 	quickPlayBtn.AnchorPoint = Vector2.new(0.5, 1)
 	quickPlayBtn.Position = UDim2.new(0.5, 0, 1, 0)
-	quickPlayBtn.Size = UDim2.fromOffset(276, 50)
+	quickPlayBtn.Size = UDim2.new(0.84, 0, 0, 48)
 	quickPlayBtn.BackgroundColor3 = C.LeafGreen
 	quickPlayBtn.BorderSizePixel = 0
 	quickPlayBtn.AutoButtonColor = true
 	quickPlayBtn.Text = "PLAY! [E]"
-	quickPlayBtn.TextSize = 22
+	quickPlayBtn.TextScaled = true
 	quickPlayBtn.Visible = false
 	styleBoldText(quickPlayBtn, Enum.Font.FredokaOne)
 	quickPlayBtn.Parent = plazaBar
@@ -322,23 +327,37 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addStroke(quickPlayBtn, 3)
 	attachButtonBounce(quickPlayBtn)
 
+	local qpPad = Instance.new("UIPadding")
+	qpPad.PaddingLeft = UDim.new(0, 12)
+	qpPad.PaddingRight = UDim.new(0, 12)
+	qpPad.PaddingTop = UDim.new(0, 6)
+	qpPad.PaddingBottom = UDim.new(0, 6)
+	qpPad.Parent = quickPlayBtn
+
 	local onboardingPill = Instance.new("TextButton")
 	onboardingPill.Name = "OnboardingHintPill"
 	onboardingPill.AnchorPoint = Vector2.new(0.5, 1)
 	onboardingPill.Position = UDim2.new(0.5, 0, 1, -2)
-	onboardingPill.Size = UDim2.fromOffset(388, 34)
+	onboardingPill.Size = UDim2.new(1, 0, 0, 34)
 	onboardingPill.BackgroundColor3 = C.Cream
 	onboardingPill.BorderSizePixel = 0
 	onboardingPill.AutoButtonColor = true
 	onboardingPill.Font = Enum.Font.SourceSansBold
 	onboardingPill.Text = "Walk ahead to Tumbang Preso or click GAMES! [E]"
 	onboardingPill.TextColor3 = C.DarkOutline
-	onboardingPill.TextSize = 15
+	onboardingPill.TextScaled = true
 	onboardingPill.Visible = true
 	onboardingPill.Parent = plazaBar
 	addCorner(onboardingPill, 12)
 	addStroke(onboardingPill, 2.5)
 	popWidget(onboardingPill, 0.84)
+
+	local obPad = Instance.new("UIPadding")
+	obPad.PaddingLeft = UDim.new(0, 10)
+	obPad.PaddingRight = UDim.new(0, 10)
+	obPad.PaddingTop = UDim.new(0, 5)
+	obPad.PaddingBottom = UDim.new(0, 5)
+	obPad.Parent = onboardingPill
 
 	-- =========================================================================
 	-- 3. ACTIVE MINIGAME OVERLAY (KEEPS CENTRAL 60%x60% COMPLETELY CLEAR)

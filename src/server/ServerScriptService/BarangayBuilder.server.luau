@@ -85,6 +85,8 @@ local animatedNPCs: { AnimatedNPC } = {}
 local animatedFoamStrips: { AnimatedFoam } = {}
 local heroPulseRing: Part? = nil
 local showcaseMythicSipa: Part? = nil
+local showcaseMythicRibbonA: Part? = nil
+local showcaseMythicRibbonB: Part? = nil
 local showcaseCelestialHalo: Part? = nil
 local showcaseParolStar: Part? = nil
 local showcaseMythicBaseCF = CFrame.identity
@@ -397,11 +399,20 @@ local function buildBoothBeacon(parent: Instance, basePos: Vector3, color: Color
 	})
 end
 
-local function createEntryPad(parent: Instance, name: string, pos: Vector3, color: Color3, labelTitle: string, labelSub: string): Part
+local function createEntryPad(
+	parent: Instance,
+	name: string,
+	pos: Vector3,
+	color: Color3,
+	labelTitle: string,
+	labelSub: string,
+	padCFrame: CFrame?
+): Part
+	local baseCF = padCFrame or CFrame.new(pos)
 	local pad = makePart({
 		name = name,
 		size = Vector3.new(9.5, 0.7, 9.5),
-		cframe = CFrame.new(pos),
+		cframe = baseCF,
 		color = color,
 		material = Enum.Material.Neon,
 		parent = parent,
@@ -410,7 +421,7 @@ local function createEntryPad(parent: Instance, name: string, pos: Vector3, colo
 	makePart({
 		name = name .. "_Inner",
 		size = Vector3.new(7.8, 0.2, 7.8),
-		cframe = CFrame.new(pos + Vector3.new(0, 0.36, 0)),
+		cframe = baseCF * CFrame.new(0, 0.36, 0),
 		color = C.Cream,
 		material = Enum.Material.Plastic,
 		topStuds = true,
@@ -783,11 +794,12 @@ local function buildCoveredCourtAndGround(root: Folder)
 
 	local walkLbl = Instance.new("TextLabel")
 	walkLbl.BackgroundTransparency = 1
-	walkLbl.Size = UDim2.fromScale(1, 1)
+	walkLbl.Position = UDim2.fromOffset(6, 3)
+	walkLbl.Size = UDim2.new(1, -12, 1, -6)
 	walkLbl.Font = Enum.Font.FredokaOne
 	walkLbl.Text = "Walk here to play!"
 	walkLbl.TextColor3 = C.DarkOutline
-	walkLbl.TextSize = 15
+	walkLbl.TextScaled = true
 	walkLbl.Parent = walkCard
 
 	-- 8 Steel Truss Roof Pillars & High Open-Air Striped Canopy Roof
@@ -1769,24 +1781,24 @@ local function buildNeighborhoodAndStreets(root: Folder)
 	streetFolder.Name = "BarangayStreets"
 	streetFolder.Parent = root
 
-	-- 12 Classic Filipino Houses & Bahay na Bato homes with generous breathing room
+	-- 12 Classic Filipino Houses & Bahay na Bato homes clustered tightly along the court perimeter streets
 	local houseSpecs: { { pos: Vector3, lookAt: Vector3, wall: Color3, roof: Color3, bahay: boolean } } = {
-		-- Behind Sari-Sari Store / North-East street
-		{ pos = Vector3.new(72, 2, -66), lookAt = Vector3.new(36, 2, -36), wall = Color3.fromRGB(255, 224, 150), roof = C.FiestaRed, bahay = true },
-		{ pos = Vector3.new(104, 2, -62), lookAt = Vector3.new(68, 2, -32), wall = Color3.fromRGB(165, 224, 245), roof = C.CourtBlue, bahay = false },
-		-- East & West flanks (wide breathing room around Tumbang Preso & Luksong Tinik)
-		{ pos = Vector3.new(122, 2, -32), lookAt = Vector3.new(82, 2, -32), wall = Color3.fromRGB(255, 192, 174), roof = Color3.fromRGB(160, 62, 52), bahay = false },
-		{ pos = Vector3.new(122, 2, 34), lookAt = Vector3.new(82, 2, 34), wall = Color3.fromRGB(186, 236, 186), roof = C.CourtBlue, bahay = true },
-		{ pos = Vector3.new(-122, 2, -34), lookAt = Vector3.new(-82, 2, -34), wall = Color3.fromRGB(248, 214, 158), roof = C.FiestaRed, bahay = true },
-		{ pos = Vector3.new(-122, 2, 34), lookAt = Vector3.new(-82, 2, 34), wall = Color3.fromRGB(178, 220, 250), roof = Color3.fromRGB(164, 68, 56), bahay = false },
-		-- South-West & South-East avenues
-		{ pos = Vector3.new(-66, 2, 66), lookAt = Vector3.new(-28, 2, 28), wall = Color3.fromRGB(255, 234, 166), roof = C.FiestaRed, bahay = true },
-		{ pos = Vector3.new(-94, 2, 74), lookAt = Vector3.new(-60, 2, 42), wall = Color3.fromRGB(184, 234, 200), roof = C.CourtBlue, bahay = false },
-		{ pos = Vector3.new(66, 2, 66), lookAt = Vector3.new(28, 2, 28), wall = Color3.fromRGB(255, 202, 186), roof = C.CourtBlue, bahay = true },
-		{ pos = Vector3.new(94, 2, 74), lookAt = Vector3.new(60, 2, 42), wall = Color3.fromRGB(172, 222, 248), roof = C.FiestaRed, bahay = false },
-		-- South-end neighborhood homes behind road
-		{ pos = Vector3.new(-42, 2, 112), lookAt = Vector3.new(-42, 2, 80), wall = Color3.fromRGB(255, 220, 170), roof = C.FiestaRed, bahay = false },
-		{ pos = Vector3.new(42, 2, 112), lookAt = Vector3.new(42, 2, 80), wall = Color3.fromRGB(182, 234, 248), roof = C.CourtBlue, bahay = true },
+		-- Behind Sari-Sari Store / North-East court corner
+		{ pos = Vector3.new(60, 2, -52), lookAt = Vector3.new(28, 2, -24), wall = Color3.fromRGB(255, 224, 150), roof = C.FiestaRed, bahay = true },
+		{ pos = Vector3.new(82, 2, -46), lookAt = Vector3.new(48, 2, -22), wall = Color3.fromRGB(165, 224, 245), roof = C.CourtBlue, bahay = false },
+		-- East & West flanks framing Tumbang Preso & Luksong Tinik closely
+		{ pos = Vector3.new(84, 2, -24), lookAt = Vector3.new(46, 2, -24), wall = Color3.fromRGB(255, 192, 174), roof = Color3.fromRGB(160, 62, 52), bahay = false },
+		{ pos = Vector3.new(84, 2, 26), lookAt = Vector3.new(46, 2, 26), wall = Color3.fromRGB(186, 236, 186), roof = C.CourtBlue, bahay = true },
+		{ pos = Vector3.new(-88, 2, -26), lookAt = Vector3.new(-48, 2, -26), wall = Color3.fromRGB(248, 214, 158), roof = C.FiestaRed, bahay = true },
+		{ pos = Vector3.new(-88, 2, 26), lookAt = Vector3.new(-48, 2, 26), wall = Color3.fromRGB(178, 220, 250), roof = Color3.fromRGB(164, 68, 56), bahay = false },
+		-- South-West & South-East court corners
+		{ pos = Vector3.new(-54, 2, 54), lookAt = Vector3.new(-20, 2, 20), wall = Color3.fromRGB(255, 234, 166), roof = C.FiestaRed, bahay = true },
+		{ pos = Vector3.new(-76, 2, 58), lookAt = Vector3.new(-44, 2, 30), wall = Color3.fromRGB(184, 234, 200), roof = C.CourtBlue, bahay = false },
+		{ pos = Vector3.new(54, 2, 54), lookAt = Vector3.new(20, 2, 20), wall = Color3.fromRGB(255, 202, 186), roof = C.CourtBlue, bahay = true },
+		{ pos = Vector3.new(76, 2, 58), lookAt = Vector3.new(44, 2, 30), wall = Color3.fromRGB(172, 222, 248), roof = C.FiestaRed, bahay = false },
+		-- South-end neighborhood homes behind Hampas Palayok
+		{ pos = Vector3.new(-32, 2, 86), lookAt = Vector3.new(-32, 2, 56), wall = Color3.fromRGB(255, 220, 170), roof = C.FiestaRed, bahay = false },
+		{ pos = Vector3.new(32, 2, 86), lookAt = Vector3.new(32, 2, 56), wall = Color3.fromRGB(182, 234, 248), roof = C.CourtBlue, bahay = true },
 	}
 
 	for _, spec in ipairs(houseSpecs) do
@@ -1794,17 +1806,18 @@ local function buildNeighborhoodAndStreets(root: Folder)
 		buildFilipinoHouse(streetFolder, cf, spec.wall, spec.roof, spec.bahay)
 	end
 
-	-- Colorful Fiesta Market Stalls & Food Tables around the plaza perimeter
-	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(54, 2, -26), Vector3.new(20, 2, -26)), "BIBINGKA!", C.SunYellow)
-	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(-48, 2, 46), Vector3.new(-20, 2, 20)), "FISHBALL!", C.FiestaRed)
-	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(48, 2, 46), Vector3.new(20, 2, 20)), "PUTO BUMBONG!", C.LeafGreen)
-	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(-30, 2, -74), Vector3.new(-30, 2, -48)), "SAMALAMIG!", C.SkyBlue)
+	-- Colorful Fiesta Market Stalls & Food Tables clustered right along the court perimeter
+	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(52, 2, -22), Vector3.new(24, 2, -16)), "BIBINGKA!", C.SunYellow)
+	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(52, 2, 22), Vector3.new(24, 2, 16)), "HALO-HALO!", C.SkyBlue)
+	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(-42, 2, 42), Vector3.new(-16, 2, 16)), "FISHBALL!", C.FiestaRed)
+	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(42, 2, 42), Vector3.new(16, 2, 16)), "PUTO BUMBONG!", C.LeafGreen)
+	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(-26, 2, -60), Vector3.new(-22, 2, -36)), "SAMALAMIG!", C.SkyBlue)
 
-	-- 4 Parked Stylized Barangay Tricycles
-	buildTricycle(streetFolder, CFrame.new(56, 2, -46) * CFrame.Angles(0, math.rad(-25), 0), C.FiestaRed)
-	buildTricycle(streetFolder, CFrame.new(-52, 2, 32) * CFrame.Angles(0, math.rad(42), 0), C.SkyBlue)
-	buildTricycle(streetFolder, CFrame.new(52, 2, 32) * CFrame.Angles(0, math.rad(-48), 0), C.LeafGreen)
-	buildTricycle(streetFolder, CFrame.new(26, 2, -84) * CFrame.Angles(0, math.rad(88), 0), C.SunYellow)
+	-- 4 Parked Stylized Barangay Tricycles close to the court perimeter
+	buildTricycle(streetFolder, CFrame.new(52, 2, -38) * CFrame.Angles(0, math.rad(-25), 0), C.FiestaRed)
+	buildTricycle(streetFolder, CFrame.new(-48, 2, 28) * CFrame.Angles(0, math.rad(42), 0), C.SkyBlue)
+	buildTricycle(streetFolder, CFrame.new(48, 2, 34) * CFrame.Angles(0, math.rad(-48), 0), C.LeafGreen)
+	buildTricycle(streetFolder, CFrame.new(24, 2, -74) * CFrame.Angles(0, math.rad(88), 0), C.SunYellow)
 
 	-- Street Electric Posts with Warm Lanterns, Drooping Wires & Street Banderitas
 	local polePositions = {
@@ -1913,6 +1926,35 @@ local function createCelebratingNPC(
 		canCollide = false,
 		parent = npcModel,
 	})
+
+	-- Classic blocky smiling face on the front of the NPC Head
+	local faceGui = Instance.new("SurfaceGui")
+	faceGui.Name = "ClassicFace"
+	faceGui.Face = Enum.NormalId.Front
+	faceGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	faceGui.PixelsPerStud = 40
+	faceGui.Parent = head
+
+	for _, ex in ipairs({ 0.24, 0.64 }) do
+		local eye = Instance.new("Frame")
+		eye.Position = UDim2.fromScale(ex, 0.28)
+		eye.Size = UDim2.fromScale(0.13, 0.16)
+		eye.BackgroundColor3 = C.DarkOutline
+		eye.BorderSizePixel = 0
+		eye.Parent = faceGui
+		local ec = Instance.new("UICorner")
+		ec.CornerRadius = UDim.new(1, 0)
+		ec.Parent = eye
+	end
+	local smile = Instance.new("Frame")
+	smile.Position = UDim2.fromScale(0.28, 0.62)
+	smile.Size = UDim2.fromScale(0.44, 0.14)
+	smile.BackgroundColor3 = C.DarkOutline
+	smile.BorderSizePixel = 0
+	smile.Parent = faceGui
+	local sc = Instance.new("UICorner")
+	sc.CornerRadius = UDim.new(1, 0)
+	sc.Parent = smile
 	local leftArm = makePart({
 		name = "LeftArm",
 		size = Vector3.new(0.9, 2.0, 0.9),
@@ -1992,20 +2034,40 @@ local function buildCelebratingNPCs(root: Folder)
 	local darkShorts = Color3.fromRGB(60, 58, 66)
 
 	local specs = {
-		-- 5 cheering on the wooden bleachers
+		-- 5 cheering on the visible court bleachers
 		{ name = "BleacherFan_1", pos = Vector3.new(-28, 3.7, 28.5), look = Vector3.new(0, 3.7, 0), shirt = C.FiestaRed, pants = jeansBlue, skin = skinWarm, hat = C.SunYellow },
 		{ name = "BleacherFan_2", pos = Vector3.new(-18, 5.15, 30.7), look = Vector3.new(0, 5.15, 0), shirt = C.SkyBlue, pants = darkShorts, skin = skinTan, hat = nil },
 		{ name = "BleacherFan_3", pos = Vector3.new(17, 3.7, 28.5), look = Vector3.new(0, 3.7, 0), shirt = C.SunYellow, pants = jeansBlue, skin = skinWarm, hat = C.FiestaRed },
 		{ name = "BleacherFan_4", pos = Vector3.new(27, 5.15, 30.7), look = Vector3.new(0, 5.15, 0), shirt = C.LeafGreen, pants = darkShorts, skin = skinTan, hat = C.SunYellow },
 		{ name = "BleacherFan_5", pos = Vector3.new(-22, 3.7, -28.5), look = Vector3.new(0, 3.7, 0), shirt = C.FiestaRed, pants = jeansBlue, skin = skinWarm, hat = nil },
-		-- 2 at the Sari-Sari Store
-		{ name = "StoreTindera", pos = Vector3.new(43.5, 2.0, -43.5), look = Vector3.new(30, 2.0, -30), shirt = C.LeafGreen, pants = darkShorts, skin = skinTan, hat = C.SunYellow },
-		{ name = "StoreTambay", pos = Vector3.new(39.0, 2.0, -31.0), look = Vector3.new(44, 2.0, -44), shirt = C.SkyBlue, pants = jeansBlue, skin = skinWarm, hat = nil },
-		-- 4 celebrating on/by the Fiesta Stage
+		-- 3 cheering right beside the hero Tumbang Preso & Luksong Tinik pads (immediately visible on spawn!)
+		{ name = "TumbangCheer_1", pos = Vector3.new(40, 2.0, 12), look = Vector3.new(56, 2.0, 0), shirt = C.FiestaRed, pants = jeansBlue, skin = skinWarm, hat = C.SunYellow },
+		{ name = "TumbangCheer_2", pos = Vector3.new(41, 2.0, -11), look = Vector3.new(56, 2.0, 0), shirt = C.SunYellow, pants = darkShorts, skin = skinTan, hat = C.SkyBlue },
+		{ name = "LuksongCheer_1", pos = Vector3.new(-40, 2.0, 12), look = Vector3.new(-62, 2.0, 0), shirt = C.LeafGreen, pants = jeansBlue, skin = skinWarm, hat = C.FiestaRed },
+		-- 2 at the Sari-Sari Store (derived cleanly from ShopOriginCFrame, zero counter clipping)
+		{
+			name = "StoreTindera",
+			pos = (GameConfig.Plaza.ShopOriginCFrame * CFrame.new(0, 2.5, 1.6)).Position,
+			look = (GameConfig.Plaza.ShopOriginCFrame * CFrame.new(0, 2.5, -10)).Position,
+			shirt = C.LeafGreen,
+			pants = darkShorts,
+			skin = skinTan,
+			hat = C.SunYellow,
+		},
+		{
+			name = "StoreTambay",
+			pos = (GameConfig.Plaza.ShopOriginCFrame * CFrame.new(-9.6, 0, -5.5)).Position,
+			look = GameConfig.Plaza.ShopBoothPos,
+			shirt = C.SkyBlue,
+			pants = jeansBlue,
+			skin = skinWarm,
+			hat = nil,
+		},
+		-- 4 celebrating on/by the Fiesta Stage & raised apron
 		{ name = "StageHost", pos = Vector3.new(-62, 5.2, -62), look = Vector3.new(0, 5.2, 0), shirt = C.SunYellow, pants = darkShorts, skin = skinWarm, hat = C.FiestaRed },
-		{ name = "StageDancer", pos = Vector3.new(-57, 5.2, -65), look = Vector3.new(0, 5.2, 0), shirt = C.FiestaRed, pants = jeansBlue, skin = skinTan, hat = C.SunYellow },
-		{ name = "StageCheer_1", pos = Vector3.new(-49, 2.0, -52), look = Vector3.new(-62, 2.0, -62), shirt = C.SkyBlue, pants = jeansBlue, skin = skinTan, hat = nil },
-		{ name = "StageCheer_2", pos = Vector3.new(-53, 2.0, -47), look = Vector3.new(-62, 2.0, -62), shirt = C.LeafGreen, pants = darkShorts, skin = skinWarm, hat = C.SkyBlue },
+		{ name = "StageApronCheer", pos = Vector3.new(-54, 4.2, -54), look = Vector3.new(0, 4.2, 0), shirt = C.FiestaRed, pants = jeansBlue, skin = skinTan, hat = C.SunYellow },
+		{ name = "StageCheer_1", pos = Vector3.new(-46, 2.0, -48), look = Vector3.new(-62, 2.0, -62), shirt = C.SkyBlue, pants = jeansBlue, skin = skinTan, hat = nil },
+		{ name = "StageCheer_2", pos = Vector3.new(-50, 2.0, -44), look = Vector3.new(-62, 2.0, -62), shirt = C.LeafGreen, pants = darkShorts, skin = skinWarm, hat = C.SkyBlue },
 		-- 4 running & enjoying the Market Food Stalls
 		{ name = "VendorBibingka", pos = Vector3.new(56, 2.0, -26), look = Vector3.new(40, 2.0, -26), shirt = C.SunYellow, pants = darkShorts, skin = skinTan, hat = C.FiestaRed },
 		{ name = "VendorFishball", pos = Vector3.new(-50, 2.0, 48), look = Vector3.new(-20, 2.0, 20), shirt = C.FiestaRed, pants = jeansBlue, skin = skinWarm, hat = C.SunYellow },
@@ -2030,22 +2092,31 @@ local function buildSariSariStore(root: Folder)
 	shopFolder.Name = "SariSariStore"
 	shopFolder.Parent = root
 
-	local basePos = GameConfig.Plaza.ShopBoothPos
-	local lookCF = CFrame.lookAt(basePos, Vector3.new(0, basePos.Y, 0))
+	-- Single shared origin CFrame from GameConfig so building, awning, sign, & pad stay 100% aligned
+	local shopCF = GameConfig.Plaza.ShopOriginCFrame
+	local padCF = GameConfig.Plaza.ShopPadCFrame
 
 	makePart({
 		name = "StoreBase",
 		size = Vector3.new(15, 4.5, 8.5),
-		cframe = lookCF * CFrame.new(0, 2.25, 0),
+		cframe = shopCF * CFrame.new(0, 2.25, 0),
 		color = C.Cream,
 		material = Enum.Material.Plastic,
 		topStuds = true,
 		parent = shopFolder,
 	})
 	makePart({
+		name = "StoreCounterTrim",
+		size = Vector3.new(15.6, 0.45, 9.1),
+		cframe = shopCF * CFrame.new(0, 4.65, 0),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = shopFolder,
+	})
+	makePart({
 		name = "StoreBackWall",
 		size = Vector3.new(15, 10.5, 1.2),
-		cframe = lookCF * CFrame.new(0, 5.25, 3.8),
+		cframe = shopCF * CFrame.new(0, 5.25, 3.8),
 		color = C.WarmWood,
 		material = Enum.Material.WoodPlanks,
 		parent = shopFolder,
@@ -2054,7 +2125,7 @@ local function buildSariSariStore(root: Folder)
 		makePart({
 			name = "StorePost",
 			size = Vector3.new(1, 10.5, 1),
-			cframe = lookCF * CFrame.new(xOff, 5.25, -3.6),
+			cframe = shopCF * CFrame.new(xOff, 5.25, -3.6),
 			color = C.WarmWood,
 			material = Enum.Material.Wood,
 			parent = shopFolder,
@@ -2065,18 +2136,18 @@ local function buildSariSariStore(root: Folder)
 		local stripeColor = if i % 2 == 1 then C.FiestaRed else C.SunYellow
 		makePart({
 			name = "AwningStripe_" .. tostring(i),
-			size = Vector3.new(3.0, 0.7, 11.0),
-			cframe = lookCF * CFrame.new(xOff, 10.6, -0.4) * CFrame.Angles(math.rad(12), 0, 0),
+			size = Vector3.new(3.0, 0.7, 10.4),
+			cframe = shopCF * CFrame.new(xOff, 10.6, -0.4) * CFrame.Angles(math.rad(10), 0, 0),
 			color = stripeColor,
 			material = Enum.Material.SmoothPlastic,
 			parent = shopFolder,
 		})
 	end
-	-- Crisp SurfaceGui sign mounted directly on the Sari-Sari Store awning front
+	-- Crisp SurfaceGui sign mounted flush on the front lip of the awning (never floating)
 	local storeSign = makePart({
 		name = "StoreAwningSign",
-		size = Vector3.new(13.8, 2.2, 0.35),
-		cframe = lookCF * CFrame.new(0, 11.4, -5.2),
+		size = Vector3.new(14.6, 2.1, 0.4),
+		cframe = shopCF * CFrame.new(0, 10.2, -5.35),
 		color = C.FiestaRed,
 		material = Enum.Material.SmoothPlastic,
 		canCollide = false,
@@ -2087,7 +2158,7 @@ local function buildSariSariStore(root: Folder)
 		makePart({
 			name = "Garapon_" .. tostring(i),
 			size = Vector3.new(1.8, 1.3, 1.3),
-			cframe = lookCF * CFrame.new(-3.6 + (i - 1) * 2.4, 5.4, -2.2) * CFrame.Angles(0, 0, math.pi / 2),
+			cframe = shopCF * CFrame.new(-3.6 + (i - 1) * 2.4, 5.75, -2.8) * CFrame.Angles(0, 0, math.pi / 2),
 			color = jarColor,
 			material = Enum.Material.Neon,
 			shape = Enum.PartType.Cylinder,
@@ -2098,19 +2169,21 @@ local function buildSariSariStore(root: Folder)
 
 	buildBanderitasString(
 		shopFolder,
-		(lookCF * CFrame.new(-7.2, 10.0, -4.8)).Position,
-		(lookCF * CFrame.new(7.2, 10.0, -4.8)).Position,
+		(shopCF * CFrame.new(-7.2, 9.2, -5.4)).Position,
+		(shopCF * CFrame.new(7.2, 9.2, -5.4)).Position,
 		8,
-		0.9
+		0.8
 	)
 
+	-- Glowing Shop Pad aligned directly with ShopOriginCFrame right in front of the counter
 	local pad = createEntryPad(
 		shopFolder,
 		"ShopPad",
-		GameConfig.Plaza.ShopPadPos,
+		padCF.Position,
 		C.SunYellow,
 		"SARI-SARI STORE",
-		"RARITY AURAS, HATS & BOOSTS!"
+		"RARITY AURAS, HATS & BOOSTS!",
+		padCF
 	)
 	pad:SetAttribute("PadType", "Shop")
 end
@@ -2692,16 +2765,18 @@ local function buildRichBarangayProps(root: Folder)
 	propsFolder.Name = "BarangayProps"
 	propsFolder.Parent = root
 
-	-- 1. Potted Palms & Tropical Banana Trees framing court, stage, dyke, and lookout
+	-- 1. Potted Palms & Tropical Banana Trees clustered right around the court corners, stalls, and lookout
 	local palmSpots = {
-		{ pos = Vector3.new(-44, 2, -38), banana = false },
-		{ pos = Vector3.new(-44, 2, 38), banana = false },
-		{ pos = Vector3.new(44, 2, 38), banana = false },
-		{ pos = Vector3.new(-80, 2, -56), banana = true },
-		{ pos = Vector3.new(-52, 2, -80), banana = true },
-		{ pos = Vector3.new(58, 2, -80), banana = true },
-		{ pos = Vector3.new(86, 2, -20), banana = true },
-		{ pos = Vector3.new(-86, 2, 22), banana = true },
+		{ pos = Vector3.new(-42, 2, -34), banana = false },
+		{ pos = Vector3.new(-42, 2, 34), banana = false },
+		{ pos = Vector3.new(42, 2, 34), banana = false },
+		{ pos = Vector3.new(46, 2, -16), banana = false },
+		{ pos = Vector3.new(46, 2, 16), banana = false },
+		{ pos = Vector3.new(-68, 2, -46), banana = true },
+		{ pos = Vector3.new(-42, 2, -68), banana = true },
+		{ pos = Vector3.new(50, 2, -64), banana = true },
+		{ pos = Vector3.new(68, 2, -16), banana = true },
+		{ pos = Vector3.new(-68, 2, 18), banana = true },
 		{ pos = Vector3.new(-24, 2, -158), banana = false },
 		{ pos = Vector3.new(24, 2, -158), banana = false },
 	}
@@ -2853,24 +2928,24 @@ local function buildFiestaShowcase(root: Folder)
 		canCollide = false,
 		parent = showcase,
 	})
-	-- Distinct Sipa washer + crimson-gold plume ribbons
-	makePart({
+	-- Distinct Sipa washer + crimson-gold plume ribbons (animated with sipa)
+	showcaseMythicRibbonA = makePart({
 		name = "MythicSipaRibbonA",
 		size = Vector3.new(0.22, 2.2, 0.7),
 		cframe = showcaseMythicBaseCF * CFrame.new(0, 1.0, 0) * CFrame.Angles(0, 0, math.rad(16)),
 		color = C.SunYellow,
 		material = Enum.Material.Neon,
 		canCollide = false,
-		parent = sipa,
+		parent = showcase,
 	})
-	makePart({
+	showcaseMythicRibbonB = makePart({
 		name = "MythicSipaRibbonB",
 		size = Vector3.new(0.22, 2.2, 0.7),
 		cframe = showcaseMythicBaseCF * CFrame.new(0, 1.0, 0) * CFrame.Angles(0, math.pi / 2, math.rad(-16)),
 		color = mythicColor,
 		material = Enum.Material.Neon,
 		canCollide = false,
-		parent = sipa,
+		parent = showcase,
 	})
 	showcaseMythicSipa = sipa
 
@@ -2913,8 +2988,92 @@ local function buildFiestaShowcase(root: Folder)
 end
 
 -- ============================================================================
--- 6. REMOTES, LIGHTING, BUILD & LIGHTWEIGHT AMBIENT ANIMATION LOOP
+-- 6. STARTUP VERIFICATION, REMOTES, LIGHTING, BUILD & ANIMATION LOOP
 -- ============================================================================
+local function verifyWorldAssets(root: Folder)
+	local expectedPaths: { { folder: string, children: { string } } } = {
+		{ folder = "Plaza", children = { "PlazaSpawn", "CoveredCourtFloor", "BasketballPlaySurface", "HeroPulseRing" } },
+		{ folder = "SariSariStore", children = { "StoreBase", "StoreAwningSign", "ShopPad" } },
+		{ folder = "PaloSebo", children = { "BambooPole", "SummitFlag", "EntryPad" } },
+		{ folder = "TumbangPreso", children = { "TinCan", "ThrowLine", "EntryPad" } },
+		{ folder = "LuksongTinik", children = { "JumpBar", "TinikSegment_1", "TinikSegment_2", "EntryPad" } },
+		{ folder = "HampasPalayok", children = { "PalayokPot", "PalayokRope", "EntryPad" } },
+		{ folder = "FiestaShowcase", children = { "ShowcaseBase", "MythicSipaTrophy", "CelestialParolHalo" } },
+		{ folder = "NPCs", children = { "BleacherFan_1", "StoreTindera", "StageHost", "BridgeSightseer_1" } },
+	}
+
+	for _, entry in ipairs(expectedPaths) do
+		local folder = root:FindFirstChild(entry.folder)
+		if not folder then
+			warn("[BarangayBuilder] Startup audit: missing folder Workspace.BarangayWorld." .. entry.folder)
+			continue
+		end
+		for _, childName in ipairs(entry.children) do
+			local child = folder:FindFirstChild(childName)
+			if not child then
+				warn(string.format("[BarangayBuilder] Startup audit: missing child %s.%s", entry.folder, childName))
+			elseif child:IsA("BasePart") then
+				if child.Size.Magnitude < 0.05 then
+					warn(string.format("[BarangayBuilder] Startup audit: zero-sized part %s.%s", entry.folder, childName))
+				end
+				if child.Transparency >= 1 then
+					warn(string.format("[BarangayBuilder] Startup audit: forcing visibility on %s.%s", entry.folder, childName))
+					child.Transparency = 0
+				end
+			end
+		end
+	end
+
+	-- Ensure all NPCs have complete visible classic blocky parts
+	local npcFolder = root:FindFirstChild("NPCs")
+	if npcFolder then
+		for _, npc in ipairs(npcFolder:GetChildren()) do
+			if npc:IsA("Model") then
+				for _, partName in ipairs({ "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" }) do
+					local limb = npc:FindFirstChild(partName)
+					if not limb or not limb:IsA("BasePart") then
+						warn(string.format("[BarangayBuilder] Startup audit: NPC %s missing %s", npc.Name, partName))
+					else
+						limb.Transparency = 0
+						limb.Material = Enum.Material.SmoothPlastic
+					end
+				end
+			end
+		end
+	end
+
+	-- Single concise startup summary with exact child counts & distances from PlazaSpawn
+	local spawnPos = GameConfig.Plaza.SpawnPos
+	local function countOf(folderName: string): number
+		local f = root:FindFirstChild(folderName)
+		return if f then #f:GetChildren() else 0
+	end
+	local function distTag(label: string, targetPos: Vector3): string
+		local d = (Vector3.new(targetPos.X, 0, targetPos.Z) - Vector3.new(spawnPos.X, 0, spawnPos.Z)).Magnitude
+		return string.format("%s@(%.0f,%.0f)[%.0fst]", label, targetPos.X, targetPos.Z, d)
+	end
+	print(
+		string.format(
+			"[BarangayBuilder] World Ready | Spawn=(%.0f,%.0f) | Counts: NPCs=%d, SariSari=%d, Showcase=%d, PaloSebo=%d, Tumbang=%d, Luksong=%d, Palayok=%d | %s, %s, %s, %s, %s, %s",
+			spawnPos.X,
+			spawnPos.Z,
+			countOf("NPCs"),
+			countOf("SariSariStore"),
+			countOf("FiestaShowcase"),
+			countOf("PaloSebo"),
+			countOf("TumbangPreso"),
+			countOf("LuksongTinik"),
+			countOf("HampasPalayok"),
+			distTag("Shop", GameConfig.Plaza.ShopBoothPos),
+			distTag("Showcase", GameConfig.Plaza.ShowcasePos),
+			distTag("Tumbang", GameConfig.Minigames.TumbangPreso.entryPadPos),
+			distTag("PaloSebo", GameConfig.Minigames.PaloSebo.entryPadPos),
+			distTag("Luksong", GameConfig.Minigames.LuksongTinik.entryPadPos),
+			distTag("Palayok", GameConfig.Minigames.HampasPalayok.entryPadPos)
+		)
+	)
+end
+
 local function ensureRemotes()
 	local existing = ReplicatedStorage:FindFirstChild("Remotes")
 	if existing then
@@ -2968,6 +3127,7 @@ buildPaloSeboBooth(worldRoot)
 buildTumbangPresoBooth(worldRoot)
 buildLuksongTinikBooth(worldRoot)
 buildHampasPalayokBooth(worldRoot)
+verifyWorldAssets(worldRoot)
 
 -- Lightweight ~30Hz server-side celebration & river current animation loop
 local animAccum = 0
@@ -3012,10 +3172,17 @@ RunService.Heartbeat:Connect(function(dt: number)
 		heroPulseRing.Transparency = 0.18 + pulse * 0.38
 	end
 
-	-- Gently float & spin Mythic Sipa and Celestial Parol Halo on the communal showcase
+	-- Gently float & spin Mythic Sipa (+ ribbons) and Celestial Parol Halo on the communal showcase
 	if showcaseMythicSipa then
 		local bob = math.sin(animClock * 2.6) * 0.35
-		showcaseMythicSipa.CFrame = showcaseMythicBaseCF * CFrame.new(0, bob, 0) * CFrame.Angles(0, animClock * 1.4, 0)
+		local sipaCF = showcaseMythicBaseCF * CFrame.new(0, bob, 0) * CFrame.Angles(0, animClock * 1.4, 0)
+		showcaseMythicSipa.CFrame = sipaCF
+		if showcaseMythicRibbonA then
+			showcaseMythicRibbonA.CFrame = sipaCF * CFrame.new(0, 1.0, 0) * CFrame.Angles(0, 0, math.rad(16))
+		end
+		if showcaseMythicRibbonB then
+			showcaseMythicRibbonB.CFrame = sipaCF * CFrame.new(0, 1.0, 0) * CFrame.Angles(0, math.pi / 2, math.rad(-16))
+		end
 	end
 	if showcaseParolStar and showcaseCelestialHalo then
 		local bob = math.sin(animClock * 2.0 + 1.2) * 0.4

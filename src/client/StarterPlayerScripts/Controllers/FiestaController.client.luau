@@ -266,6 +266,38 @@ local function verifyPaloSeboBooth(): BasePart?
 	return pole
 end
 
+local function verifyMinigameBooth(id: MinigameId): boolean
+	if id == "PaloSebo" then
+		return verifyPaloSeboBooth() ~= nil
+	elseif id == "TumbangPreso" then
+		local can = getWorldBoothPart("TumbangPreso", "TinCan")
+		local pad = getWorldBoothPart("TumbangPreso", "EntryPad")
+		if not can or not pad then
+			warn("[FiestaController] Cannot start Tumbang Preso: missing TinCan or EntryPad in Workspace.BarangayWorld.TumbangPreso")
+			return false
+		end
+		return true
+	elseif id == "LuksongTinik" then
+		local bar = getWorldBoothPart("LuksongTinik", "JumpBar")
+		local pad = getWorldBoothPart("LuksongTinik", "EntryPad")
+		if not bar or not pad then
+			warn("[FiestaController] Cannot start Luksong Tinik: missing JumpBar or EntryPad in Workspace.BarangayWorld.LuksongTinik")
+			return false
+		end
+		return true
+	elseif id == "HampasPalayok" then
+		local pot = getWorldBoothPart("HampasPalayok", "PalayokPot")
+		local rope = getWorldBoothPart("HampasPalayok", "PalayokRope")
+		local pad = getWorldBoothPart("HampasPalayok", "EntryPad")
+		if not pot or not rope or not pad then
+			warn("[FiestaController] Cannot start Hampas Palayok: missing PalayokPot/PalayokRope/EntryPad in Workspace.BarangayWorld.HampasPalayok")
+			return false
+		end
+		return true
+	end
+	return false
+end
+
 local function clearClientVFX()
 	vfxFolder:ClearAllChildren()
 	tumbangArrow = nil
@@ -518,7 +550,7 @@ local function enterMinigame(id: MinigameId)
 		return
 	end
 
-	-- Verify physical 3D Palo Sebo pole, summit flag, and entry pad exist before starting
+	-- Verify physical 3D booth assets exist before starting (zero silent no-ops)
 	local verifiedPaloPole: BasePart? = nil
 	if id == "PaloSebo" then
 		verifiedPaloPole = verifyPaloSeboBooth()
@@ -526,6 +558,9 @@ local function enterMinigame(id: MinigameId)
 			hud:showToast("Palo Sebo is still loading! Try again!", GameConfig.Colors.FiestaRed)
 			return
 		end
+	elseif not verifyMinigameBooth(id) then
+		hud:showToast("Minigame booth is still loading! Try again!", GameConfig.Colors.FiestaRed)
+		return
 	end
 
 	local def = GameConfig.Minigames[id]
