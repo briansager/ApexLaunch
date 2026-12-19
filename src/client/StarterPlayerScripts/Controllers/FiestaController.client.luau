@@ -22,6 +22,13 @@ if not localPlayer then
 	return
 end
 
+-- Single-execution guard (prevents duplicate HUD/input handlers under Client RunContext Script Sync)
+if localPlayer:GetAttribute("FiestaControllerInitialized") then
+	warn("[FiestaController] Duplicate client instance detected; skipping duplicate initialization.")
+	return
+end
+localPlayer:SetAttribute("FiestaControllerInitialized", true)
+
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
 local FiestaHUD = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("FiestaHUD"))
 
@@ -550,16 +557,33 @@ local function enterMinigame(id: MinigameId)
 		return
 	end
 
+	-- Check BarangayWorld.WorldReady first so server build errors report clearly instead of faking loading
+	local world = Workspace:FindFirstChild("BarangayWorld")
+	if not world then
+		warn("[FiestaController] Cannot start minigame: Workspace.BarangayWorld is missing!")
+		hud:showToast("World failed to load! Check server output.", GameConfig.Colors.FiestaRed)
+		return
+	end
+	local worldReady = world:GetAttribute("WorldReady")
+	if worldReady == false then
+		warn("[FiestaController] Cannot start minigame: BarangayWorld reported WorldReady = false (builder error).")
+		hud:showToast("World build error! Check server output.", GameConfig.Colors.FiestaRed)
+		return
+	elseif worldReady ~= true then
+		hud:showToast("Barangay world is still loading...", GameConfig.Colors.SunYellow)
+		return
+	end
+
 	-- Verify physical 3D booth assets exist before starting (zero silent no-ops)
 	local verifiedPaloPole: BasePart? = nil
 	if id == "PaloSebo" then
 		verifiedPaloPole = verifyPaloSeboBooth()
 		if not verifiedPaloPole then
-			hud:showToast("Palo Sebo is still loading! Try again!", GameConfig.Colors.FiestaRed)
+			hud:showToast("Palo Sebo booth missing! Check server output.", GameConfig.Colors.FiestaRed)
 			return
 		end
 	elseif not verifyMinigameBooth(id) then
-		hud:showToast("Minigame booth is still loading! Try again!", GameConfig.Colors.FiestaRed)
+		hud:showToast("Minigame booth missing! Check server output.", GameConfig.Colors.FiestaRed)
 		return
 	end
 

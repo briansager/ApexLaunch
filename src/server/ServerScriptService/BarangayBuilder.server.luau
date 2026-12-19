@@ -1476,7 +1476,7 @@ local function buildFilipinoHouse(
 		size = Vector3.new(roofW, 0.65, roofSlopeD),
 		cframe = originCF * CFrame.new(0, roofBaseY + 2.1, -roofSlopeD * 0.42) * CFrame.Angles(math.rad(24), 0, 0),
 		color = roofColor,
-		material = Enum.Material.CorrugatedMetal,
+		material = Enum.Material.Metal,
 		parent = houseFolder,
 	})
 	makePart({
@@ -1484,7 +1484,7 @@ local function buildFilipinoHouse(
 		size = Vector3.new(roofW, 0.65, roofSlopeD),
 		cframe = originCF * CFrame.new(0, roofBaseY + 2.1, roofSlopeD * 0.42) * CFrame.Angles(math.rad(-24), 0, 0),
 		color = roofColor,
-		material = Enum.Material.CorrugatedMetal,
+		material = Enum.Material.Metal,
 		parent = houseFolder,
 	})
 	makePart({
@@ -2990,7 +2990,8 @@ end
 -- ============================================================================
 -- 6. STARTUP VERIFICATION, REMOTES, LIGHTING, BUILD & ANIMATION LOOP
 -- ============================================================================
-local function verifyWorldAssets(root: Folder)
+local function verifyWorldAssets(root: Folder): boolean
+	local allCorePresent = true
 	local expectedPaths: { { folder: string, children: { string } } } = {
 		{ folder = "Plaza", children = { "PlazaSpawn", "CoveredCourtFloor", "BasketballPlaySurface", "HeroPulseRing" } },
 		{ folder = "SariSariStore", children = { "StoreBase", "StoreAwningSign", "ShopPad" } },
@@ -3005,12 +3006,14 @@ local function verifyWorldAssets(root: Folder)
 	for _, entry in ipairs(expectedPaths) do
 		local folder = root:FindFirstChild(entry.folder)
 		if not folder then
+			allCorePresent = false
 			warn("[BarangayBuilder] Startup audit: missing folder Workspace.BarangayWorld." .. entry.folder)
 			continue
 		end
 		for _, childName in ipairs(entry.children) do
 			local child = folder:FindFirstChild(childName)
 			if not child then
+				allCorePresent = false
 				warn(string.format("[BarangayBuilder] Startup audit: missing child %s.%s", entry.folder, childName))
 			elseif child:IsA("BasePart") then
 				if child.Size.Magnitude < 0.05 then
@@ -3052,9 +3055,11 @@ local function verifyWorldAssets(root: Folder)
 		local d = (Vector3.new(targetPos.X, 0, targetPos.Z) - Vector3.new(spawnPos.X, 0, spawnPos.Z)).Magnitude
 		return string.format("%s@(%.0f,%.0f)[%.0fst]", label, targetPos.X, targetPos.Z, d)
 	end
+	root:SetAttribute("WorldReady", allCorePresent)
 	print(
 		string.format(
-			"[BarangayBuilder] World Ready | Spawn=(%.0f,%.0f) | Counts: NPCs=%d, SariSari=%d, Showcase=%d, PaloSebo=%d, Tumbang=%d, Luksong=%d, Palayok=%d | %s, %s, %s, %s, %s, %s",
+			"[BarangayBuilder] World Ready=%s | Spawn=(%.0f,%.0f) | Counts: NPCs=%d, SariSari=%d, Showcase=%d, PaloSebo=%d, Tumbang=%d, Luksong=%d, Palayok=%d | %s, %s, %s, %s, %s, %s",
+			tostring(allCorePresent),
 			spawnPos.X,
 			spawnPos.Z,
 			countOf("NPCs"),
@@ -3072,6 +3077,7 @@ local function verifyWorldAssets(root: Folder)
 			distTag("Palayok", GameConfig.Minigames.HampasPalayok.entryPadPos)
 		)
 	)
+	return allCorePresent
 end
 
 local function ensureRemotes()
@@ -3113,20 +3119,53 @@ ensureRemotes()
 
 local worldRoot = Instance.new("Folder")
 worldRoot.Name = "BarangayWorld"
+worldRoot:SetAttribute("WorldReady", false)
 worldRoot.Parent = Workspace
 
-buildCoveredCourtAndGround(worldRoot)
-buildRiverDykeAndFootbridge(worldRoot)
-buildFiestaStage(worldRoot)
-buildNeighborhoodAndStreets(worldRoot)
-buildRichBarangayProps(worldRoot)
-buildFiestaShowcase(worldRoot)
-buildCelebratingNPCs(worldRoot)
-buildSariSariStore(worldRoot)
-buildPaloSeboBooth(worldRoot)
-buildTumbangPresoBooth(worldRoot)
-buildLuksongTinikBooth(worldRoot)
-buildHampasPalayokBooth(worldRoot)
+local function runBuilderStep(stepName: string, fn: () -> ())
+	local ok, err = pcall(fn)
+	if not ok then
+		warn(string.format("[BarangayBuilder] Sub-builder '%s' failed: %s", stepName, tostring(err)))
+	end
+end
+
+runBuilderStep("CoveredCourtAndGround", function()
+	buildCoveredCourtAndGround(worldRoot)
+end)
+runBuilderStep("RiverDykeAndFootbridge", function()
+	buildRiverDykeAndFootbridge(worldRoot)
+end)
+runBuilderStep("FiestaStage", function()
+	buildFiestaStage(worldRoot)
+end)
+runBuilderStep("NeighborhoodAndStreets", function()
+	buildNeighborhoodAndStreets(worldRoot)
+end)
+runBuilderStep("RichBarangayProps", function()
+	buildRichBarangayProps(worldRoot)
+end)
+runBuilderStep("FiestaShowcase", function()
+	buildFiestaShowcase(worldRoot)
+end)
+runBuilderStep("CelebratingNPCs", function()
+	buildCelebratingNPCs(worldRoot)
+end)
+runBuilderStep("SariSariStore", function()
+	buildSariSariStore(worldRoot)
+end)
+runBuilderStep("PaloSeboBooth", function()
+	buildPaloSeboBooth(worldRoot)
+end)
+runBuilderStep("TumbangPresoBooth", function()
+	buildTumbangPresoBooth(worldRoot)
+end)
+runBuilderStep("LuksongTinikBooth", function()
+	buildLuksongTinikBooth(worldRoot)
+end)
+runBuilderStep("HampasPalayokBooth", function()
+	buildHampasPalayokBooth(worldRoot)
+end)
+
 verifyWorldAssets(worldRoot)
 
 -- Lightweight ~30Hz server-side celebration & river current animation loop

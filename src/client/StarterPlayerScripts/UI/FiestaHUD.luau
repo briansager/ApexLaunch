@@ -544,13 +544,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addStroke(toastLabel, 3)
 
 	-- =========================================================================
-	-- 5. GAME SELECTOR MODAL
+	-- 5. GAME SELECTOR MODAL (RESPONSIVE <= 82% VIEWPORT HEIGHT + SCROLLING)
 	-- =========================================================================
 	local gamesModal = Instance.new("Frame")
 	gamesModal.Name = "GameSelectorModal"
 	gamesModal.AnchorPoint = Vector2.new(0.5, 0.5)
 	gamesModal.Position = UDim2.fromScale(0.5, 0.5)
-	gamesModal.Size = UDim2.fromOffset(490, 436)
+	gamesModal.Size = UDim2.fromScale(0.76, 0.82)
 	gamesModal.BackgroundColor3 = C.Cream
 	gamesModal.BorderSizePixel = 0
 	gamesModal.Visible = false
@@ -559,8 +559,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addCorner(gamesModal, 20)
 	addStroke(gamesModal, 3.2)
 
+	local gamesConstraint = Instance.new("UISizeConstraint")
+	gamesConstraint.MaxSize = Vector2.new(490, 436)
+	gamesConstraint.MinSize = Vector2.new(300, 220)
+	gamesConstraint.Parent = gamesModal
+
 	local gamesBanner = Instance.new("Frame")
-	gamesBanner.Size = UDim2.new(1, 0, 0, 58)
+	gamesBanner.Size = UDim2.new(1, 0, 0, 54)
 	gamesBanner.BackgroundColor3 = C.SkyBlue
 	gamesBanner.BorderSizePixel = 0
 	gamesBanner.Parent = gamesModal
@@ -572,30 +577,40 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	gamesTitle.Position = UDim2.fromOffset(18, 0)
 	gamesTitle.Size = UDim2.new(1, -76, 1, 0)
 	gamesTitle.Text = "FIESTA GAMES!"
-	gamesTitle.TextSize = 28
+	gamesTitle.TextSize = 26
 	gamesTitle.TextXAlignment = Enum.TextXAlignment.Left
 	styleBoldText(gamesTitle, Enum.Font.FredokaOne)
 	gamesTitle.Parent = gamesBanner
 
 	local closeGamesBtn = Instance.new("TextButton")
 	closeGamesBtn.AnchorPoint = Vector2.new(1, 0.5)
-	closeGamesBtn.Position = UDim2.new(1, -12, 0.5, 0)
-	closeGamesBtn.Size = UDim2.fromOffset(40, 40)
+	closeGamesBtn.Position = UDim2.new(1, -10, 0.5, 0)
+	closeGamesBtn.Size = UDim2.fromOffset(38, 38)
 	closeGamesBtn.BackgroundColor3 = C.FiestaRed
 	closeGamesBtn.BorderSizePixel = 0
 	closeGamesBtn.Text = "X"
-	closeGamesBtn.TextSize = 22
+	closeGamesBtn.TextSize = 21
 	styleBoldText(closeGamesBtn, Enum.Font.FredokaOne)
 	closeGamesBtn.Parent = gamesBanner
 	addCorner(closeGamesBtn, 12)
 	addStroke(closeGamesBtn, 2.5)
 	attachButtonBounce(closeGamesBtn)
 
-	local gamesList = Instance.new("Frame")
+	local gamesList = Instance.new("ScrollingFrame")
 	gamesList.BackgroundTransparency = 1
-	gamesList.Position = UDim2.fromOffset(14, 70)
-	gamesList.Size = UDim2.new(1, -28, 1, -84)
+	gamesList.Position = UDim2.fromOffset(12, 64)
+	gamesList.Size = UDim2.new(1, -24, 1, -74)
+	gamesList.CanvasSize = UDim2.fromOffset(0, 0)
+	gamesList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	gamesList.ScrollingDirection = Enum.ScrollingDirection.Y
+	gamesList.ScrollBarThickness = 8
+	gamesList.BorderSizePixel = 0
 	gamesList.Parent = gamesModal
+
+	local gamesPad = Instance.new("UIPadding")
+	gamesPad.PaddingRight = UDim.new(0, 10)
+	gamesPad.PaddingBottom = UDim.new(0, 8)
+	gamesPad.Parent = gamesList
 
 	local gamesLayout = Instance.new("UIListLayout")
 	gamesLayout.Padding = UDim.new(0, 10)
@@ -608,7 +623,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		local def = GameConfig.Minigames[id]
 
 		local card = Instance.new("Frame")
-		card.Size = UDim2.new(1, 0, 0, 80)
+		card.Size = UDim2.new(1, -4, 0, 80)
 		card.BackgroundColor3 = C.White
 		card.BorderSizePixel = 0
 		card.LayoutOrder = i
@@ -688,13 +703,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	end
 
 	-- =========================================================================
-	-- 6. RARITY-TIERED SARI-SARI STORE MODAL (SCROLLABLE)
+	-- 6. RARITY-TIERED SARI-SARI STORE MODAL (RESPONSIVE <= 82% + SCROLLING)
 	-- =========================================================================
 	local shopModal = Instance.new("Frame")
 	shopModal.Name = "SariSariShopModal"
 	shopModal.AnchorPoint = Vector2.new(0.5, 0.5)
 	shopModal.Position = UDim2.fromScale(0.5, 0.5)
-	shopModal.Size = UDim2.fromOffset(482, 440)
+	shopModal.Size = UDim2.fromScale(0.76, 0.82)
 	shopModal.BackgroundColor3 = C.Cream
 	shopModal.BorderSizePixel = 0
 	shopModal.Visible = false
@@ -703,8 +718,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addCorner(shopModal, 20)
 	addStroke(shopModal, 3.2)
 
+	local shopConstraint = Instance.new("UISizeConstraint")
+	shopConstraint.MaxSize = Vector2.new(486, 440)
+	shopConstraint.MinSize = Vector2.new(300, 220)
+	shopConstraint.Parent = shopModal
+
 	local shopBanner = Instance.new("Frame")
-	shopBanner.Size = UDim2.new(1, 0, 0, 58)
+	shopBanner.Size = UDim2.new(1, 0, 0, 54)
 	shopBanner.BackgroundColor3 = C.FiestaRed
 	shopBanner.BorderSizePixel = 0
 	shopBanner.Parent = shopModal
@@ -716,19 +736,19 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	shopTitle.Position = UDim2.fromOffset(18, 0)
 	shopTitle.Size = UDim2.new(1, -76, 1, 0)
 	shopTitle.Text = "SARI-SARI STORE"
-	shopTitle.TextSize = 28
+	shopTitle.TextSize = 26
 	shopTitle.TextXAlignment = Enum.TextXAlignment.Left
 	styleBoldText(shopTitle, Enum.Font.FredokaOne)
 	shopTitle.Parent = shopBanner
 
 	local closeShopBtn = Instance.new("TextButton")
 	closeShopBtn.AnchorPoint = Vector2.new(1, 0.5)
-	closeShopBtn.Position = UDim2.new(1, -12, 0.5, 0)
-	closeShopBtn.Size = UDim2.fromOffset(40, 40)
+	closeShopBtn.Position = UDim2.new(1, -10, 0.5, 0)
+	closeShopBtn.Size = UDim2.fromOffset(38, 38)
 	closeShopBtn.BackgroundColor3 = C.SunYellow
 	closeShopBtn.BorderSizePixel = 0
 	closeShopBtn.Text = "X"
-	closeShopBtn.TextSize = 22
+	closeShopBtn.TextSize = 21
 	styleBoldText(closeShopBtn, Enum.Font.FredokaOne)
 	closeShopBtn.Parent = shopBanner
 	addCorner(closeShopBtn, 12)
@@ -737,12 +757,19 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 	local shopList = Instance.new("ScrollingFrame")
 	shopList.BackgroundTransparency = 1
-	shopList.Position = UDim2.fromOffset(14, 70)
-	shopList.Size = UDim2.new(1, -28, 1, -84)
-	shopList.CanvasSize = UDim2.new(0, 0, 0, #GameConfig.ShopItems * 92)
-	shopList.ScrollBarThickness = 6
+	shopList.Position = UDim2.fromOffset(12, 64)
+	shopList.Size = UDim2.new(1, -24, 1, -74)
+	shopList.CanvasSize = UDim2.fromOffset(0, 0)
+	shopList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	shopList.ScrollingDirection = Enum.ScrollingDirection.Y
+	shopList.ScrollBarThickness = 8
 	shopList.BorderSizePixel = 0
 	shopList.Parent = shopModal
+
+	local shopPad = Instance.new("UIPadding")
+	shopPad.PaddingRight = UDim.new(0, 10)
+	shopPad.PaddingBottom = UDim.new(0, 8)
+	shopPad.Parent = shopList
 
 	local shopLayout = Instance.new("UIListLayout")
 	shopLayout.Padding = UDim.new(0, 10)
@@ -836,13 +863,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	end
 
 	-- =========================================================================
-	-- 7. LIGHTWEIGHT INDEX (COLLECTION) MODAL
+	-- 7. LIGHTWEIGHT INDEX (COLLECTION) MODAL (RESPONSIVE <= 82% + SCROLLING)
 	-- =========================================================================
 	local indexModal = Instance.new("Frame")
 	indexModal.Name = "RarityIndexModal"
 	indexModal.AnchorPoint = Vector2.new(0.5, 0.5)
 	indexModal.Position = UDim2.fromScale(0.5, 0.5)
-	indexModal.Size = UDim2.fromOffset(472, 430)
+	indexModal.Size = UDim2.fromScale(0.76, 0.82)
 	indexModal.BackgroundColor3 = C.Cream
 	indexModal.BorderSizePixel = 0
 	indexModal.Visible = false
@@ -851,8 +878,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addCorner(indexModal, 20)
 	addStroke(indexModal, 3.2)
 
+	local indexConstraint = Instance.new("UISizeConstraint")
+	indexConstraint.MaxSize = Vector2.new(476, 430)
+	indexConstraint.MinSize = Vector2.new(300, 220)
+	indexConstraint.Parent = indexModal
+
 	local indexBanner = Instance.new("Frame")
-	indexBanner.Size = UDim2.new(1, 0, 0, 58)
+	indexBanner.Size = UDim2.new(1, 0, 0, 54)
 	indexBanner.BackgroundColor3 = GameConfig.Rarities.Epic.color
 	indexBanner.BorderSizePixel = 0
 	indexBanner.Parent = indexModal
@@ -864,19 +896,19 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	indexTitle.Position = UDim2.fromOffset(18, 0)
 	indexTitle.Size = UDim2.new(1, -76, 1, 0)
 	indexTitle.Text = "RARITY INDEX (0/" .. tostring(#GameConfig.ShopItems) .. ")"
-	indexTitle.TextSize = 26
+	indexTitle.TextSize = 24
 	indexTitle.TextXAlignment = Enum.TextXAlignment.Left
 	styleBoldText(indexTitle, Enum.Font.FredokaOne)
 	indexTitle.Parent = indexBanner
 
 	local closeIndexBtn = Instance.new("TextButton")
 	closeIndexBtn.AnchorPoint = Vector2.new(1, 0.5)
-	closeIndexBtn.Position = UDim2.new(1, -12, 0.5, 0)
-	closeIndexBtn.Size = UDim2.fromOffset(40, 40)
+	closeIndexBtn.Position = UDim2.new(1, -10, 0.5, 0)
+	closeIndexBtn.Size = UDim2.fromOffset(38, 38)
 	closeIndexBtn.BackgroundColor3 = C.FiestaRed
 	closeIndexBtn.BorderSizePixel = 0
 	closeIndexBtn.Text = "X"
-	closeIndexBtn.TextSize = 22
+	closeIndexBtn.TextSize = 21
 	styleBoldText(closeIndexBtn, Enum.Font.FredokaOne)
 	closeIndexBtn.Parent = indexBanner
 	addCorner(closeIndexBtn, 12)
@@ -885,12 +917,19 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 	local indexList = Instance.new("ScrollingFrame")
 	indexList.BackgroundTransparency = 1
-	indexList.Position = UDim2.fromOffset(14, 70)
-	indexList.Size = UDim2.new(1, -28, 1, -84)
-	indexList.CanvasSize = UDim2.new(0, 0, 0, #GameConfig.ShopItems * 76)
-	indexList.ScrollBarThickness = 6
+	indexList.Position = UDim2.fromOffset(12, 64)
+	indexList.Size = UDim2.new(1, -24, 1, -74)
+	indexList.CanvasSize = UDim2.fromOffset(0, 0)
+	indexList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	indexList.ScrollingDirection = Enum.ScrollingDirection.Y
+	indexList.ScrollBarThickness = 8
 	indexList.BorderSizePixel = 0
 	indexList.Parent = indexModal
+
+	local indexPad = Instance.new("UIPadding")
+	indexPad.PaddingRight = UDim.new(0, 10)
+	indexPad.PaddingBottom = UDim.new(0, 8)
+	indexPad.Parent = indexList
 
 	local indexLayout = Instance.new("UIListLayout")
 	indexLayout.Padding = UDim.new(0, 8)
