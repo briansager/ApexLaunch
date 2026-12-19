@@ -21,12 +21,16 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local AwardBarya = Remotes:WaitForChild("AwardBarya") :: RemoteEvent
 local BuyItem = Remotes:WaitForChild("BuyItem") :: RemoteFunction
 local SyncData = Remotes:WaitForChild("SyncData") :: RemoteEvent
+local TrainPower = Remotes:WaitForChild("TrainPower") :: RemoteEvent
 
 type PlayerProfile = {
 	baryaValue: IntValue,
+	throwPower: number,
 	owned: { [string]: boolean },
 	equipped: { [string]: boolean },
 	lastPayout: { [string]: number },
+	lastTrainAuto: number,
+	lastTrainBonus: number,
 }
 
 local profiles: { [Player]: PlayerProfile } = {}
@@ -38,6 +42,7 @@ local function pushSync(player: Player)
 	end
 	SyncData:FireClient(player, {
 		barya = profile.baryaValue.Value,
+		throwPower = profile.throwPower,
 		owned = profile.owned,
 		equipped = profile.equipped,
 	})
@@ -285,9 +290,12 @@ local function setupPlayer(player: Player)
 
 	profiles[player] = {
 		baryaValue = baryaValue,
+		throwPower = 0,
 		owned = {},
 		equipped = {},
 		lastPayout = {},
+		lastTrainAuto = 0,
+		lastTrainBonus = 0,
 	}
 
 	player.CharacterAdded:Connect(function(character: Model)
@@ -304,6 +312,30 @@ local function setupPlayer(player: Player)
 
 	pushSync(player)
 end
+
+-- Server-validated Fiesta Training Corner Throw Power handler
+TrainPower.OnServerEvent:Connect(function(player: Player, isBonusTap: unknown)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	local now = os.clock()
+	local cfg = GameConfig.ZoneGeometry.TrainingCorner
+	if isBonusTap == true then
+		if now - profile.lastTrainBonus < 0.75 then
+			return
+		end
+		profile.lastTrainBonus = now
+		profile.throwPower = math.min(profile.throwPower + cfg.BonusTapGain, 9999)
+	else
+		if now - profile.lastTrainAuto < 0.85 then
+			return
+		end
+		profile.lastTrainAuto = now
+		profile.throwPower = math.min(profile.throwPower + cfg.AutoGainPerThrow, 9999)
+	end
+	pushSync(player)
+end)
 
 -- Server-validated Barya payout handler
 AwardBarya.OnServerEvent:Connect(function(player: Player, minigameId: unknown, rawAmount: unknown)

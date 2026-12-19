@@ -50,6 +50,15 @@ export type ShopItemDef = {
 	accentColor: Color3,
 }
 
+export type ThrowLineDef = {
+	id: number,
+	name: string,
+	requiredPower: number,
+	multiplier: number,
+	throwLineX: number,
+	color: Color3,
+}
+
 local GameConfig = {}
 
 GameConfig.GameTitle = "BARANGAY FIESTA!"
@@ -135,7 +144,7 @@ local shopPadCFrame = shopOriginCFrame * CFrame.new(0, 0.3, -9.2)
 
 GameConfig.Plaza = {
 	FloorTopY = 2,
-	SpawnPos = Vector3.new(29, 5, 8), -- ~17 studs ahead of hero Tumbang Preso EntryPad, clear of East hoop
+	SpawnPos = Vector3.new(29, 5, 12), -- Offset laterally so East hoop pole never bisects Tumbang Preso sign
 	ShopBoothPos = shopBoothPos,
 	ShopOriginCFrame = shopOriginCFrame,
 	ShopPadCFrame = shopPadCFrame,
@@ -186,7 +195,43 @@ GameConfig.ZoneGeometry = {
 		PotRadius = 2.3,
 		PlayerPos = Vector3.new(0, 5, 59),
 	},
+	TrainingCorner = {
+		PadPos = Vector3.new(34, 2.3, 18),
+		StandPos = Vector3.new(38, 5, 18),
+		TargetPos = Vector3.new(54, 2, 18),
+		AutoGainPerThrow = 5,
+		BonusTapGain = 15,
+		AutoIntervalSeconds = 1.2,
+	},
 }
+
+-- Unlockable Tumbang Preso Throwing Lines (driven by Throw Power from Training Corner)
+GameConfig.ThrowLines = {
+	{
+		id = 1,
+		name = "Rookie Line",
+		requiredPower = 0,
+		multiplier = 1.0,
+		throwLineX = 54,
+		color = Color3.fromRGB(255, 255, 255),
+	},
+	{
+		id = 2,
+		name = "Barangay Champion Line",
+		requiredPower = 100,
+		multiplier = 1.5,
+		throwLineX = 48,
+		color = Color3.fromRGB(255, 209, 42),
+	},
+	{
+		id = 3,
+		name = "Fiesta Legend Line",
+		requiredPower = 250,
+		multiplier = 2.0,
+		throwLineX = 42,
+		color = Color3.fromRGB(56, 189, 248),
+	},
+} :: { ThrowLineDef }
 
 GameConfig.Minigames = {
 	PaloSebo = {
@@ -320,6 +365,25 @@ end
 
 function GameConfig.getRarity(tier: string): RarityDef?
 	return (GameConfig.Rarities :: { [string]: RarityDef })[tier]
+end
+
+function GameConfig.getUnlockedThrowLine(throwPower: number): ThrowLineDef
+	local best = GameConfig.ThrowLines[1]
+	for _, line in ipairs(GameConfig.ThrowLines) do
+		if throwPower >= line.requiredPower then
+			best = line
+		end
+	end
+	return best
+end
+
+function GameConfig.getNextThrowLine(throwPower: number): ThrowLineDef?
+	for _, line in ipairs(GameConfig.ThrowLines) do
+		if throwPower < line.requiredPower then
+			return line
+		end
+	end
+	return nil
 end
 
 function GameConfig.rollBonusRarity(streak: number): RarityDef?

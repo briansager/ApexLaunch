@@ -20,6 +20,7 @@ export type ShopItemId = GameConfig.ShopItemId
 
 export type ShopState = {
 	barya: number,
+	throwPower: number?,
 	owned: { [string]: boolean },
 	equipped: { [string]: boolean },
 }
@@ -42,6 +43,10 @@ export type FiestaHUDController = {
 	enterMinigameUI: (self: FiestaHUDController, def: GameConfig.MinigameDef) -> (),
 	updateMinigameMeter: (self: FiestaHUDController, meter: MinigameMeterState) -> (),
 	exitMinigameUI: (self: FiestaHUDController) -> (),
+	enterTrainingUI: (self: FiestaHUDController, throwPower: number) -> (),
+	updateTrainingUI: (self: FiestaHUDController, throwPower: number) -> (),
+	exitTrainingUI: (self: FiestaHUDController) -> (),
+	setTrainingBonusVisible: (self: FiestaHUDController, visible: boolean, xScale: number?, yScale: number?) -> (),
 	setShopOpen: (self: FiestaHUDController, isOpen: boolean) -> (),
 	isShopOpen: (self: FiestaHUDController) -> boolean,
 	setGamesOpen: (self: FiestaHUDController, isOpen: boolean) -> (),
@@ -52,6 +57,8 @@ export type FiestaHUDController = {
 	clearToast: (self: FiestaHUDController) -> (),
 	onActionPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onExitPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
+	onLeaveTrainingPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
+	onTrainingBonusClicked: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onPlazaPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onQuickPlayPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onGameSelected: (self: FiestaHUDController, callback: (MinigameId) -> ()) -> (),
@@ -1004,10 +1011,104 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	end
 
 	-- =========================================================================
+	-- 8. COMPACT 3-LINE FIESTA TRAINING CORNER HUD + MOVING "x2 BONUS!" TARGET
+	-- =========================================================================
+	local trainingLayer = Instance.new("Frame")
+	trainingLayer.Name = "TrainingCornerOverlay"
+	trainingLayer.Size = UDim2.fromScale(1, 1)
+	trainingLayer.BackgroundTransparency = 1
+	trainingLayer.Visible = false
+	trainingLayer.Parent = screenGui
+
+	local trainCard = Instance.new("Frame")
+	trainCard.Name = "TrainingHudCard"
+	trainCard.AnchorPoint = Vector2.new(0.5, 1)
+	trainCard.Position = UDim2.new(0.5, 0, 1, -14)
+	trainCard.Size = UDim2.fromOffset(330, 86)
+	trainCard.BackgroundColor3 = C.Cream
+	trainCard.BorderSizePixel = 0
+	trainCard.Parent = trainingLayer
+	addCorner(trainCard, 15)
+	addStroke(trainCard, 3)
+
+	local trainPowerLbl = Instance.new("TextLabel")
+	trainPowerLbl.BackgroundTransparency = 1
+	trainPowerLbl.Position = UDim2.fromOffset(12, 6)
+	trainPowerLbl.Size = UDim2.new(1, -24, 0, 24)
+	trainPowerLbl.Font = Enum.Font.FredokaOne
+	trainPowerLbl.Text = "THROW POWER: 0"
+	trainPowerLbl.TextColor3 = C.DarkOutline
+	trainPowerLbl.TextSize = 20
+	trainPowerLbl.TextXAlignment = Enum.TextXAlignment.Left
+	trainPowerLbl.Parent = trainCard
+
+	local trainNextLbl = Instance.new("TextLabel")
+	trainNextLbl.BackgroundTransparency = 1
+	trainNextLbl.Position = UDim2.fromOffset(12, 31)
+	trainNextLbl.Size = UDim2.new(1, -24, 0, 18)
+	trainNextLbl.Font = Enum.Font.SourceSansBold
+	trainNextLbl.Text = "NEXT: Barangay Champion Line (100)"
+	trainNextLbl.TextColor3 = C.FiestaRed
+	trainNextLbl.TextSize = 15
+	trainNextLbl.TextXAlignment = Enum.TextXAlignment.Left
+	trainNextLbl.Parent = trainCard
+
+	local trainTrack = Instance.new("Frame")
+	trainTrack.Position = UDim2.fromOffset(12, 54)
+	trainTrack.Size = UDim2.new(1, -24, 0, 20)
+	trainTrack.BackgroundColor3 = C.DarkOutline
+	trainTrack.BorderSizePixel = 0
+	trainTrack.Parent = trainCard
+	addCorner(trainTrack, 10)
+
+	local trainFill = Instance.new("Frame")
+	trainFill.Size = UDim2.fromScale(0, 1)
+	trainFill.BackgroundColor3 = C.SkyBlue
+	trainFill.BorderSizePixel = 0
+	trainFill.Parent = trainTrack
+	addCorner(trainFill, 10)
+
+	local leaveTrainBtn = Instance.new("TextButton")
+	leaveTrainBtn.Name = "LeaveTrainingButton"
+	leaveTrainBtn.AnchorPoint = Vector2.new(1, 1)
+	leaveTrainBtn.Position = UDim2.new(1, -14, 1, -14)
+	leaveTrainBtn.Size = UDim2.fromOffset(112, 46)
+	leaveTrainBtn.BackgroundColor3 = C.FiestaRed
+	leaveTrainBtn.BorderSizePixel = 0
+	leaveTrainBtn.AutoButtonColor = true
+	leaveTrainBtn.Text = "LEAVE"
+	leaveTrainBtn.TextSize = 21
+	styleBoldText(leaveTrainBtn, Enum.Font.FredokaOne)
+	leaveTrainBtn.Parent = trainingLayer
+	addCorner(leaveTrainBtn, 14)
+	addStroke(leaveTrainBtn, 3)
+	attachButtonBounce(leaveTrainBtn)
+
+	local trainBonusBtn = Instance.new("TextButton")
+	trainBonusBtn.Name = "TrainingBonusButton"
+	trainBonusBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+	trainBonusBtn.Position = UDim2.fromScale(0.62, 0.42)
+	trainBonusBtn.Size = UDim2.fromOffset(138, 48)
+	trainBonusBtn.BackgroundColor3 = C.SunYellow
+	trainBonusBtn.BorderSizePixel = 0
+	trainBonusBtn.AutoButtonColor = true
+	trainBonusBtn.Text = "x2 BONUS!"
+	trainBonusBtn.TextSize = 21
+	trainBonusBtn.Visible = false
+	trainBonusBtn.ZIndex = 45
+	styleBoldText(trainBonusBtn, Enum.Font.FredokaOne)
+	trainBonusBtn.Parent = trainingLayer
+	addCorner(trainBonusBtn, 16)
+	addStroke(trainBonusBtn, 3.2, C.FiestaRed)
+	attachButtonBounce(trainBonusBtn)
+
+	-- =========================================================================
 	-- CALLBACKS & CONTROLLER
 	-- =========================================================================
 	local actionCallback: (() -> ())? = nil
 	local exitCallback: (() -> ())? = nil
+	local leaveTrainingCallback: (() -> ())? = nil
+	local trainingBonusCallback: (() -> ())? = nil
 	local plazaCallback: (() -> ())? = nil
 	local quickPlayCallback: (() -> ())? = nil
 	local toastSerial = 0
@@ -1128,6 +1229,37 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			exitCallback()
 		end
 	end)
+
+	leaveTrainBtn.MouseButton1Click:Connect(function()
+		if leaveTrainingCallback then
+			leaveTrainingCallback()
+		end
+	end)
+
+	trainBonusBtn.MouseButton1Click:Connect(function()
+		trainBonusBtn.Visible = false
+		if trainingBonusCallback then
+			trainingBonusCallback()
+		end
+	end)
+
+	local function refreshTrainingLabels(throwPower: number)
+		local rounded = math.floor(throwPower + 0.5)
+		trainPowerLbl.Text = "THROW POWER: " .. formatNumber(rounded)
+		local nextLine = GameConfig.getNextThrowLine(rounded)
+		if nextLine then
+			local curLine = GameConfig.getUnlockedThrowLine(rounded)
+			local span = math.max(1, nextLine.requiredPower - curLine.requiredPower)
+			local frac = math.clamp((rounded - curLine.requiredPower) / span, 0, 1)
+			trainNextLbl.Text = string.format("NEXT: %s (%d)", nextLine.name, nextLine.requiredPower)
+			trainFill.Size = UDim2.fromScale(frac, 1)
+			trainFill.BackgroundColor3 = nextLine.color
+		else
+			trainNextLbl.Text = "MAX LINE UNLOCKED: Fiesta Legend (2.0x Php!)"
+			trainFill.Size = UDim2.fromScale(1, 1)
+			trainFill.BackgroundColor3 = C.LeafGreen
+		end
+	end
 
 	quickPlayBtn.MouseButton1Click:Connect(function()
 		if quickPlayCallback then
@@ -1259,6 +1391,39 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			plazaBar.Visible = true
 		end,
 
+		enterTrainingUI = function(_self: FiestaHUDController, throwPower: number)
+			dismissOnboarding(false)
+			closeAllModals()
+			topCenterBar.Visible = false
+			plazaBar.Visible = false
+			minigameLayer.Visible = false
+			trainingLayer.Visible = true
+			trainBonusBtn.Visible = false
+			refreshTrainingLabels(throwPower)
+			popWidget(trainCard, 0.8)
+		end,
+
+		updateTrainingUI = function(_self: FiestaHUDController, throwPower: number)
+			refreshTrainingLabels(throwPower)
+		end,
+
+		exitTrainingUI = function(_self: FiestaHUDController)
+			trainingLayer.Visible = false
+			trainBonusBtn.Visible = false
+			topCenterBar.Visible = true
+			plazaBar.Visible = true
+		end,
+
+		setTrainingBonusVisible = function(_self: FiestaHUDController, visible: boolean, xScale: number?, yScale: number?)
+			if visible then
+				trainBonusBtn.Position = UDim2.fromScale(xScale or 0.62, yScale or 0.42)
+				trainBonusBtn.Visible = true
+				popWidget(trainBonusBtn, 0.65)
+			else
+				trainBonusBtn.Visible = false
+			end
+		end,
+
 		setShopOpen = function(_self: FiestaHUDController, isOpen: boolean)
 			openShop(isOpen)
 		end,
@@ -1314,6 +1479,14 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 		onExitPressed = function(_self: FiestaHUDController, callback: () -> ())
 			exitCallback = callback
+		end,
+
+		onLeaveTrainingPressed = function(_self: FiestaHUDController, callback: () -> ())
+			leaveTrainingCallback = callback
+		end,
+
+		onTrainingBonusClicked = function(_self: FiestaHUDController, callback: () -> ())
+			trainingBonusCallback = callback
 		end,
 
 		onPlazaPressed = function(_self: FiestaHUDController, callback: () -> ())

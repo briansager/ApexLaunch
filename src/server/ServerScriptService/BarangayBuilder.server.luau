@@ -91,6 +91,7 @@ local showcaseCelestialHalo: Part? = nil
 local showcaseParolStar: Part? = nil
 local showcaseMythicBaseCF = CFrame.identity
 local showcaseCelestialBaseCF = CFrame.identity
+local trainingTargetRing: Part? = nil
 
 local function makePart(props: {
 	name: string,
@@ -2279,14 +2280,15 @@ local function buildTumbangPresoBooth(root: Folder)
 
 	makePart({
 		name = "LaneDeck",
-		size = Vector3.new(38, 0.4, 24),
-		cframe = CFrame.new(geo.ThrowLineX + 14, 2.05, 0),
+		size = Vector3.new(48, 0.4, 24),
+		cframe = CFrame.new(geo.ThrowLineX + 9, 2.05, 0),
 		color = Color3.fromRGB(230, 222, 200),
 		material = Enum.Material.Plastic,
 		topStuds = true,
 		parent = folder,
 	})
 
+	-- Primary ThrowLine (Line 1) plus unlockable Line 2 (Champion) & Line 3 (Legend)
 	makePart({
 		name = "ThrowLine",
 		size = Vector3.new(0.9, 0.48, 19),
@@ -2296,6 +2298,19 @@ local function buildTumbangPresoBooth(root: Folder)
 		canCollide = false,
 		parent = folder,
 	})
+	for _, lineDef in ipairs(GameConfig.ThrowLines) do
+		local isStarter = (lineDef.id == 1)
+		makePart({
+			name = "ThrowLine_" .. tostring(lineDef.id),
+			size = Vector3.new(0.85, 0.5, 19),
+			cframe = CFrame.new(lineDef.throwLineX, 2.09, 0),
+			color = if isStarter then lineDef.color else Color3.fromRGB(142, 138, 130),
+			material = if isStarter then Enum.Material.Neon else Enum.Material.SmoothPlastic,
+			transparency = if isStarter then 0 else 0.35,
+			canCollide = false,
+			parent = folder,
+		})
+	end
 
 	makePart({
 		name = "TargetCircle",
@@ -2988,6 +3003,121 @@ local function buildFiestaShowcase(root: Folder)
 end
 
 -- ============================================================================
+-- 5D. FIESTA TRAINING CORNER ("TSINELAS TARGET BOARD")
+-- ============================================================================
+local function buildTrainingCorner(root: Folder)
+	local folder = Instance.new("Folder")
+	folder.Name = "TrainingCorner"
+	folder.Parent = root
+
+	local geo = GameConfig.ZoneGeometry.TrainingCorner
+	local targetPos = geo.TargetPos
+
+	-- Compact practice mat & wooden bench/throwing line
+	makePart({
+		name = "TrainingDeck",
+		size = Vector3.new(24, 0.4, 12),
+		cframe = CFrame.new((geo.PadPos.X + targetPos.X) * 0.5, 2.05, geo.PadPos.Z),
+		color = Color3.fromRGB(228, 222, 206),
+		material = Enum.Material.Plastic,
+		topStuds = true,
+		parent = folder,
+	})
+	makePart({
+		name = "ThrowBench",
+		size = Vector3.new(1.4, 1.1, 7.6),
+		cframe = CFrame.new(geo.StandPos.X + 1.8, 2.6, geo.StandPos.Z),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = folder,
+	})
+
+	-- Wooden frame & painted Bullseye Target Dummy facing west (-X) toward the player
+	for _, zOff in ipairs({ -3.2, 3.2 }) do
+		makePart({
+			name = "TargetPost",
+			size = Vector3.new(0.9, 9.5, 0.9),
+			cframe = CFrame.new(targetPos.X, 6.75, targetPos.Z + zOff),
+			color = C.WarmWood,
+			material = Enum.Material.Wood,
+			parent = folder,
+		})
+	end
+	makePart({
+		name = "TargetBoard",
+		size = Vector3.new(0.7, 6.2, 6.4),
+		cframe = CFrame.new(targetPos.X, 6.2, targetPos.Z),
+		color = C.Cream,
+		material = Enum.Material.WoodPlanks,
+		parent = folder,
+	})
+	-- Bullseye concentric rings facing -X
+	makePart({
+		name = "BullseyeOuter",
+		size = Vector3.new(0.25, 5.2, 5.2),
+		cframe = CFrame.new(targetPos.X - 0.4, 6.2, targetPos.Z),
+		color = C.FiestaRed,
+		material = Enum.Material.SmoothPlastic,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = folder,
+	})
+	makePart({
+		name = "BullseyeMid",
+		size = Vector3.new(0.3, 3.4, 3.4),
+		cframe = CFrame.new(targetPos.X - 0.44, 6.2, targetPos.Z),
+		color = C.White,
+		material = Enum.Material.SmoothPlastic,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = folder,
+	})
+	makePart({
+		name = "BullseyeCore",
+		size = Vector3.new(0.35, 1.7, 1.7),
+		cframe = CFrame.new(targetPos.X - 0.48, 6.2, targetPos.Z),
+		color = C.SunYellow,
+		material = Enum.Material.Neon,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = folder,
+	})
+	trainingTargetRing = makePart({
+		name = "AnimatedTargetRing",
+		size = Vector3.new(0.18, 5.8, 5.8),
+		cframe = CFrame.new(targetPos.X - 0.52, 6.2, targetPos.Z),
+		color = C.SkyBlue,
+		material = Enum.Material.Neon,
+		transparency = 0.3,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = folder,
+	})
+
+	-- Crisp SurfaceGui sign mounted above the target board
+	local signBoard = makePart({
+		name = "TrainingSignBoard",
+		size = Vector3.new(0.4, 2.0, 8.2),
+		cframe = CFrame.new(targetPos.X, 10.6, targetPos.Z),
+		color = C.SkyBlue,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = folder,
+	})
+	createFasciaSurfaceGui(signBoard, Enum.NormalId.Left, "TSINELAS TARGET BOARD", "+THROW POWER!", C.SkyBlue)
+
+	local pad = createEntryPad(
+		folder,
+		"EntryPad",
+		geo.PadPos,
+		C.SkyBlue,
+		"TRAINING CORNER",
+		"STEP TO TRAIN POWER!"
+	)
+	pad:SetAttribute("PadType", "Training")
+end
+
+-- ============================================================================
 -- 6. STARTUP VERIFICATION, REMOTES, LIGHTING, BUILD & ANIMATION LOOP
 -- ============================================================================
 local function verifyWorldAssets(root: Folder): boolean
@@ -3000,6 +3130,7 @@ local function verifyWorldAssets(root: Folder): boolean
 		{ folder = "LuksongTinik", children = { "JumpBar", "TinikSegment_1", "TinikSegment_2", "EntryPad" } },
 		{ folder = "HampasPalayok", children = { "PalayokPot", "PalayokRope", "EntryPad" } },
 		{ folder = "FiestaShowcase", children = { "ShowcaseBase", "MythicSipaTrophy", "CelestialParolHalo" } },
+		{ folder = "TrainingCorner", children = { "TargetBoard", "BullseyeCore", "EntryPad" } },
 		{ folder = "NPCs", children = { "BleacherFan_1", "StoreTindera", "StageHost", "BridgeSightseer_1" } },
 	}
 
@@ -3101,6 +3232,10 @@ local function ensureRemotes()
 	local syncData = Instance.new("RemoteEvent")
 	syncData.Name = "SyncData"
 	syncData.Parent = remotes
+
+	local trainPower = Instance.new("RemoteEvent")
+	trainPower.Name = "TrainPower"
+	trainPower.Parent = remotes
 end
 
 Lighting.ClockTime = 13.5
@@ -3165,6 +3300,9 @@ end)
 runBuilderStep("HampasPalayokBooth", function()
 	buildHampasPalayokBooth(worldRoot)
 end)
+runBuilderStep("TrainingCorner", function()
+	buildTrainingCorner(worldRoot)
+end)
 
 verifyWorldAssets(worldRoot)
 
@@ -3227,5 +3365,13 @@ RunService.Heartbeat:Connect(function(dt: number)
 		local bob = math.sin(animClock * 2.0 + 1.2) * 0.4
 		showcaseParolStar.CFrame = showcaseCelestialBaseCF * CFrame.new(0, bob, 0) * CFrame.Angles(0, animClock * 1.1, math.rad(45))
 		showcaseCelestialHalo.CFrame = showcaseCelestialBaseCF * CFrame.new(0, bob, 0) * CFrame.Angles(math.sin(animClock * 1.2) * 0.25, animClock * 0.9, math.pi / 2)
+	end
+
+	-- Gently pulse the Training Corner bullseye ring
+	if trainingTargetRing then
+		local p = 0.5 + 0.5 * math.sin(animClock * 4.2)
+		local d = 5.4 + p * 1.1
+		trainingTargetRing.Size = Vector3.new(0.18, d, d)
+		trainingTargetRing.Transparency = 0.2 + p * 0.45
 	end
 end)

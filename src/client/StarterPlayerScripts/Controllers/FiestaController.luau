@@ -42,6 +42,7 @@ function FiestaController.start()
 	local AwardBarya = Remotes:WaitForChild("AwardBarya") :: RemoteEvent
 	local BuyItem = Remotes:WaitForChild("BuyItem") :: RemoteFunction
 	local SyncData = Remotes:WaitForChild("SyncData") :: RemoteEvent
+	local TrainPower = Remotes:WaitForChild("TrainPower") :: RemoteEvent
 
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 for _, oldName in ipairs({ "BarangayFiestaHUD", "ApexLaunchHUD" }) do
@@ -55,12 +56,13 @@ local hud = FiestaHUD.new(playerGui)
 -- Synced player economy & cosmetics state
 local shopState: FiestaHUD.ShopState = {
 	barya = GameConfig.StarterBarya,
+	throwPower = 0,
 	owned = {},
 	equipped = {},
 }
 hud:updateShopState(shopState)
 
--- Hub & active minigame state
+-- Hub, training & active minigame state
 local activeGame: MinigameId? = nil
 local nearbyGame: MinigameId? = nil
 local padLockUntil = 0
@@ -68,6 +70,13 @@ local shopPadCooldown = 0
 local isExiting = false
 local sessionToken = 0
 local exitCooldownUntil: { [MinigameId]: number } = {}
+local inTraining = false
+local trainingCooldownUntil = 0
+local trainAutoTimer = 0
+local trainBonusTimer = 0
+local trainBonusVisible = false
+local trainBonusHideAt = 0
+local trainThrowAnim = 0
 
 -- Saved movement & third-person camera state
 type SavedMovementState = {
@@ -133,13 +142,18 @@ local paloHeight = 0
 local paloVel = 0
 local paloWins = 0
 local paloCelebrating = false
+local paloHandToggle = false
+local paloClimbSway = 0
+local paloSummitFreezeUntil = 0
 
-local tumbangStage: "Aim" | "Power" | "Flying" | "Resetting" = "Aim"
+local tumbangStage: "Aim" | "Power" | "Windup" | "Flying" | "Resetting" = "Aim"
 local tumbangClock = 0
+local tumbangWindupT = 0
 local tumbangAim01 = 0.5
 local tumbangManualAim = false
 local tumbangPower01 = 0.5
 local tumbangStreak = 0
+local activeThrowLine: GameConfig.ThrowLineDef = GameConfig.ThrowLines[1]
 local tumbangArrow: Part? = nil
 local tumbangSlipper: Part? = nil
 local tumbangFlightT = 0
@@ -168,6 +182,7 @@ local palayokAngle = 0
 local palayokAimAngle = 0
 local palayokCooldown = 0
 local palayokSwingAnim = 0
+local palayokHitStopUntil = 0
 local palayokStick: Part? = nil
 
 local function isShiftLockActive(): boolean
@@ -233,11 +248,13 @@ local function getCharParts(): (Model?, Humanoid?, BasePart?)
 	return char, hum, nil
 end
 
-local function spawnBurst(origin: Vector3, count: number, colors: { Color3 }, speed: number)
+local function spawnBurst(origin: Vector3, count: number, colors: { Color3 }, speed: number, pieceScale: number?, lifetime: number?)
+	local s = pieceScale or 0.85
+	local life = lifetime or 1.4
 	for i = 1, count do
 		local piece = Instance.new("Part")
 		piece.Name = "FiestaBurst"
-		piece.Size = Vector3.new(0.85, 0.85, 0.85)
+		piece.Size = Vector3.new(s, s, s)
 		piece.Color = colors[((i - 1) % #colors) + 1]
 		piece.Material = Enum.Material.Neon
 		piece.CanCollide = false
@@ -250,34 +267,34 @@ local function spawnBurst(origin: Vector3, count: number, colors: { Color3 }, sp
 		piece.AssemblyLinearVelocity = Vector3.new(vx, vy, vz)
 		piece.AssemblyAngularVelocity = Vector3.new(8, 10, 6)
 		piece.Parent = vfxFolder
-		Debris:AddItem(piece, 1.4)
+		Debris:AddItem(piece, life)
 	end
 end
 
-local function spawnAirRing(origin: Vector3, color: Color3, startDiameter: number, endDiameter: number)
+local function spawnAirRing(origin: Vector3, color: Color3, startDiameter: number, endDiameter: number, durationOverride: number?)
+	local duration = durationOverride or 0.38
 	local ring = Instance.new("Part")
 	ring.Name = "FiestaAirRing"
 	ring.Shape = Enum.PartType.Cylinder
-	ring.Size = Vector3.new(0.35, startDiameter, startDiameter)
+	ring.Size = Vector3.new(0.4, startDiameter, startDiameter)
 	ring.Color = color
 	ring.Material = Enum.Material.Neon
-	ring.Transparency = 0.2
+	ring.Transparency = 0.15
 	ring.Anchored = true
 	ring.CanCollide = false
 	ring.CFrame = CFrame.new(origin) * CFrame.Angles(0, 0, math.pi / 2)
 	ring.Parent = vfxFolder
-	Debris:AddItem(ring, 0.45)
+	Debris:AddItem(ring, duration + 0.1)
 
 	task.spawn(function()
 		local elapsed = 0
-		local duration = 0.38
 		while elapsed < duration and ring.Parent do
 			local dt = RunService.RenderStepped:Wait()
 			elapsed += dt
 			local t = math.clamp(elapsed / duration, 0, 1)
 			local d = startDiameter + (endDiameter - startDiameter) * t
-			ring.Size = Vector3.new(0.35, d, d)
-			ring.Transparency = 0.2 + t * 0.8
+			ring.Size = Vector3.new(0.4, d, d)
+			ring.Transparency = 0.15 + t * 0.85
 		end
 	end)
 end
@@ -410,19 +427,62 @@ local function updatePalayokVisual(angleRad: number, potVisible: boolean)
 	end
 end
 
-local function spawnFloatingPhpCue(worldPos: Vector3, amount: number, accentColor: Color3)
+type RigPose = {
+	torsoYaw: number?,
+	torsoPitch: number?,
+	torsoRoll: number?,
+	rightArmPitch: number?,
+	leftArmPitch: number?,
+	hipBend: number?,
+	kneeBend: number?,
+}
+
+local function applyCharacterPose(char: Model?, pose: RigPose)
+	if not char then
+		return
+	end
+	for _, desc in ipairs(char:GetDescendants()) do
+		if desc:IsA("Motor6D") then
+			local n = desc.Name
+			if n == "Waist" or n == "RootJoint" then
+				desc.Transform = CFrame.Angles(pose.torsoPitch or 0, pose.torsoYaw or 0, pose.torsoRoll or 0)
+			elseif n == "RightShoulder" or n == "Right Shoulder" then
+				desc.Transform = CFrame.Angles(pose.rightArmPitch or 0, 0, 0)
+			elseif n == "LeftShoulder" or n == "Left Shoulder" then
+				desc.Transform = CFrame.Angles(pose.leftArmPitch or 0, 0, 0)
+			elseif n == "RightHip" or n == "LeftHip" or n == "Right Hip" or n == "Left Hip" then
+				desc.Transform = CFrame.Angles(pose.hipBend or 0, 0, 0)
+			elseif n == "RightKnee" or n == "LeftKnee" then
+				desc.Transform = CFrame.Angles(pose.kneeBend or 0, 0, 0)
+			end
+		end
+	end
+end
+
+local function resetCharacterPose(char: Model?)
+	if not char then
+		return
+	end
+	for _, desc in ipairs(char:GetDescendants()) do
+		if desc:IsA("Motor6D") then
+			desc.Transform = CFrame.identity
+		end
+	end
+end
+
+local function spawnFloatingTextCue(worldPos: Vector3, text: string, accentColor: Color3)
 	local anchor = Instance.new("Part")
-	anchor.Name = "FloatingPhpCue"
+	anchor.Name = "FloatingTextCue"
 	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
 	anchor.Transparency = 1
 	anchor.Anchored = true
 	anchor.CanCollide = false
 	anchor.CFrame = CFrame.new(worldPos + Vector3.new(0, 2.2, 0))
 	anchor.Parent = vfxFolder
-	Debris:AddItem(anchor, 0.85)
+	Debris:AddItem(anchor, 0.9)
 
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(150, 38)
+	bb.Size = UDim2.fromOffset(170, 38)
 	bb.AlwaysOnTop = true
 	bb.Parent = anchor
 
@@ -430,11 +490,11 @@ local function spawnFloatingPhpCue(worldPos: Vector3, amount: number, accentColo
 	lbl.BackgroundTransparency = 1
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.Font = Enum.Font.FredokaOne
-	lbl.Text = "+Php " .. tostring(amount)
+	lbl.Text = text
 	lbl.TextColor3 = accentColor
 	lbl.TextStrokeColor3 = GameConfig.Colors.DarkOutline
 	lbl.TextStrokeTransparency = 0
-	lbl.TextSize = 26
+	lbl.TextSize = 25
 	lbl.Parent = bb
 
 	task.spawn(function()
@@ -450,6 +510,23 @@ local function spawnFloatingPhpCue(worldPos: Vector3, amount: number, accentColo
 			lbl.TextStrokeTransparency = if t > 0.55 then (t - 0.55) / 0.45 else 0
 		end
 	end)
+end
+
+local function spawnFloatingPhpCue(worldPos: Vector3, amount: number, accentColor: Color3)
+	spawnFloatingTextCue(worldPos, "+Php " .. tostring(amount), accentColor)
+end
+
+local function updateThrowLineVisuals()
+	local power = shopState.throwPower or 0
+	for _, lineDef in ipairs(GameConfig.ThrowLines) do
+		local part = getWorldBoothPart("TumbangPreso", "ThrowLine_" .. tostring(lineDef.id))
+		if part then
+			local unlocked = power >= lineDef.requiredPower
+			part.Color = if unlocked then lineDef.color else Color3.fromRGB(142, 138, 130)
+			part.Material = if unlocked then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			part.Transparency = if unlocked then 0 else 0.45
+		end
+	end
 end
 
 local function awardPlayerBarya(
@@ -541,7 +618,8 @@ local function exitMinigame()
 	updateLuksongBarHeight()
 	updatePalayokVisual(0, true)
 
-	local _, hum, hrp = getCharParts()
+	local char, hum, hrp = getCharParts()
+	resetCharacterPose(char)
 	local saved = savedMovementState
 	savedMovementState = nil
 
@@ -592,9 +670,218 @@ local function exitMinigame()
 	isExiting = false
 end
 
+local function launchTrainingThrow(isBonus: boolean)
+	local geo = GameConfig.ZoneGeometry.TrainingCorner
+	local startPos = geo.StandPos + Vector3.new(1.5, 0.4, 0)
+	local endPos = geo.TargetPos + Vector3.new(-0.5, 4.2, if isBonus then 0 else (math.random() - 0.5) * 2.2)
+
+	trainThrowAnim = 1.0
+	TrainPower:FireServer(isBonus)
+
+	local slipper = Instance.new("Part")
+	slipper.Name = "TrainingTsinelas"
+	slipper.Size = Vector3.new(2.8, 0.55, 1.3)
+	slipper.Color = if isBonus then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue
+	slipper.Material = Enum.Material.Neon
+	slipper.Anchored = true
+	slipper.CanCollide = false
+	slipper.CFrame = CFrame.new(startPos)
+	slipper.Parent = vfxFolder
+	Debris:AddItem(slipper, 0.55)
+
+	local token = sessionToken
+	task.spawn(function()
+		local elapsed = 0
+		local duration = 0.28
+		while elapsed < duration and slipper.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			elapsed += dt
+			local t = math.clamp(elapsed / duration, 0, 1)
+			local arcY = math.sin(t * math.pi) * 2.6
+			slipper.CFrame = CFrame.new(startPos:Lerp(endPos, t) + Vector3.new(0, arcY, 0)) * CFrame.Angles(0, t * 12, 0)
+		end
+		if slipper.Parent then
+			slipper:Destroy()
+		end
+		if sessionToken ~= token or not inTraining then
+			return
+		end
+		local gain = if isBonus then geo.BonusTapGain else geo.AutoGainPerThrow
+		spawnBurst(
+			endPos,
+			if isBonus then 12 else 5,
+			if isBonus
+				then { GameConfig.Colors.SunYellow, GameConfig.Colors.FiestaRed, GameConfig.Colors.White }
+				else { GameConfig.Colors.SkyBlue, GameConfig.Colors.SunYellow },
+			if isBonus then 18 else 11,
+			0.75,
+			0.8
+		)
+		if isBonus then
+			spawnAirRing(endPos, GameConfig.Colors.SunYellow, 1.8, 8.5, 0.35)
+			triggerFovPop(4.5)
+		end
+		spawnFloatingTextCue(
+			endPos,
+			string.format("+%d Power", gain),
+			if isBonus then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue
+		)
+	end)
+end
+
+local function exitTraining()
+	if not inTraining then
+		return
+	end
+	inTraining = false
+	sessionToken += 1
+	trainingCooldownUntil = os.clock() + 2.5
+	trainBonusVisible = false
+	fovPopOffset = 0
+	clearClientVFX()
+
+	local char, hum, hrp = getCharParts()
+	resetCharacterPose(char)
+	local saved = savedMovementState
+	savedMovementState = nil
+
+	if hum then
+		hum.PlatformStand = false
+		if saved then
+			hum.UseJumpPower = saved.useJumpPower
+			hum.WalkSpeed = saved.walkSpeed
+			hum.JumpPower = saved.jumpPower
+			hum.JumpHeight = saved.jumpHeight
+			hum.AutoRotate = saved.autoRotate
+		else
+			hum.WalkSpeed = if shopState.equipped["TurboBoots"] then 24 else 16
+			hum.JumpPower = 50
+			hum.JumpHeight = 7.2
+			hum.AutoRotate = true
+		end
+		hum.CameraOffset = Vector3.zero
+	end
+
+	if hrp then
+		hrp.Anchored = false
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		local padPos = GameConfig.ZoneGeometry.TrainingCorner.PadPos
+		local courtCenter = GameConfig.Environment.CourtCenter
+		local flatDir = Vector3.new(courtCenter.X - padPos.X, 0, courtCenter.Z - padPos.Z)
+		local exitPos = padPos + (if flatDir.Magnitude > 0.1 then flatDir.Unit * 16 else Vector3.new(-16, 0, 0))
+		local safePos = Vector3.new(exitPos.X, GameConfig.Plaza.FloorTopY + 3.5, exitPos.Z)
+		hrp.CFrame = CFrame.lookAt(safePos, Vector3.new(courtCenter.X, safePos.Y, courtCenter.Z))
+	end
+
+	local camera = Workspace.CurrentCamera
+	if camera then
+		camera.CameraType = Enum.CameraType.Custom
+		if hum then
+			camera.CameraSubject = hum
+		end
+		camera.FieldOfView = DEFAULT_FOV
+	end
+
+	hud:exitTrainingUI()
+end
+
+local function enterTraining()
+	if inTraining or activeGame or isExiting then
+		return
+	end
+	local _, hum, hrp = getCharParts()
+	if not hum or not hrp then
+		return
+	end
+
+	inTraining = true
+	sessionToken += 1
+	trainAutoTimer = 0.25
+	trainBonusTimer = 1.6
+	trainBonusVisible = false
+	trainThrowAnim = 0
+	fovPopOffset = 0
+	clearClientVFX()
+
+	savedMovementState = {
+		walkSpeed = hum.WalkSpeed,
+		jumpPower = hum.JumpPower,
+		jumpHeight = hum.JumpHeight,
+		useJumpPower = hum.UseJumpPower,
+		autoRotate = hum.AutoRotate,
+		cameraOffset = hum.CameraOffset,
+	}
+
+	hum.PlatformStand = false
+	hum.WalkSpeed = 0
+	hum.JumpPower = 0
+	hum.JumpHeight = 0
+	hum.AutoRotate = true
+	hrp.Anchored = true
+	hrp.AssemblyLinearVelocity = Vector3.zero
+	hrp.AssemblyAngularVelocity = Vector3.zero
+
+	local geo = GameConfig.ZoneGeometry.TrainingCorner
+	hrp.CFrame = CFrame.lookAt(geo.StandPos, Vector3.new(geo.TargetPos.X, geo.StandPos.Y, geo.TargetPos.Z))
+	frameInitialThirdPersonCamera(
+		Workspace.CurrentCamera,
+		hum,
+		Vector3.new(1.8, 1.8, 0),
+		CFrame.lookAt(geo.StandPos + Vector3.new(-11, 5.5, 5), geo.TargetPos + Vector3.new(0, 4.5, 0))
+	)
+
+	hud:enterTrainingUI(shopState.throwPower or 0)
+end
+
+local function stepTraining(dt: number, char: Model?, hum: Humanoid, _hrp: BasePart, camera: Camera?)
+	if not inTraining then
+		return
+	end
+	local geo = GameConfig.ZoneGeometry.TrainingCorner
+	local now = os.clock()
+
+	trainAutoTimer -= dt
+	if trainAutoTimer <= 0 then
+		trainAutoTimer = geo.AutoIntervalSeconds
+		launchTrainingThrow(false)
+	end
+
+	if trainBonusVisible and now >= trainBonusHideAt then
+		trainBonusVisible = false
+		hud:setTrainingBonusVisible(false)
+	elseif not trainBonusVisible then
+		trainBonusTimer -= dt
+		if trainBonusTimer <= 0 then
+			trainBonusVisible = true
+			trainBonusHideAt = now + 2.4
+			trainBonusTimer = 2.6 + math.random() * 1.4
+			local rx = 0.34 + math.random() * 0.36
+			local ry = 0.28 + math.random() * 0.24
+			hud:setTrainingBonusVisible(true, rx, ry)
+		end
+	end
+
+	if trainThrowAnim > 0 then
+		trainThrowAnim = math.max(0, trainThrowAnim - dt * 3.8)
+		local swing = math.sin(trainThrowAnim * math.pi)
+		applyCharacterPose(char, {
+			torsoYaw = -0.35 * swing,
+			rightArmPitch = math.rad(120 * swing),
+		})
+	else
+		applyCharacterPose(char, { rightArmPitch = math.rad(25) })
+	end
+
+	ensureThirdPersonCamera(camera, hum, Vector3.new(1.8, 1.8, 0), dt)
+end
+
 local function enterMinigame(id: MinigameId)
 	if isExiting or activeGame then
 		return
+	end
+	if inTraining then
+		exitTraining()
 	end
 	local _, hum, hrp = getCharParts()
 	if not hum or not hrp then
@@ -679,19 +966,23 @@ local function enterMinigame(id: MinigameId)
 	elseif id == "TumbangPreso" then
 		tumbangStage = "Aim"
 		tumbangClock = 0
+		tumbangWindupT = 0
 		tumbangAim01 = 0.5
 		tumbangManualAim = false
 		tumbangPower01 = 0.5
 		tumbangStreak = 0
+		activeThrowLine = GameConfig.getUnlockedThrowLine(shopState.throwPower or 0)
+		updateThrowLineVisuals()
 		resetTinCanTransform()
 
 		local geo = GameConfig.ZoneGeometry.TumbangPreso
-		hrp.CFrame = CFrame.lookAt(Vector3.new(geo.ThrowLineX - 2, 5, 0), geo.CanBasePos + Vector3.new(0, 3, 0))
+		local lineX = activeThrowLine.throwLineX
+		hrp.CFrame = CFrame.lookAt(Vector3.new(lineX - 2, 5, 0), geo.CanBasePos + Vector3.new(0, 3, 0))
 		frameInitialThirdPersonCamera(
 			camera,
 			hum,
 			Vector3.new(1.8, 1.8, 0),
-			CFrame.lookAt(Vector3.new(geo.ThrowLineX - 13, 10.5, 4.5), geo.CanBasePos + Vector3.new(-4, 3.2, 0))
+			CFrame.lookAt(Vector3.new(lineX - 13, 10.5, 4.5), geo.CanBasePos + Vector3.new(-4, 3.2, 0))
 		)
 
 		local arrow = Instance.new("Part")
@@ -777,6 +1068,8 @@ local function handleMinigameAction()
 		end
 		paloVel = math.min(paloVel + 12.5, 22)
 		paloHeight += 2.25
+		paloHandToggle = not paloHandToggle
+		paloClimbSway = if paloHandToggle then 1 else -1
 		triggerFovPop(3.2)
 		local poleBase = Vector3.new(pole.Position.X, pole.Position.Y - pole.Size.X * 0.5, pole.Position.Z)
 		local sparkOrigin = poleBase + Vector3.new(0, 3.0 + paloHeight, 1.0)
@@ -786,50 +1079,12 @@ local function handleMinigameAction()
 			tumbangStage = "Power"
 			tumbangClock = 0
 		elseif tumbangStage == "Power" then
-			tumbangStage = "Flying"
-			tumbangFlightT = 0
-			triggerFovPop(5.5)
+			-- Stage 1: 0.2s backward arm windup + torso twist before releasing the tsinelas
+			tumbangStage = "Windup"
+			tumbangWindupT = 0
 			if tumbangArrow then
 				tumbangArrow.Transparency = 1
 			end
-
-			local geo = GameConfig.ZoneGeometry.TumbangPreso
-			local lateralZ = (tumbangAim01 - 0.5) * 14 -- forgiving [-7 .. +7] studs
-			local distX = 16 + tumbangPower01 * 16 -- forgiving [16 .. 32] studs (can is 24 studs away)
-			tumbangStartPos = Vector3.new(geo.ThrowLineX, 5.2, 0)
-			tumbangEndPos = Vector3.new(geo.ThrowLineX + distX, 2.5, lateralZ)
-
-			local isGold = shopState.owned["GoldenTsinelas"] == true
-			local slipper = Instance.new("Part")
-			slipper.Name = "FlyingTsinelas"
-			slipper.Size = Vector3.new(3.2, 0.6, 1.5)
-			slipper.Color = if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue
-			slipper.Material = Enum.Material.Neon
-			slipper.Anchored = true
-			slipper.CanCollide = false
-			slipper.CFrame = CFrame.new(tumbangStartPos)
-			slipper.Parent = vfxFolder
-
-			-- Bright comet trail behind the flying Tsinelas
-			local att0 = Instance.new("Attachment")
-			att0.Position = Vector3.new(0, 0.25, -0.65)
-			att0.Parent = slipper
-			local att1 = Instance.new("Attachment")
-			att1.Position = Vector3.new(0, -0.25, 0.65)
-			att1.Parent = slipper
-			local trail = Instance.new("Trail")
-			trail.Attachment0 = att0
-			trail.Attachment1 = att1
-			trail.Lifetime = 0.42
-			trail.LightEmission = 1
-			trail.Color = ColorSequence.new(
-				if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue,
-				GameConfig.Colors.White
-			)
-			trail.Transparency = NumberSequence.new(0.05, 1)
-			trail.Parent = slipper
-
-			tumbangSlipper = slipper
 		end
 	elseif activeGame == "LuksongTinik" then
 		if luksongPaused or luksongJumped then
@@ -849,7 +1104,7 @@ local function handleMinigameAction()
 		if palayokCooldown > 0 then
 			return
 		end
-		palayokCooldown = 0.85
+		palayokCooldown = 1.15
 		palayokSwingAnim = 1.0
 		triggerFovPop(4.5)
 
@@ -860,19 +1115,22 @@ local function handleMinigameAction()
 		-- Exaggerated bamboo swing wind burst
 		spawnBurst(geo.PlayerPos + Vector3.new(0, 2.2, 3.8), 6, { GameConfig.Colors.Cream, GameConfig.Colors.SunYellow }, 14)
 
-		-- Wide, forgiving sweet spot
+		-- Wide, forgiving sweet spot with ~60ms local hit-stop + 0.35s ground shockwave + 18 clay/confetti chunks
 		if math.abs(palayokAngle - palayokAimAngle) <= 0.34 then
 			palayokStreak += 1
-			triggerFovPop(8.0)
+			palayokHitStopUntil = os.clock() + 0.06 -- Brief ~60ms local hit-stop for snappy impact
+			triggerFovPop(9.5)
 			updatePalayokVisual(palayokAngle, false)
-			spawnAirRing(potPos, GameConfig.Colors.SunYellow, 2.5, 11.5)
-			-- Clean clay shatter beat (big multi-color confetti reserved for streak milestones)
-			local burstCount = if palayokStreak >= 3 then 18 else 10
-			spawnBurst(potPos, burstCount, {
-				Color3.fromRGB(194, 96, 46),
+			local groundPos = Vector3.new(potPos.X, GameConfig.Plaza.FloorTopY + 0.4, potPos.Z)
+			spawnAirRing(groundPos, GameConfig.Colors.SunYellow, 3.0, 18.0, 0.35)
+			spawnAirRing(potPos, GameConfig.Colors.FiestaRed, 2.2, 13.0, 0.35)
+			spawnBurst(potPos, 18, {
+				Color3.fromRGB(214, 108, 52),
 				GameConfig.Colors.SunYellow,
 				GameConfig.Colors.FiestaRed,
-			}, 24)
+				GameConfig.Colors.SkyBlue,
+				GameConfig.Colors.LeafGreen,
+			}, 28, 1.15, 1.35)
 
 			local reward = GameConfig.Minigames.HampasPalayok.baseReward + (palayokStreak - 1) * 14
 			awardPlayerBarya("HampasPalayok", reward, "SMASH! x" .. tostring(palayokStreak), palayokStreak, potPos)
@@ -886,7 +1144,7 @@ end
 -- ============================================================================
 -- PER-FRAME MINIGAME UPDATES
 -- ============================================================================
-local function stepPaloSebo(dt: number, hum: Humanoid, hrp: BasePart, camera: Camera?)
+local function stepPaloSebo(dt: number, char: Model?, hum: Humanoid, hrp: BasePart, camera: Camera?)
 	if activeGame ~= "PaloSebo" then
 		return
 	end
@@ -909,6 +1167,7 @@ local function stepPaloSebo(dt: number, hum: Humanoid, hrp: BasePart, camera: Ca
 		if paloHeight >= topHeight then
 			paloCelebrating = true
 			paloWins += 1
+			paloSummitFreezeUntil = os.clock() + 0.7 -- Readable 1-arm summit flag freeze before bounce
 			triggerFovPop(10.0)
 			local summitPos = poleBase + Vector3.new(0, poleHeight, 0)
 			spawnAirRing(summitPos, GameConfig.Colors.SunYellow, 2.5, 16.0)
@@ -922,7 +1181,7 @@ local function stepPaloSebo(dt: number, hum: Humanoid, hrp: BasePart, camera: Ca
 			awardPlayerBarya("PaloSebo", GameConfig.Minigames.PaloSebo.baseReward + (paloWins - 1) * 10, "SUMMIT REACHED!", paloWins, summitPos)
 
 			local token = sessionToken
-			task.delay(1.2, function()
+			task.delay(1.4, function()
 				if sessionToken ~= token or activeGame ~= "PaloSebo" then
 					return
 				end
@@ -934,8 +1193,34 @@ local function stepPaloSebo(dt: number, hum: Humanoid, hrp: BasePart, camera: Ca
 		end
 	end
 
-	local charPos = poleBase + Vector3.new(0, 3.0 + paloHeight, 1.65)
-	hrp.CFrame = CFrame.lookAt(charPos, poleBase + Vector3.new(0, 3.0 + paloHeight, 0))
+	-- Alternating hand-reach climb poses + torso sway, or 1-arm summit flag freeze + victory bounce
+	local victoryBounce = 0
+	if paloCelebrating then
+		if os.clock() < paloSummitFreezeUntil then
+			applyCharacterPose(char, {
+				torsoRoll = math.rad(-10),
+				rightArmPitch = math.rad(165),
+				leftArmPitch = math.rad(65),
+			})
+		else
+			victoryBounce = math.abs(math.sin(os.clock() * 14)) * 1.1
+			applyCharacterPose(char, {
+				rightArmPitch = math.rad(155),
+				leftArmPitch = math.rad(155),
+			})
+		end
+	else
+		paloClimbSway *= math.max(0, 1 - dt * 6)
+		applyCharacterPose(char, {
+			torsoRoll = math.rad(paloClimbSway * 12),
+			rightArmPitch = math.rad(if paloHandToggle then 148 else 68),
+			leftArmPitch = math.rad(if paloHandToggle then 68 else 148),
+			hipBend = math.rad(if paloHandToggle then 24 else 42),
+		})
+	end
+
+	local charPos = poleBase + Vector3.new(0, 3.0 + paloHeight + victoryBounce, 1.65)
+	hrp.CFrame = CFrame.lookAt(charPos, poleBase + Vector3.new(0, 3.0 + paloHeight + victoryBounce, 0))
 
 	local desiredOffset = Vector3.new(2.2, 2.0 + math.min(paloHeight * 0.04, 1.4), 0)
 	ensureThirdPersonCamera(camera, hum, desiredOffset, dt)
@@ -949,8 +1234,10 @@ local function stepPaloSebo(dt: number, hum: Humanoid, hrp: BasePart, camera: Ca
 	})
 end
 
-local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera: Camera?)
+local function stepTumbangPreso(dt: number, char: Model?, hum: Humanoid, hrp: BasePart, camera: Camera?)
 	local geo = GameConfig.ZoneGeometry.TumbangPreso
+	local lineX = activeThrowLine.throwLineX
+	local distToCan = geo.CanBasePos.X - lineX
 	tumbangClock += dt
 
 	if tumbangCanTumbling then
@@ -969,12 +1256,13 @@ local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera
 
 	local shiftLocked = isShiftLockActive()
 	local steer = getHorizontalSteerInput()
+	local lineBadge = string.format("%s (%.1fx)", activeThrowLine.name, activeThrowLine.multiplier)
 
 	if tumbangStage == "Aim" then
 		if shiftLocked and camera then
 			local look = camera.CFrame.LookVector
 			if look.X > 0.15 then
-				local lateralZ = math.clamp((look.Z / look.X) * (geo.CanBasePos.X - geo.ThrowLineX), -8, 8)
+				local lateralZ = math.clamp((look.Z / look.X) * distToCan, -8, 8)
 				tumbangAim01 = math.clamp(0.5 + lateralZ / 16, 0, 1)
 			end
 		elseif steer ~= 0 then
@@ -985,31 +1273,31 @@ local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera
 		end
 
 		local lateralZ = (tumbangAim01 - 0.5) * 16
-		local playerStandPos = Vector3.new(geo.ThrowLineX - 2, 5, 0)
+		local playerStandPos = Vector3.new(lineX - 2, 5, 0)
 		local targetFlat = Vector3.new(geo.CanBasePos.X, 5, lateralZ)
 		hrp.CFrame = hrp.CFrame:Lerp(CFrame.lookAt(playerStandPos, targetFlat), math.clamp(dt * 12, 0, 1))
+		applyCharacterPose(char, { rightArmPitch = math.rad(24) })
 
 		if tumbangArrow then
 			tumbangArrow.Transparency = 0
-			local origin = Vector3.new(geo.ThrowLineX + 2.5, 4.2, 0)
+			local origin = Vector3.new(lineX + 2.5, 4.2, 0)
 			local target = Vector3.new(geo.CanBasePos.X, 4.2, lateralZ)
 			tumbangArrow.CFrame = CFrame.lookAt(origin, target)
 		end
 		hud:updateMinigameMeter({
-			label = if shiftLocked then "SHIFT-LOCK AIM" else "AIM LEFT / RIGHT",
+			label = if shiftLocked then "SHIFT-LOCK • " .. lineBadge else lineBadge,
 			value01 = tumbangAim01,
 			showNeedle = true,
-			sweetSpotStart = 0.34,
-			sweetSpotEnd = 0.66,
+			sweetSpotStart = 0.28,
+			sweetSpotEnd = 0.72,
 			scoreText = "Streak: " .. tostring(tumbangStreak),
 			actionText = "LOCK AIM! [SPACE]",
 		})
 	elseif tumbangStage == "Power" then
-		-- Allow fine aim adjustments with Shift Lock or arrow keys while timing throw power
 		if shiftLocked and camera then
 			local look = camera.CFrame.LookVector
 			if look.X > 0.15 then
-				local lateralZ = math.clamp((look.Z / look.X) * (geo.CanBasePos.X - geo.ThrowLineX), -8, 8)
+				local lateralZ = math.clamp((look.Z / look.X) * distToCan, -8, 8)
 				tumbangAim01 = math.clamp(0.5 + lateralZ / 16, 0, 1)
 			end
 		elseif steer ~= 0 then
@@ -1017,32 +1305,89 @@ local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera
 		end
 
 		local lateralZ = (tumbangAim01 - 0.5) * 16
-		local playerStandPos = Vector3.new(geo.ThrowLineX - 2, 5, 0)
+		local playerStandPos = Vector3.new(lineX - 2, 5, 0)
 		hrp.CFrame = hrp.CFrame:Lerp(
 			CFrame.lookAt(playerStandPos, Vector3.new(geo.CanBasePos.X, 5, lateralZ)),
 			math.clamp(dt * 12, 0, 1)
 		)
+		applyCharacterPose(char, { rightArmPitch = math.rad(-28), torsoYaw = math.rad(-14) })
+
 		if tumbangArrow then
 			tumbangArrow.Transparency = 0
 			tumbangArrow.CFrame = CFrame.lookAt(
-				Vector3.new(geo.ThrowLineX + 2.5, 4.2, 0),
+				Vector3.new(lineX + 2.5, 4.2, 0),
 				Vector3.new(geo.CanBasePos.X, 4.2, lateralZ)
 			)
 		end
 
-		tumbangPower01 = 0.5 - 0.5 * math.cos(tumbangClock * 3.4)
+		tumbangPower01 = 0.5 - 0.5 * math.cos(tumbangClock * 3.2)
 		hud:updateMinigameMeter({
-			label = "THROW POWER",
+			label = "THROW POWER • " .. lineBadge,
 			value01 = tumbangPower01,
 			showNeedle = true,
-			sweetSpotStart = 0.36,
-			sweetSpotEnd = 0.76,
+			sweetSpotStart = 0.28,
+			sweetSpotEnd = 0.82,
 			scoreText = "Streak: " .. tostring(tumbangStreak),
 			actionText = "THROW TSINELAS! [SPACE]",
 		})
+	elseif tumbangStage == "Windup" then
+		-- 0.2s exaggerated backward arm windup + torso twist before releasing the tsinelas
+		tumbangWindupT += dt
+		local w = math.clamp(tumbangWindupT / 0.2, 0, 1)
+		applyCharacterPose(char, {
+			torsoYaw = math.rad(-42 * w),
+			rightArmPitch = math.rad(-75 * w),
+			leftArmPitch = math.rad(48 * w),
+		})
+		if tumbangWindupT >= 0.2 then
+			tumbangStage = "Flying"
+			tumbangFlightT = 0
+			triggerFovPop(5.5)
+
+			local lateralZ = (tumbangAim01 - 0.5) * 12
+			local distX = (distToCan - 7) + tumbangPower01 * 14 -- Scales cleanly with unlocked throw line!
+			tumbangStartPos = Vector3.new(lineX, 5.2, 0)
+			tumbangEndPos = Vector3.new(lineX + distX, 2.5, lateralZ)
+
+			local isGold = shopState.owned["GoldenTsinelas"] == true
+			local slipper = Instance.new("Part")
+			slipper.Name = "FlyingTsinelas"
+			slipper.Size = Vector3.new(3.2, 0.6, 1.5)
+			slipper.Color = if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue
+			slipper.Material = Enum.Material.Neon
+			slipper.Anchored = true
+			slipper.CanCollide = false
+			slipper.CFrame = CFrame.new(tumbangStartPos)
+			slipper.Parent = vfxFolder
+
+			local att0 = Instance.new("Attachment")
+			att0.Position = Vector3.new(0, 0.25, -0.65)
+			att0.Parent = slipper
+			local att1 = Instance.new("Attachment")
+			att1.Position = Vector3.new(0, -0.25, 0.65)
+			att1.Parent = slipper
+			local trail = Instance.new("Trail")
+			trail.Attachment0 = att0
+			trail.Attachment1 = att1
+			trail.Lifetime = 0.45
+			trail.LightEmission = 1
+			trail.Color = ColorSequence.new(
+				if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue,
+				GameConfig.Colors.White
+			)
+			trail.Transparency = NumberSequence.new(0.05, 1)
+			trail.Parent = slipper
+
+			tumbangSlipper = slipper
+		end
 	elseif tumbangStage == "Flying" then
 		tumbangFlightT += dt * 1.9
 		local t = math.clamp(tumbangFlightT, 0, 1)
+		-- Follow-through pose on release
+		applyCharacterPose(char, {
+			torsoYaw = math.rad(28 * (1 - t)),
+			rightArmPitch = math.rad(115 * (1 - t)),
+		})
 		local arcY = math.sin(t * math.pi) * 6.5
 		local pos = tumbangStartPos:Lerp(tumbangEndPos, t) + Vector3.new(0, arcY, 0)
 		if tumbangSlipper then
@@ -1056,26 +1401,34 @@ local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera
 			local dz = tumbangEndPos.Z - canCenter.Z
 			local hitDist = math.sqrt(dx * dx + dz * dz)
 
-			if hitDist <= 6.2 then
+			local token = sessionToken
+			if hitDist <= 7.2 then
 				tumbangStreak += 1
-				triggerFovPop(8.5)
+				triggerFovPop(9.5)
 				tumbangCanTumbling = true
 				tumbangCanPos = canCenter
-				tumbangCanVel = Vector3.new(26, 20, (tumbangAim01 - 0.5) * 16)
+				tumbangCanVel = Vector3.new(30, 24, (tumbangAim01 - 0.5) * 18)
 				tumbangCanRot = Vector3.zero
-				spawnAirRing(canCenter, GameConfig.Colors.SkyBlue, 2.0, 11.0)
-				local hitBurstCount = if tumbangStreak >= 3 then 18 else 9
-				spawnBurst(canCenter, hitBurstCount, { GameConfig.Colors.SunYellow, GameConfig.Colors.SkyBlue, GameConfig.Colors.White }, 20)
+				-- Stage 2: radial impact burst first, then separated rising "+Php X" 0.16s later
+				spawnAirRing(canCenter, GameConfig.Colors.SkyBlue, 2.2, 13.5, 0.42)
+				local hitBurstCount = if tumbangStreak >= 3 then 18 else 12
+				spawnBurst(canCenter, hitBurstCount, { GameConfig.Colors.SunYellow, GameConfig.Colors.SkyBlue, GameConfig.Colors.White }, 24, 1.0, 1.3)
 
-				local reward = GameConfig.Minigames.TumbangPreso.baseReward + (tumbangStreak - 1) * 8
-				awardPlayerBarya("TumbangPreso", reward, "CAN HIT! x" .. tostring(tumbangStreak), tumbangStreak, canCenter)
+				local basePay = GameConfig.Minigames.TumbangPreso.baseReward + (tumbangStreak - 1) * 8
+				local multipliedPay = math.floor(basePay * activeThrowLine.multiplier + 0.5)
+				local streakNow = tumbangStreak
+				task.delay(0.16, function()
+					if sessionToken ~= token or activeGame ~= "TumbangPreso" then
+						return
+					end
+					awardPlayerBarya("TumbangPreso", multipliedPay, "CAN HIT! x" .. tostring(streakNow), streakNow, canCenter)
+				end)
 			else
 				tumbangStreak = 0
 				hud:showToast("MISSED THE CAN! TRY AGAIN!", GameConfig.Colors.FiestaRed)
 			end
 
-			local token = sessionToken
-			task.delay(1.0, function()
+			task.delay(1.05, function()
 				if sessionToken ~= token or activeGame ~= "TumbangPreso" then
 					return
 				end
@@ -1094,7 +1447,7 @@ local function stepTumbangPreso(dt: number, hum: Humanoid, hrp: BasePart, camera
 	ensureThirdPersonCamera(camera, hum, Vector3.new(1.8, 1.8, 0), dt)
 end
 
-local function stepLuksongTinik(dt: number, hum: Humanoid, hrp: BasePart, camera: Camera?)
+local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: BasePart, camera: Camera?)
 	if activeGame ~= "LuksongTinik" then
 		return
 	end
@@ -1215,11 +1568,37 @@ local function stepLuksongTinik(dt: number, hum: Humanoid, hrp: BasePart, camera
 	local baseCF = CFrame.lookAt(pos, Vector3.new(geo.LaneEndX - 10, pos.Y, geo.LaneZ))
 	if luksongClipped then
 		hrp.CFrame = baseCF * CFrame.Angles(math.rad(28), luksongSpin, math.rad(16))
+		applyCharacterPose(char, { rightArmPitch = math.rad(140), leftArmPitch = math.rad(140) })
 	elseif luksongJumped then
 		local airPitch = math.clamp(luksongVy * 0.015, -0.32, 0.36)
 		hrp.CFrame = baseCF * CFrame.Angles(airPitch, 0, 0)
+		-- Exaggerated tucked-leg apex pose over the 3D Tinik hurdle!
+		applyCharacterPose(char, {
+			torsoPitch = math.rad(-14),
+			rightArmPitch = math.rad(135),
+			leftArmPitch = math.rad(135),
+			hipBend = math.rad(72),
+			kneeBend = math.rad(-68),
+		})
 	else
 		hrp.CFrame = baseCF * CFrame.Angles(math.rad(-10), 0, 0)
+		-- Knee-bend anticipation right as the runner enters the takeoff zone
+		local distToBar = luksongX - geo.BarX
+		if distToBar > 0 and distToBar <= 11 then
+			applyCharacterPose(char, {
+				torsoPitch = math.rad(-20),
+				rightArmPitch = math.rad(-42),
+				leftArmPitch = math.rad(-42),
+				hipBend = math.rad(38),
+				kneeBend = math.rad(-44),
+			})
+		else
+			local stride = math.sin(luksongSprintClock * 16)
+			applyCharacterPose(char, {
+				rightArmPitch = math.rad(stride * 55),
+				leftArmPitch = math.rad(-stride * 55),
+			})
+		end
 	end
 
 	local desiredOffset = Vector3.new(0, 2.2 + barHeight * 0.25, 2.5)
@@ -1237,8 +1616,12 @@ local function stepLuksongTinik(dt: number, hum: Humanoid, hrp: BasePart, camera
 	})
 end
 
-local function stepHampasPalayok(dt: number, hum: Humanoid, hrp: BasePart, camera: Camera?)
+local function stepHampasPalayok(dt: number, char: Model?, hum: Humanoid, hrp: BasePart, camera: Camera?)
 	local geo = GameConfig.ZoneGeometry.HampasPalayok
+	if os.clock() < palayokHitStopUntil then
+		ensureThirdPersonCamera(camera, hum, Vector3.new(1.5, 2.2, 0), dt)
+		return
+	end
 	palayokClock += dt
 	if palayokCooldown > 0 then
 		palayokCooldown = math.max(0, palayokCooldown - dt)
@@ -1280,6 +1663,22 @@ local function stepHampasPalayok(dt: number, hum: Humanoid, hrp: BasePart, camer
 		palayokStick.CFrame = CFrame.new(base) * CFrame.Angles(0, swingYaw, 0) * CFrame.new(0, 0, 3.6)
 	end
 
+	-- Exaggerated overhead striking arm raise before swinging through the pot
+	if palayokSwingAnim > 0 then
+		local swingThrough = 1 - palayokSwingAnim
+		applyCharacterPose(char, {
+			torsoYaw = math.rad(-30 + swingThrough * 72),
+			rightArmPitch = math.rad(155 - swingThrough * 140),
+			leftArmPitch = math.rad(125 - swingThrough * 105),
+		})
+	else
+		applyCharacterPose(char, {
+			torsoYaw = math.rad(-18),
+			rightArmPitch = math.rad(155),
+			leftArmPitch = math.rad(130),
+		})
+	end
+
 	ensureThirdPersonCamera(camera, hum, Vector3.new(1.5, 2.2, 0), dt)
 
 	local needle01 = 0.5 + (palayokAngle / 0.72) * 0.5
@@ -1299,7 +1698,7 @@ end
 -- PLAZA PAD DETECTION
 -- ============================================================================
 local function checkPlazaPads()
-	if activeGame or isExiting then
+	if activeGame or inTraining or isExiting then
 		return
 	end
 	local _, _, hrp = getCharParts()
@@ -1310,29 +1709,44 @@ local function checkPlazaPads()
 	local now = os.clock()
 	local pos = hrp.Position
 
-	-- Check Sari-Sari Store Pad
-	local shopPos = GameConfig.Plaza.ShopPadPos
+	-- Check Training Corner Pad (auto-enters practice training mode on step!)
+	if now >= trainingCooldownUntil then
+		local trainPadPart = getWorldBoothPart("TrainingCorner", "EntryPad")
+		local trainPos = if trainPadPart then trainPadPart.Position else GameConfig.ZoneGeometry.TrainingCorner.PadPos
+		local tdx = pos.X - trainPos.X
+		local tdz = pos.Z - trainPos.Z
+		if (tdx * tdx + tdz * tdz) <= 92 and math.abs(pos.Y - trainPos.Y) < 8 then
+			enterTraining()
+			return
+		end
+	end
+
+	-- Check Sari-Sari Store Pad (generous ~9.5-stud horizontal radius)
+	local shopPadPart = getWorldBoothPart("SariSariStore", "ShopPad")
+	local shopPos = if shopPadPart then shopPadPart.Position else GameConfig.Plaza.ShopPadPos
 	local sdx = pos.X - shopPos.X
 	local sdz = pos.Z - shopPos.Z
-	if (sdx * sdx + sdz * sdz) <= 22 and math.abs(pos.Y - shopPos.Y) < 6 then
+	if (sdx * sdx + sdz * sdz) <= 92 and math.abs(pos.Y - shopPos.Y) < 8 then
 		if now > shopPadCooldown then
 			shopPadCooldown = now + 2.5
 			hud:setShopOpen(true)
 		end
 	end
 
-	-- Check 4 Minigame Entry Pads (NO auto-start; respect per-minigame exitCooldownUntil)
+	-- Check 4 Minigame Entry Pads (generous ~10-13 stud walk-on radius; NO auto-start)
 	local closestNearby: MinigameId? = nil
 	local closestDistSq = 180
 	for _, id in ipairs(GameConfig.MinigameOrder) do
 		local cooldownUntil = exitCooldownUntil[id] or 0
 		if now >= cooldownUntil then
 			local def = GameConfig.Minigames[id]
-			local dx = pos.X - def.entryPadPos.X
-			local dz = pos.Z - def.entryPadPos.Z
+			local padPart = getWorldBoothPart(id, "EntryPad")
+			local padPos = if padPart then padPart.Position else def.entryPadPos
+			local dx = pos.X - padPos.X
+			local dz = pos.Z - padPos.Z
 			local distSq = dx * dx + dz * dz
 
-			if distSq <= closestDistSq and math.abs(pos.Y - def.entryPadPos.Y) < 8 then
+			if distSq <= closestDistSq and math.abs(pos.Y - padPos.Y) < 8 then
 				closestDistSq = distSq
 				closestNearby = id
 			end
@@ -1355,9 +1769,21 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 	if typeof(data) ~= "table" then
 		return
 	end
-	local payload = data :: { barya: number?, owned: { [string]: boolean }?, equipped: { [string]: boolean }? }
+	local payload = data :: {
+		barya: number?,
+		throwPower: number?,
+		owned: { [string]: boolean }?,
+		equipped: { [string]: boolean }?,
+	}
 	if typeof(payload.barya) == "number" then
 		shopState.barya = payload.barya
+	end
+	if typeof(payload.throwPower) == "number" then
+		shopState.throwPower = payload.throwPower
+		updateThrowLineVisuals()
+		if inTraining then
+			hud:updateTrainingUI(payload.throwPower)
+		end
 	end
 	if typeof(payload.owned) == "table" then
 		shopState.owned = payload.owned
@@ -1370,7 +1796,18 @@ end)
 
 hud:onActionPressed(handleMinigameAction)
 hud:onExitPressed(exitMinigame)
+hud:onLeaveTrainingPressed(exitTraining)
+hud:onTrainingBonusClicked(function()
+	if inTraining then
+		trainBonusVisible = false
+		launchTrainingThrow(true)
+	end
+end)
 hud:onPlazaPressed(function()
+	if inTraining then
+		exitTraining()
+		return
+	end
 	if activeGame then
 		exitMinigame()
 		return
@@ -1430,7 +1867,11 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		return
 	end
 
-	if activeGame then
+	if inTraining then
+		if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
+			exitTraining()
+		end
+	elseif activeGame then
 		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.Return then
 			handleMinigameAction()
 		elseif input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
@@ -1486,12 +1927,22 @@ end)
 
 	RunService.RenderStepped:Connect(function(dt: number)
 		local clampedDt = math.min(dt, 0.05)
+		if inTraining then
+			local char, hum, hrp = getCharParts()
+			if not hum or not hrp then
+				exitTraining()
+				return
+			end
+			stepTraining(clampedDt, char, hum, hrp, Workspace.CurrentCamera)
+			return
+		end
+
 		if not activeGame then
 			checkPlazaPads()
 			return
 		end
 
-		local _, hum, hrp = getCharParts()
+		local char, hum, hrp = getCharParts()
 		if not hum or not hrp then
 			exitMinigame()
 			return
@@ -1499,13 +1950,13 @@ end)
 
 		local camera = Workspace.CurrentCamera
 		if activeGame == "PaloSebo" then
-			stepPaloSebo(clampedDt, hum, hrp, camera)
+			stepPaloSebo(clampedDt, char, hum, hrp, camera)
 		elseif activeGame == "TumbangPreso" then
-			stepTumbangPreso(clampedDt, hum, hrp, camera)
+			stepTumbangPreso(clampedDt, char, hum, hrp, camera)
 		elseif activeGame == "LuksongTinik" then
-			stepLuksongTinik(clampedDt, hum, hrp, camera)
+			stepLuksongTinik(clampedDt, char, hum, hrp, camera)
 		elseif activeGame == "HampasPalayok" then
-			stepHampasPalayok(clampedDt, hum, hrp, camera)
+			stepHampasPalayok(clampedDt, char, hum, hrp, camera)
 		end
 	end)
 end
