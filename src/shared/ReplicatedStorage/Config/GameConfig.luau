@@ -129,7 +129,7 @@ GameConfig.RarityOrder = {
 	"Celestial",
 } :: { RarityTier }
 
-local shopBoothPos = Vector3.new(38, 2, -36)
+local shopBoothPos = Vector3.new(50, 2, -46)
 local shopOriginCFrame = CFrame.lookAt(shopBoothPos, Vector3.new(0, shopBoothPos.Y, 0))
 local shopPadCFrame = shopOriginCFrame * CFrame.new(0, 0.3, -9.2)
 

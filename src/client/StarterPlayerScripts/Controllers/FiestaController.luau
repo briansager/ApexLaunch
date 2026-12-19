@@ -1,7 +1,8 @@
 --!strict
 --[=[
-	FiestaController.client.luau
-	Client hub & minigame controller for the Barangay Fiesta Hub ("Laro ng Lahi"):
+	FiestaController.luau
+	Client hub & minigame controller ModuleScript for the Barangay Fiesta Hub ("Laro ng Lahi"):
+	- Exported start() invoked once by ClientBootstrap.client.luau
 	- Free plaza exploration with glowing Entry Pads & Sari-Sari Store pad
 	- 4 playable 3D traditional Filipino minigames:
 	  1. Palo Sebo (greased bamboo pole climb)
@@ -17,28 +18,30 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
-local localPlayer = Players.LocalPlayer
-if not localPlayer then
-	return
-end
-
--- Single-execution guard (prevents duplicate HUD/input handlers under Client RunContext Script Sync)
-if localPlayer:GetAttribute("FiestaControllerInitialized") then
-	warn("[FiestaController] Duplicate client instance detected; skipping duplicate initialization.")
-	return
-end
-localPlayer:SetAttribute("FiestaControllerInitialized", true)
-
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
 local FiestaHUD = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("FiestaHUD"))
 
-local Remotes = ReplicatedStorage:WaitForChild("Remotes")
-local AwardBarya = Remotes:WaitForChild("AwardBarya") :: RemoteEvent
-local BuyItem = Remotes:WaitForChild("BuyItem") :: RemoteFunction
-local SyncData = Remotes:WaitForChild("SyncData") :: RemoteEvent
-
 type MinigameId = GameConfig.MinigameId
 type ShopItemId = GameConfig.ShopItemId
+
+local FiestaController = {}
+local started = false
+
+function FiestaController.start()
+	local localPlayer = Players.LocalPlayer
+	if not localPlayer then
+		return
+	end
+	if started or localPlayer:GetAttribute("FiestaControllerInitialized") then
+		return
+	end
+	started = true
+	localPlayer:SetAttribute("FiestaControllerInitialized", true)
+
+	local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+	local AwardBarya = Remotes:WaitForChild("AwardBarya") :: RemoteEvent
+	local BuyItem = Remotes:WaitForChild("BuyItem") :: RemoteFunction
+	local SyncData = Remotes:WaitForChild("SyncData") :: RemoteEvent
 
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 for _, oldName in ipairs({ "BarangayFiestaHUD", "ApexLaunchHUD" }) do
@@ -79,6 +82,46 @@ type SavedMovementState = {
 local DEFAULT_FOV = 70
 local savedMovementState: SavedMovementState? = nil
 local fovPopOffset = 0
+local hiddenBoothBillboards: { BillboardGui } = {}
+
+local function restoreHiddenBoothBillboards()
+	for _, bb in ipairs(hiddenBoothBillboards) do
+		if bb.Parent then
+			bb.Enabled = true
+		end
+	end
+	table.clear(hiddenBoothBillboards)
+end
+
+local function hideActiveBoothBillboards(boothId: MinigameId)
+	restoreHiddenBoothBillboards()
+	local world = Workspace:FindFirstChild("BarangayWorld")
+	if not world then
+		return
+	end
+	local boothFolder = world:FindFirstChild(boothId)
+	if boothFolder then
+		for _, desc in ipairs(boothFolder:GetDescendants()) do
+			if desc:IsA("BillboardGui") and desc.Enabled then
+				desc.Enabled = false
+				table.insert(hiddenBoothBillboards, desc)
+			end
+		end
+	end
+	-- Also hide the hero "Walk here to play!" billboard while playing Tumbang Preso
+	if boothId == "TumbangPreso" then
+		local plaza = world:FindFirstChild("Plaza")
+		local pulseRing = if plaza then plaza:FindFirstChild("HeroPulseRing") else nil
+		if pulseRing then
+			for _, desc in ipairs(pulseRing:GetDescendants()) do
+				if desc:IsA("BillboardGui") and desc.Enabled then
+					desc.Enabled = false
+					table.insert(hiddenBoothBillboards, desc)
+				end
+			end
+		end
+	end
+end
 
 -- Temporary client VFX folder for flying tsinelas, confetti, shards, sticks
 local vfxFolder = Instance.new("Folder")
@@ -493,6 +536,7 @@ local function exitMinigame()
 	palayokSwingAnim = 0
 
 	clearClientVFX()
+	restoreHiddenBoothBillboards()
 	resetTinCanTransform()
 	updateLuksongBarHeight()
 	updatePalayokVisual(0, true)
@@ -592,6 +636,7 @@ local function enterMinigame(id: MinigameId)
 	activeGame = id
 	fovPopOffset = 0
 	clearClientVFX()
+	hideActiveBoothBillboards(id)
 
 	savedMovementState = {
 		walkSpeed = hum.WalkSpeed,
@@ -1402,27 +1447,67 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	end
 end)
 
-RunService.RenderStepped:Connect(function(dt: number)
-	local clampedDt = math.min(dt, 0.05)
-	if not activeGame then
-		checkPlazaPads()
-		return
+	local function alignSpawnCameraToHeroBooth(char: Model)
+		if activeGame then
+			return
+		end
+		local hrpInst = char:WaitForChild("HumanoidRootPart", 5)
+		local hum = char:WaitForChild("Humanoid", 5)
+		if not hrpInst or not hrpInst:IsA("BasePart") or not hum or not hum:IsA("Humanoid") then
+			return
+		end
+		-- Wait one frame after character load so Roblox's default camera module has initialized
+		RunService.RenderStepped:Wait()
+		if activeGame then
+			return
+		end
+		local camera = Workspace.CurrentCamera
+		if not camera then
+			return
+		end
+		local heroPad = GameConfig.Minigames.TumbangPreso.entryPadPos
+		local flatPos = hrpInst.Position
+		local lookTarget = Vector3.new(heroPad.X, flatPos.Y, heroPad.Z)
+		local dir = lookTarget - flatPos
+		local forward = if dir.Magnitude > 0.1 then dir.Unit else Vector3.new(1, 0, 0)
+		local camPos = flatPos - forward * 14 + Vector3.new(0, 5.5, 0)
+		camera.CameraType = Enum.CameraType.Custom
+		camera.CameraSubject = hum
+		camera.FieldOfView = DEFAULT_FOV
+		camera.CFrame = CFrame.lookAt(camPos, lookTarget + Vector3.new(0, 1.5, 0))
 	end
 
-	local _, hum, hrp = getCharParts()
-	if not hum or not hrp then
-		exitMinigame()
-		return
+	localPlayer.CharacterAdded:Connect(function(char: Model)
+		task.spawn(alignSpawnCameraToHeroBooth, char)
+	end)
+	if localPlayer.Character then
+		task.spawn(alignSpawnCameraToHeroBooth, localPlayer.Character)
 	end
 
-	local camera = Workspace.CurrentCamera
-	if activeGame == "PaloSebo" then
-		stepPaloSebo(clampedDt, hum, hrp, camera)
-	elseif activeGame == "TumbangPreso" then
-		stepTumbangPreso(clampedDt, hum, hrp, camera)
-	elseif activeGame == "LuksongTinik" then
-		stepLuksongTinik(clampedDt, hum, hrp, camera)
-	elseif activeGame == "HampasPalayok" then
-		stepHampasPalayok(clampedDt, hum, hrp, camera)
-	end
-end)
+	RunService.RenderStepped:Connect(function(dt: number)
+		local clampedDt = math.min(dt, 0.05)
+		if not activeGame then
+			checkPlazaPads()
+			return
+		end
+
+		local _, hum, hrp = getCharParts()
+		if not hum or not hrp then
+			exitMinigame()
+			return
+		end
+
+		local camera = Workspace.CurrentCamera
+		if activeGame == "PaloSebo" then
+			stepPaloSebo(clampedDt, hum, hrp, camera)
+		elseif activeGame == "TumbangPreso" then
+			stepTumbangPreso(clampedDt, hum, hrp, camera)
+		elseif activeGame == "LuksongTinik" then
+			stepLuksongTinik(clampedDt, hum, hrp, camera)
+		elseif activeGame == "HampasPalayok" then
+			stepHampasPalayok(clampedDt, hum, hrp, camera)
+		end
+	end)
+end
+
+return FiestaController

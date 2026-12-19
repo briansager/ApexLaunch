@@ -736,15 +736,15 @@ local function buildCoveredCourtAndGround(root: Folder)
 	buildWoodenBleachers(plazaFolder, Vector3.new(22, 2, 28.5), 22, -1)
 	buildWoodenBleachers(plazaFolder, Vector3.new(-22, 2, -28.5), 22, 1)
 
-	-- Classic SpawnLocation oriented to frame the hero Tumbang Preso booth ~17 studs ahead
+	-- Classic SpawnLocation oriented directly toward TumbangPreso EntryPadPos (44, 0)
 	local spawnPos = GameConfig.Plaza.SpawnPos
-	local heroTarget = GameConfig.ZoneGeometry.TumbangPreso.CanBasePos
+	local heroPad = GameConfig.Minigames.TumbangPreso.entryPadPos
 	local spawnLoc = Instance.new("SpawnLocation")
 	spawnLoc.Name = "PlazaSpawn"
 	spawnLoc.Size = Vector3.new(8, 0.45, 8)
 	spawnLoc.CFrame = CFrame.lookAt(
 		Vector3.new(spawnPos.X, 2.55, spawnPos.Z),
-		Vector3.new(heroTarget.X, 2.55, heroTarget.Z)
+		Vector3.new(heroPad.X, 2.55, heroPad.Z)
 	)
 	spawnLoc.Color = C.FiestaRed
 	spawnLoc.Material = Enum.Material.Plastic
@@ -1783,9 +1783,9 @@ local function buildNeighborhoodAndStreets(root: Folder)
 
 	-- 12 Classic Filipino Houses & Bahay na Bato homes clustered tightly along the court perimeter streets
 	local houseSpecs: { { pos: Vector3, lookAt: Vector3, wall: Color3, roof: Color3, bahay: boolean } } = {
-		-- Behind Sari-Sari Store / North-East court corner
-		{ pos = Vector3.new(60, 2, -52), lookAt = Vector3.new(28, 2, -24), wall = Color3.fromRGB(255, 224, 150), roof = C.FiestaRed, bahay = true },
-		{ pos = Vector3.new(82, 2, -46), lookAt = Vector3.new(48, 2, -22), wall = Color3.fromRGB(165, 224, 245), roof = C.CourtBlue, bahay = false },
+		-- Behind Sari-Sari Store / North-East court corner (clear of Store at (50, 2, -46))
+		{ pos = Vector3.new(68, 2, -62), lookAt = Vector3.new(34, 2, -30), wall = Color3.fromRGB(255, 224, 150), roof = C.FiestaRed, bahay = true },
+		{ pos = Vector3.new(88, 2, -52), lookAt = Vector3.new(52, 2, -26), wall = Color3.fromRGB(165, 224, 245), roof = C.CourtBlue, bahay = false },
 		-- East & West flanks framing Tumbang Preso & Luksong Tinik closely
 		{ pos = Vector3.new(84, 2, -24), lookAt = Vector3.new(46, 2, -24), wall = Color3.fromRGB(255, 192, 174), roof = Color3.fromRGB(160, 62, 52), bahay = false },
 		{ pos = Vector3.new(84, 2, 26), lookAt = Vector3.new(46, 2, 26), wall = Color3.fromRGB(186, 236, 186), roof = C.CourtBlue, bahay = true },
@@ -1814,7 +1814,7 @@ local function buildNeighborhoodAndStreets(root: Folder)
 	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(-26, 2, -60), Vector3.new(-22, 2, -36)), "SAMALAMIG!", C.SkyBlue)
 
 	-- 4 Parked Stylized Barangay Tricycles close to the court perimeter
-	buildTricycle(streetFolder, CFrame.new(52, 2, -38) * CFrame.Angles(0, math.rad(-25), 0), C.FiestaRed)
+	buildTricycle(streetFolder, CFrame.new(58, 2, -34) * CFrame.Angles(0, math.rad(-25), 0), C.FiestaRed)
 	buildTricycle(streetFolder, CFrame.new(-48, 2, 28) * CFrame.Angles(0, math.rad(42), 0), C.SkyBlue)
 	buildTricycle(streetFolder, CFrame.new(48, 2, 34) * CFrame.Angles(0, math.rad(-48), 0), C.LeafGreen)
 	buildTricycle(streetFolder, CFrame.new(24, 2, -74) * CFrame.Angles(0, math.rad(88), 0), C.SunYellow)
@@ -2785,7 +2785,7 @@ local function buildRichBarangayProps(root: Folder)
 	end
 
 	-- 2. Stacked Wooden Fiesta Crates near Sari-Sari Store, stage, and food stalls
-	buildWoodenCrateStack(propsFolder, CFrame.new(52, 2, -40) * CFrame.Angles(0, math.rad(22), 0))
+	buildWoodenCrateStack(propsFolder, CFrame.new(59, 2, -42) * CFrame.Angles(0, math.rad(22), 0))
 	buildWoodenCrateStack(propsFolder, CFrame.new(-74, 2, -56) * CFrame.Angles(0, math.rad(-35), 0))
 	buildWoodenCrateStack(propsFolder, CFrame.new(-56, 2, 48) * CFrame.Angles(0, math.rad(15), 0))
 	buildWoodenCrateStack(propsFolder, CFrame.new(56, 2, 48) * CFrame.Angles(0, math.rad(-20), 0))
