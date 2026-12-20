@@ -109,6 +109,24 @@ export type TrophySetDef = {
 	trophyIds: { TrophyId },
 }
 
+export type ResidentialLotDef = {
+	id: number,
+	label: string,
+	originPos: Vector3,
+	lookAtPos: Vector3,
+	lotSize: Vector3,
+}
+
+export type BahayStageDef = {
+	stage: number,
+	name: string,
+	cost: number,
+	pedestalSlots: number,
+	basePhpPerMin: number,
+	summary: string,
+	accentColor: Color3,
+}
+
 local GameConfig = {}
 
 GameConfig.GameTitle = "BARANGAY FIESTA!"
@@ -666,6 +684,103 @@ function GameConfig.computeSetBonus(ownedTrophies: { [string]: unknown }): numbe
 		end
 	end
 	return math.min(totalBonus, 0.30)
+end
+
+-- ============================================================================
+-- MILESTONE 6: PERSONAL RESIDENTIAL BAHAY LOTS & 4-STAGE HOUSE CONSTRUCTION
+-- ============================================================================
+GameConfig.LotStorageMaxMinutes = 15
+
+GameConfig.BahayStages = {
+	{
+		stage = 1,
+		name = "Bahay Kubo",
+		cost = 0,
+		pedestalSlots = 2,
+		basePhpPerMin = 4,
+		summary = "Bamboo walls, nipa roof, wooden steps, 2 yard pedestals",
+		accentColor = Color3.fromRGB(163, 190, 76),
+	},
+	{
+		stage = 2,
+		name = "Painted Concrete House",
+		cost = 400,
+		pedestalSlots = 4,
+		basePhpPerMin = 10,
+		summary = "Pastel walls, metal roof, tiled porch, flower boxes, 4 yard pedestals",
+		accentColor = Color3.fromRGB(56, 189, 248),
+	},
+	{
+		stage = 3,
+		name = "2-Story Bahay na Bato",
+		cost = 1200,
+		pedestalSlots = 6,
+		basePhpPerMin = 20,
+		summary = "Stone lower level, timber upper floor, capiz windows, balcony, 6 yard pedestals",
+		accentColor = Color3.fromRGB(255, 209, 42),
+	},
+	{
+		stage = 4,
+		name = "Fiesta Mansion",
+		cost = 3000,
+		pedestalSlots = 8,
+		basePhpPerMin = 35,
+		summary = "Decorated courtyard, grand balcony, glowing parols & banderitas, 8 yard pedestals",
+		accentColor = Color3.fromRGB(239, 68, 68),
+	},
+} :: { BahayStageDef }
+
+GameConfig.ResidentialLots = {
+	{
+		id = 1,
+		label = "LOT 01",
+		originPos = Vector3.new(-64, 2, 116),
+		lookAtPos = Vector3.new(-64, 2, 80),
+		lotSize = Vector3.new(34, 0.4, 28),
+	},
+	{
+		id = 2,
+		label = "LOT 02",
+		originPos = Vector3.new(0, 2, 116),
+		lookAtPos = Vector3.new(0, 2, 80),
+		lotSize = Vector3.new(34, 0.4, 28),
+	},
+	{
+		id = 3,
+		label = "LOT 03",
+		originPos = Vector3.new(64, 2, 116),
+		lookAtPos = Vector3.new(64, 2, 80),
+		lotSize = Vector3.new(34, 0.4, 28),
+	},
+	{
+		id = 4,
+		label = "LOT 04",
+		originPos = Vector3.new(126, 2, -32),
+		lookAtPos = Vector3.new(90, 2, -32),
+		lotSize = Vector3.new(34, 0.4, 28),
+	},
+	{
+		id = 5,
+		label = "LOT 05",
+		originPos = Vector3.new(126, 2, 32),
+		lookAtPos = Vector3.new(90, 2, 32),
+		lotSize = Vector3.new(34, 0.4, 28),
+	},
+	{
+		id = 6,
+		label = "LOT 06",
+		originPos = Vector3.new(-126, 2, 32),
+		lookAtPos = Vector3.new(-90, 2, 32),
+		lotSize = Vector3.new(34, 0.4, 28),
+	},
+} :: { ResidentialLotDef }
+
+function GameConfig.getBahayStage(stage: number): BahayStageDef?
+	return GameConfig.BahayStages[stage]
+end
+
+function GameConfig.getResidentialLot(lotId: number): ResidentialLotDef?
+	return GameConfig.ResidentialLots[lotId]
 end
 
 function GameConfig.getShopItem(itemId: string): ShopItemDef?

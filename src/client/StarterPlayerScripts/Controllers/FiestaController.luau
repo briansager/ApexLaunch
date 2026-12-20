@@ -49,6 +49,9 @@ function FiestaController.start()
 	local EquipTrophy = Remotes:WaitForChild("EquipTrophy") :: RemoteEvent
 	local PlaceTrophy = Remotes:WaitForChild("PlaceTrophy") :: RemoteEvent
 	local MythicAnnouncement = Remotes:WaitForChild("MythicAnnouncement") :: RemoteEvent
+	local UpgradeBahay = Remotes:WaitForChild("UpgradeBahay") :: RemoteEvent
+	local CollectLotIncome = Remotes:WaitForChild("CollectLotIncome") :: RemoteEvent
+	local PlaceLotTrophy = Remotes:WaitForChild("PlaceLotTrophy") :: RemoteEvent
 
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 for _, oldName in ipairs({ "BarangayFiestaHUD", "ApexLaunchHUD" }) do
@@ -67,6 +70,10 @@ local shopState: FiestaHUD.ShopState = {
 	equipped = {},
 	trophies = {},
 	equippedTrophy = nil,
+	lotId = nil,
+	houseStage = 1,
+	lotStoredPhp = 0,
+	lotPhpPerMin = 0,
 }
 hud:updateShopState(shopState)
 
@@ -75,6 +82,9 @@ local activeGame: MinigameId? = nil
 local nearbyGame: MinigameId? = nil
 local nearbyGacha = false
 local nearbyPedestalIndex: number? = nil
+local nearbyLotUpgrade = false
+local nearbyLotCollect = false
+local nearbyLotPedestalSlot: number? = nil
 local pedestalCursor = 0
 local wasCarryingTrophy = false
 local padLockUntil = 0
@@ -1759,6 +1769,53 @@ local function checkPlazaPads()
 		end
 	end
 
+	-- Check Player's Own Residential Bahay Lot Pads (UpgradePad, CollectPad, unlocked LotPedestal_1..8)
+	nearbyLotUpgrade = false
+	nearbyLotCollect = false
+	local foundLotPedestal: number? = nil
+	if shopState.lotId then
+		local world = Workspace:FindFirstChild("BarangayWorld")
+		local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
+		local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(shopState.lotId)) else nil
+		if myLot then
+			local upPad = myLot:FindFirstChild("UpgradePad")
+			if upPad and upPad:IsA("BasePart") then
+				local udx = pos.X - upPad.Position.X
+				local udz = pos.Z - upPad.Position.Z
+				if (udx * udx + udz * udz) <= 58 and math.abs(pos.Y - upPad.Position.Y) < 8 then
+					nearbyLotUpgrade = true
+				end
+			end
+			local colPad = myLot:FindFirstChild("CollectPad")
+			if colPad and colPad:IsA("BasePart") then
+				local cdx = pos.X - colPad.Position.X
+				local cdz = pos.Z - colPad.Position.Z
+				if (cdx * cdx + cdz * cdz) <= 58 and math.abs(pos.Y - colPad.Position.Y) < 8 then
+					nearbyLotCollect = true
+				end
+			end
+			if shopState.equippedTrophy then
+				local bestLotPedDistSq = 48
+				for slotIdx = 1, 8 do
+					local ped = myLot:FindFirstChild("LotPedestal_" .. tostring(slotIdx))
+					if ped and ped:GetAttribute("Unlocked") == true then
+						local pedBase = ped:FindFirstChild("PedestalBase")
+						if pedBase and pedBase:IsA("BasePart") then
+							local ldx = pos.X - pedBase.Position.X
+							local ldz = pos.Z - pedBase.Position.Z
+							local lDistSq = ldx * ldx + ldz * ldz
+							if lDistSq <= bestLotPedDistSq and math.abs(pos.Y - pedBase.Position.Y) < 8 then
+								bestLotPedDistSq = lDistSq
+								foundLotPedestal = slotIdx
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	nearbyLotPedestalSlot = foundLotPedestal
+
 	-- Check Showcase Trophy Pedestals (when carrying an equipped trophy)
 	local foundPedestal: number? = nil
 	if shopState.equippedTrophy then
@@ -1811,7 +1868,20 @@ local function checkPlazaPads()
 	end
 
 	nearbyGame = closestNearby
-	if foundPedestal and shopState.equippedTrophy and now >= padLockUntil then
+	if foundLotPedestal and shopState.equippedTrophy and now >= padLockUntil then
+		hud:setPlazaPrompt(nil, "PLACE TROPHY IN YARD #" .. tostring(foundLotPedestal) .. "! [E]")
+	elseif nearbyLotUpgrade and now >= padLockUntil then
+		local curStage = shopState.houseStage or 1
+		local nextStage = GameConfig.getBahayStage(curStage + 1)
+		if nextStage then
+			hud:setPlazaPrompt(nil, string.format("UPGRADE BAHAY (Php %d)! [E]", nextStage.cost))
+		else
+			hud:setPlazaPrompt(nil, "MAX STAGE: FIESTA MANSION!")
+		end
+	elseif nearbyLotCollect and now >= padLockUntil then
+		local stored = shopState.lotStoredPhp or 0
+		hud:setPlazaPrompt(nil, string.format("COLLECT Php %d! [E]", stored))
+	elseif foundPedestal and shopState.equippedTrophy and now >= padLockUntil then
 		hud:setPlazaPrompt(nil, "PLACE TROPHY ON PEDESTAL #" .. tostring(foundPedestal) .. "! [E]")
 	elseif nearbyGacha and now >= padLockUntil then
 		hud:setPlazaPrompt(nil, "SMASH GACHA PALAYOK! [E]")
@@ -1837,6 +1907,10 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 		equipped: { [string]: boolean }?,
 		trophies: { [string]: FiestaHUD.TrophyOwnedState }?,
 		equippedTrophy: string?,
+		lotId: number?,
+		houseStage: number?,
+		lotStoredPhp: number?,
+		lotPhpPerMin: number?,
 	}
 	if typeof(payload.barya) == "number" then
 		shopState.barya = payload.barya
@@ -1856,6 +1930,18 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 	end
 	if typeof(payload.trophies) == "table" then
 		shopState.trophies = payload.trophies
+	end
+	if typeof(payload.lotId) == "number" then
+		shopState.lotId = payload.lotId
+	end
+	if typeof(payload.houseStage) == "number" then
+		shopState.houseStage = payload.houseStage
+	end
+	if typeof(payload.lotStoredPhp) == "number" then
+		shopState.lotStoredPhp = payload.lotStoredPhp
+	end
+	if typeof(payload.lotPhpPerMin) == "number" then
+		shopState.lotPhpPerMin = payload.lotPhpPerMin
 	end
 	local prevTrophy = shopState.equippedTrophy
 	if typeof(payload.equippedTrophy) == "string" and payload.equippedTrophy ~= "" then
@@ -1946,6 +2032,101 @@ MythicAnnouncement.OnClientEvent:Connect(function(data: unknown)
 	)
 end)
 
+UpgradeBahay.OnClientEvent:Connect(function(data: unknown)
+	if typeof(data) ~= "table" then
+		return
+	end
+	local res = data :: {
+		ok: boolean?,
+		message: string?,
+		stage: number?,
+		stageName: string?,
+		lotId: number?,
+	}
+	if not res.ok then
+		if typeof(res.message) == "string" then
+			hud:showToast(res.message, GameConfig.Colors.FiestaRed)
+		end
+		return
+	end
+	local lotDef = if typeof(res.lotId) == "number" then GameConfig.getResidentialLot(res.lotId) else nil
+	local origin = if lotDef then (lotDef.originPos + Vector3.new(0, 7, 0)) else Vector3.new(0, 8, 0)
+	spawnBurst(origin, 22, {
+		GameConfig.Colors.SunYellow,
+		GameConfig.Colors.LeafGreen,
+		GameConfig.Colors.SkyBlue,
+		GameConfig.Colors.FiestaRed,
+	}, 28, 1.0, 1.4)
+	spawnAirRing(origin, GameConfig.Colors.LeafGreen, 4, 24, 0.5)
+	fovPopOffset = 8.5
+	hud:pulsePhpCounter()
+	local stageName = res.stageName or "NEW BAHAY"
+	hud:showToast("UPGRADED TO " .. string.upper(stageName) .. "!", GameConfig.Colors.LeafGreen)
+end)
+
+CollectLotIncome.OnClientEvent:Connect(function(data: unknown)
+	if typeof(data) ~= "table" then
+		return
+	end
+	local res = data :: {
+		ok: boolean?,
+		amount: number?,
+		lotId: number?,
+	}
+	local amount = res.amount or 0
+	if not res.ok or amount <= 0 then
+		hud:showToast("Gate chest is filling up! Check back soon.", GameConfig.Colors.SunYellow)
+		return
+	end
+
+	-- Spawn glowing golden coins rising from CollectPad toward the player
+	local _, _, hrp = getCharParts()
+	local startOrigin = if hrp then (hrp.Position + Vector3.new(0, -1.5, 0)) else Vector3.new(0, 4, 0)
+	if typeof(res.lotId) == "number" then
+		local world = Workspace:FindFirstChild("BarangayWorld")
+		local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
+		local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(res.lotId)) else nil
+		local colPad = if myLot then myLot:FindFirstChild("CollectPad") else nil
+		if colPad and colPad:IsA("BasePart") then
+			startOrigin = colPad.Position + Vector3.new(0, 1.0, 0)
+		end
+	end
+
+	for i = 1, 10 do
+		local coin = Instance.new("Part")
+		coin.Name = "GateGoldCoin"
+		coin.Shape = Enum.PartType.Cylinder
+		coin.Size = Vector3.new(0.28, 1.1, 1.1)
+		coin.Color = GameConfig.Colors.SunYellow
+		coin.Material = Enum.Material.Neon
+		coin.Anchored = true
+		coin.CanCollide = false
+		local angle = (i / 10) * math.pi * 2
+		local startPos = startOrigin + Vector3.new(math.cos(angle) * 1.8, 0.2 * (i % 3), math.sin(angle) * 1.8)
+		coin.CFrame = CFrame.new(startPos) * CFrame.Angles(0, angle, math.pi / 2)
+		coin.Parent = vfxFolder
+		Debris:AddItem(coin, 0.65)
+		task.spawn(function()
+			local elapsed = 0
+			local dur = 0.45 + (i % 3) * 0.06
+			while elapsed < dur and coin.Parent do
+				local dt = RunService.RenderStepped:Wait()
+				elapsed += dt
+				local t = math.clamp(elapsed / dur, 0, 1)
+				local _, _, curHrp = getCharParts()
+				local targetPos = if curHrp then (curHrp.Position + Vector3.new(0, 1.2, 0)) else (startPos + Vector3.new(0, 6, 0))
+				local arc = math.sin(t * math.pi) * 2.4
+				local posNow = startPos:Lerp(targetPos, t) + Vector3.new(0, arc, 0)
+				coin.CFrame = CFrame.new(posNow) * CFrame.Angles(0, angle + elapsed * 10, math.pi / 2)
+			end
+		end)
+	end
+
+	spawnFloatingTextCue(startOrigin + Vector3.new(0, 1.5, 0), "+Php " .. tostring(amount), GameConfig.Colors.SunYellow)
+	hud:pulsePhpCounter()
+	hud:showToast(string.format("Collected Php %d from Gate Chest!", amount), GameConfig.Colors.LeafGreen)
+end)
+
 hud:onActionPressed(handleMinigameAction)
 hud:onExitPressed(exitMinigame)
 hud:onLeaveTrainingPressed(exitTraining)
@@ -1976,7 +2157,15 @@ local function triggerNearbyPlazaAction()
 	if activeGame or inTraining then
 		return
 	end
-	if nearbyPedestalIndex and shopState.equippedTrophy then
+	if nearbyLotPedestalSlot and shopState.equippedTrophy then
+		local slot = nearbyLotPedestalSlot
+		PlaceLotTrophy:FireServer(slot, shopState.equippedTrophy)
+		hud:showToast("Placed Trophy in Yard #" .. tostring(slot) .. "!", GameConfig.Colors.LeafGreen)
+	elseif nearbyLotUpgrade then
+		UpgradeBahay:FireServer()
+	elseif nearbyLotCollect then
+		CollectLotIncome:FireServer()
+	elseif nearbyPedestalIndex and shopState.equippedTrophy then
 		local idx = nearbyPedestalIndex
 		PlaceTrophy:FireServer(idx, shopState.equippedTrophy)
 		hud:showToast("Placed Trophy on Pedestal #" .. tostring(idx) .. "!", GameConfig.Colors.LeafGreen)
@@ -2004,6 +2193,15 @@ hud:onTrophyCarryClicked(function(trophyId: TrophyId)
 end)
 
 hud:onTrophyPlaceClicked(function(trophyId: TrophyId)
+	if nearbyLotPedestalSlot then
+		PlaceLotTrophy:FireServer(nearbyLotPedestalSlot, trophyId)
+		local def = GameConfig.getTrophy(trophyId)
+		hud:showToast(
+			string.format("Placed %s in Yard #%d!", if def then def.name else trophyId, nearbyLotPedestalSlot),
+			GameConfig.Colors.LeafGreen
+		)
+		return
+	end
 	local count = GameConfig.ZoneGeometry.GachaStation.PedestalCount
 	local targetIdx = nearbyPedestalIndex
 	if not targetIdx then

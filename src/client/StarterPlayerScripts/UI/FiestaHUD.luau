@@ -33,6 +33,10 @@ export type ShopState = {
 	equipped: { [string]: boolean },
 	trophies: { [string]: TrophyOwnedState }?,
 	equippedTrophy: string?,
+	lotId: number?,
+	houseStage: number?,
+	lotStoredPhp: number?,
+	lotPhpPerMin: number?,
 }
 
 export type GachaRevealPayload = {
@@ -2061,9 +2065,9 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 				revealRollLbl.BackgroundColor3 = C.DarkOutline
 				popWidget(revealRollLbl, 0.72)
 
-				-- Beat 2 (~0.65s): Luck / Variant escalation roll
+				-- Beat 2 (~0.85s): Luck / Variant escalation roll (held slightly longer for clear readability)
 				local b2 = 0
-				while b2 < 0.30 and revealSerial == mySerial and not revealSkipRequested do
+				while b2 < 0.33 and revealSerial == mySerial and not revealSkipRequested do
 					b2 += 0.03
 					task.wait(0.03)
 				end
@@ -2077,7 +2081,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 					popWidget(revealRollLbl, 0.75)
 
 					local b2b = 0
-					while b2b < 0.35 and revealSerial == mySerial and not revealSkipRequested do
+					while b2b < 0.52 and revealSerial == mySerial and not revealSkipRequested do
 						b2b += 0.03
 						task.wait(0.03)
 					end

@@ -1812,15 +1812,15 @@ local function buildNeighborhoodAndStreets(root: Folder)
 
 	-- Colorful Fiesta Market Stalls & Food Tables clustered right along the court perimeter
 	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(52, 2, -22), Vector3.new(24, 2, -16)), "BIBINGKA!", C.SunYellow)
-	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(52, 2, 22), Vector3.new(24, 2, 16)), "HALO-HALO!", C.SkyBlue)
+	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(52, 2, 16), Vector3.new(24, 2, 12)), "HALO-HALO!", C.SkyBlue)
 	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(-42, 2, 42), Vector3.new(-16, 2, 16)), "FISHBALL!", C.FiestaRed)
-	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(42, 2, 42), Vector3.new(16, 2, 16)), "PUTO BUMBONG!", C.LeafGreen)
+	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(22, 2, 54), Vector3.new(12, 2, 24)), "PUTO BUMBONG!", C.LeafGreen)
 	buildMarketStall(streetFolder, CFrame.lookAt(Vector3.new(-26, 2, -60), Vector3.new(-22, 2, -36)), "SAMALAMIG!", C.SkyBlue)
 
-	-- 4 Parked Stylized Barangay Tricycles close to the court perimeter
+	-- 4 Parked Stylized Barangay Tricycles close to the court perimeter (clear of TrainingCorner)
 	buildTricycle(streetFolder, CFrame.new(58, 2, -34) * CFrame.Angles(0, math.rad(-25), 0), C.FiestaRed)
 	buildTricycle(streetFolder, CFrame.new(-48, 2, 28) * CFrame.Angles(0, math.rad(42), 0), C.SkyBlue)
-	buildTricycle(streetFolder, CFrame.new(48, 2, 34) * CFrame.Angles(0, math.rad(-48), 0), C.LeafGreen)
+	buildTricycle(streetFolder, CFrame.new(66, 2, 20) * CFrame.Angles(0, math.rad(-48), 0), C.LeafGreen)
 	buildTricycle(streetFolder, CFrame.new(24, 2, -74) * CFrame.Angles(0, math.rad(88), 0), C.SunYellow)
 
 	-- Street Electric Posts with Warm Lanterns, Drooping Wires & Street Banderitas
@@ -2783,13 +2783,13 @@ local function buildRichBarangayProps(root: Folder)
 	propsFolder.Name = "BarangayProps"
 	propsFolder.Parent = root
 
-	-- 1. Potted Palms & Tropical Banana Trees clustered right around the court corners, stalls, and lookout
+	-- 1. Potted Palms & Tropical Banana Trees clustered right around the court corners, stalls, and lookout (clear of TrainingCorner)
 	local palmSpots = {
 		{ pos = Vector3.new(-42, 2, -34), banana = false },
 		{ pos = Vector3.new(-42, 2, 34), banana = false },
-		{ pos = Vector3.new(42, 2, 34), banana = false },
+		{ pos = Vector3.new(18, 2, 44), banana = false },
 		{ pos = Vector3.new(46, 2, -16), banana = false },
-		{ pos = Vector3.new(46, 2, 16), banana = false },
+		{ pos = Vector3.new(46, 2, 12), banana = false },
 		{ pos = Vector3.new(-68, 2, -46), banana = true },
 		{ pos = Vector3.new(-42, 2, -68), banana = true },
 		{ pos = Vector3.new(50, 2, -64), banana = true },
@@ -2808,16 +2808,16 @@ local function buildRichBarangayProps(root: Folder)
 	buildWoodenCrateStack(propsFolder, CFrame.new(-56, 2, 48) * CFrame.Angles(0, math.rad(15), 0))
 	buildWoodenCrateStack(propsFolder, CFrame.new(56, 2, 48) * CFrame.Angles(0, math.rad(-20), 0))
 
-	-- 3. Colorful Plastic Monobloc Chairs grouped around court sidelines, stalls & store
+	-- 3. Colorful Plastic Monobloc Chairs grouped around court sidelines, stalls & store (clear of TrainingCorner)
 	local monoblocSpecs = {
 		{ cf = CFrame.new(-34, 2, 30) * CFrame.Angles(0, math.rad(165), 0), color = C.White },
 		{ cf = CFrame.new(-37, 2, 29) * CFrame.Angles(0, math.rad(145), 0), color = C.SkyBlue },
-		{ cf = CFrame.new(34, 2, 30) * CFrame.Angles(0, math.rad(-165), 0), color = C.FiestaRed },
-		{ cf = CFrame.new(37, 2, 29) * CFrame.Angles(0, math.rad(-145), 0), color = C.White },
+		{ cf = CFrame.new(22, 2, 30) * CFrame.Angles(0, math.rad(-165), 0), color = C.FiestaRed },
+		{ cf = CFrame.new(25, 2, 29) * CFrame.Angles(0, math.rad(-145), 0), color = C.White },
 		{ cf = CFrame.new(47, 2, -26) * CFrame.Angles(0, math.rad(82), 0), color = C.SkyBlue },
 		{ cf = CFrame.new(47, 2, -22) * CFrame.Angles(0, math.rad(104), 0), color = C.White },
 		{ cf = CFrame.new(-42, 2, 44) * CFrame.Angles(0, math.rad(-38), 0), color = C.FiestaRed },
-		{ cf = CFrame.new(42, 2, 44) * CFrame.Angles(0, math.rad(38), 0), color = C.SunYellow },
+		{ cf = CFrame.new(24, 2, 49) * CFrame.Angles(0, math.rad(38), 0), color = C.SunYellow },
 	}
 	for _, m in ipairs(monoblocSpecs) do
 		buildMonoblocChair(propsFolder, m.cf, m.color)
@@ -3317,6 +3317,366 @@ local function buildTrainingCorner(root: Folder)
 end
 
 -- ============================================================================
+-- 5E. PERSONAL RESIDENTIAL BAHAY LOTS (LOT 01 - LOT 06)
+-- ============================================================================
+local function buildResidentialLots(root: Folder)
+	local lotsRoot = Instance.new("Folder")
+	lotsRoot.Name = "ResidentialLots"
+	lotsRoot.Parent = root
+
+	for _, lot in ipairs(GameConfig.ResidentialLots) do
+		local lotFolder = Instance.new("Folder")
+		lotFolder.Name = "Lot_" .. tostring(lot.id)
+		lotFolder:SetAttribute("LotId", lot.id)
+		lotFolder:SetAttribute("LotLabel", lot.label)
+		lotFolder:SetAttribute("OwnerUserId", 0)
+		lotFolder:SetAttribute("OwnerName", "")
+		lotFolder:SetAttribute("HouseStage", 0)
+		lotFolder:SetAttribute("StoredPhp", 0)
+		lotFolder:SetAttribute("PhpPerMin", 0)
+		lotFolder.Parent = lotsRoot
+
+		-- lotCF Front (-Z) faces straight toward the barangay road & covered court
+		local lotCF = CFrame.lookAt(lot.originPos, lot.lookAtPos)
+		local lotW = lot.lotSize.X -- 34
+		local lotD = lot.lotSize.Z -- 28
+
+		-- Lot yard turf & front concrete apron
+		makePart({
+			name = "LotGround",
+			size = lot.lotSize,
+			cframe = lotCF * CFrame.new(0, 0.05, 0),
+			color = Color3.fromRGB(110, 198, 88),
+			material = Enum.Material.Plastic,
+			topStuds = true,
+			parent = lotFolder,
+		})
+		makePart({
+			name = "LotCourtyard",
+			size = Vector3.new(26, 0.25, 11),
+			cframe = lotCF * CFrame.new(0, 0.24, -7.2),
+			color = Color3.fromRGB(224, 218, 204),
+			material = Enum.Material.Concrete,
+			parent = lotFolder,
+		})
+		-- Paved pedestrian walkway connecting front gate to barangay street
+		makePart({
+			name = "LotWalkway",
+			size = Vector3.new(10, 0.26, 14),
+			cframe = lotCF * CFrame.new(0, 0.14, -(lotD * 0.5 + 7)),
+			color = Color3.fromRGB(210, 206, 196),
+			material = Enum.Material.Concrete,
+			parent = lotFolder,
+		})
+
+		-- Low decorative fence bordering sides, back, and front wings (leaving wide 12-stud gate opening)
+		local fenceColor = C.Cream
+		makePart({
+			name = "FenceBack",
+			size = Vector3.new(lotW, 2.2, 0.6),
+			cframe = lotCF * CFrame.new(0, 1.3, lotD * 0.5),
+			color = fenceColor,
+			material = Enum.Material.WoodPlanks,
+			parent = lotFolder,
+		})
+		for _, side in ipairs({ -1, 1 }) do
+			makePart({
+				name = if side < 0 then "FenceLeft" else "FenceRight",
+				size = Vector3.new(0.6, 2.2, lotD),
+				cframe = lotCF * CFrame.new(side * (lotW * 0.5), 1.3, 0),
+				color = fenceColor,
+				material = Enum.Material.WoodPlanks,
+				parent = lotFolder,
+			})
+			makePart({
+				name = if side < 0 then "FenceFrontLeft" else "FenceFrontRight",
+				size = Vector3.new(10.5, 2.2, 0.6),
+				cframe = lotCF * CFrame.new(side * 11.75, 1.3, -lotD * 0.5),
+				color = fenceColor,
+				material = Enum.Material.WoodPlanks,
+				parent = lotFolder,
+			})
+			-- Front gate stone pillars + warm glowing gate lanterns
+			makePart({
+				name = if side < 0 then "GatePillarLeft" else "GatePillarRight",
+				size = Vector3.new(1.8, 5.2, 1.8),
+				cframe = lotCF * CFrame.new(side * 6.2, 2.8, -lotD * 0.5),
+				color = Color3.fromRGB(238, 226, 202),
+				material = Enum.Material.Concrete,
+				parent = lotFolder,
+			})
+			makePart({
+				name = if side < 0 then "GateLanternLeft" else "GateLanternRight",
+				size = Vector3.new(1.3, 1.3, 1.3),
+				cframe = lotCF * CFrame.new(side * 6.2, 6.0, -lotD * 0.5),
+				color = C.SunYellow,
+				material = Enum.Material.Neon,
+				shape = Enum.PartType.Ball,
+				canCollide = false,
+				parent = lotFolder,
+			})
+		end
+
+		-- Street-facing Owner Nameplate mounted on a wooden sign board beside the front-left gate pillar
+		makePart({
+			name = "OwnerSignPost",
+			size = Vector3.new(0.6, 5.2, 0.6),
+			cframe = lotCF * CFrame.new(-11.2, 2.8, -(lotD * 0.5 + 0.8)),
+			color = C.WarmWood,
+			material = Enum.Material.Wood,
+			parent = lotFolder,
+		})
+		local signBoard = makePart({
+			name = "OwnerNameplate",
+			size = Vector3.new(9.6, 3.0, 0.45),
+			cframe = lotCF * CFrame.new(-11.2, 5.4, -(lotD * 0.5 + 0.8)),
+			color = C.CourtBlue,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = lotFolder,
+		})
+		local signGui = Instance.new("SurfaceGui")
+		signGui.Name = "OwnerSignGui"
+		signGui.Face = Enum.NormalId.Front
+		signGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		signGui.PixelsPerStud = 36
+		signGui.LightInfluence = 0
+		signGui.Parent = signBoard
+
+		local signFrame = Instance.new("Frame")
+		signFrame.Size = UDim2.fromScale(1, 1)
+		signFrame.BackgroundColor3 = Color3.fromRGB(28, 38, 66)
+		signFrame.BorderSizePixel = 0
+		signFrame.Parent = signGui
+
+		local signName = Instance.new("TextLabel")
+		signName.Name = "NameLabel"
+		signName.BackgroundTransparency = 1
+		signName.Size = UDim2.new(1, -12, 0.56, 0)
+		signName.Position = UDim2.fromOffset(6, 4)
+		signName.Font = Enum.Font.FredokaOne
+		signName.TextScaled = true
+		signName.TextColor3 = C.SunYellow
+		signName.Text = lot.label .. " · Unclaimed"
+		signName.Parent = signFrame
+		addTextStroke(signName, 2)
+
+		local signSub = Instance.new("TextLabel")
+		signSub.Name = "SubLabel"
+		signSub.BackgroundTransparency = 1
+		signSub.Size = UDim2.new(1, -12, 0.36, 0)
+		signSub.Position = UDim2.new(0, 6, 0.58, 0)
+		signSub.Font = Enum.Font.Cartoon
+		signSub.TextScaled = true
+		signSub.TextColor3 = C.White
+		signSub.Text = "Auto-claimed on join · Php 0/min"
+		signSub.Parent = signFrame
+		addTextStroke(signSub, 1.5)
+
+		-- Dynamic HouseModel container populated on claim / upgrade by MinigameServer
+		local houseModel = Instance.new("Model")
+		houseModel.Name = "HouseModel"
+		houseModel.Parent = lotFolder
+
+		-- 8 Yard Trophy Pedestals (4 left, 4 right; unlocked progressively 2 -> 4 -> 6 -> 8 by house stage)
+		local pedOffsets = {
+			Vector3.new(-12.2, 0.25, -4.5),
+			Vector3.new(12.2, 0.25, -4.5),
+			Vector3.new(-12.2, 0.25, -9.8),
+			Vector3.new(12.2, 0.25, -9.8),
+			Vector3.new(-12.2, 0.25, 1.0),
+			Vector3.new(12.2, 0.25, 1.0),
+			Vector3.new(-12.2, 0.25, 6.5),
+			Vector3.new(12.2, 0.25, 6.5),
+		}
+		for slotIdx, offset in ipairs(pedOffsets) do
+			local pedModel = Instance.new("Model")
+			pedModel.Name = "LotPedestal_" .. tostring(slotIdx)
+			pedModel:SetAttribute("SlotIndex", slotIdx)
+			pedModel:SetAttribute("Unlocked", false)
+			pedModel.Parent = lotFolder
+
+			local pedCF = lotCF * CFrame.new(offset)
+			local pedBase = makePart({
+				name = "PedestalBase",
+				size = Vector3.new(3.8, 1.8, 3.8),
+				cframe = pedCF * CFrame.new(0, 0.9, 0),
+				color = Color3.fromRGB(232, 224, 206),
+				material = Enum.Material.SmoothPlastic,
+				transparency = 0.72,
+				canCollide = false,
+				parent = pedModel,
+			})
+			makePart({
+				name = "PedestalRim",
+				size = Vector3.new(4.2, 0.28, 4.2),
+				cframe = pedCF * CFrame.new(0, 1.92, 0),
+				color = C.SunYellow,
+				material = Enum.Material.Neon,
+				transparency = 0.75,
+				canCollide = false,
+				parent = pedModel,
+			})
+			local plate = makePart({
+				name = "PedestalNameplate",
+				size = Vector3.new(3.6, 1.2, 0.16),
+				cframe = pedCF * CFrame.new(0, 0.9, -1.96),
+				color = Color3.fromRGB(32, 42, 70),
+				material = Enum.Material.SmoothPlastic,
+				transparency = 0.72,
+				canCollide = false,
+				parent = pedModel,
+			})
+			local pGui = Instance.new("SurfaceGui")
+			pGui.Name = "PedestalGui"
+			pGui.Face = Enum.NormalId.Front
+			pGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			pGui.PixelsPerStud = 36
+			pGui.LightInfluence = 0
+			pGui.Enabled = false
+			pGui.Parent = plate
+
+			local pFrame = Instance.new("Frame")
+			pFrame.Size = UDim2.fromScale(1, 1)
+			pFrame.BackgroundColor3 = Color3.fromRGB(32, 42, 70)
+			pFrame.BorderSizePixel = 0
+			pFrame.Parent = pGui
+
+			local pOwner = Instance.new("TextLabel")
+			pOwner.Name = "OwnerLabel"
+			pOwner.BackgroundTransparency = 1
+			pOwner.Size = UDim2.new(1, -6, 0.55, 0)
+			pOwner.Position = UDim2.fromOffset(3, 2)
+			pOwner.Font = Enum.Font.FredokaOne
+			pOwner.TextScaled = true
+			pOwner.TextColor3 = C.SunYellow
+			pOwner.Text = "YARD #" .. tostring(slotIdx)
+			pOwner.Parent = pFrame
+
+			local pRate = Instance.new("TextLabel")
+			pRate.Name = "RateLabel"
+			pRate.BackgroundTransparency = 1
+			pRate.Size = UDim2.new(1, -6, 0.4, 0)
+			pRate.Position = UDim2.new(0, 3, 0.56, 0)
+			pRate.Font = Enum.Font.Cartoon
+			pRate.TextScaled = true
+			pRate.TextColor3 = C.White
+			pRate.Text = "Empty [E]"
+			pRate.Parent = pFrame
+
+			pedModel.PrimaryPart = pedBase
+		end
+
+		-- Glowing Floor UpgradePad (amber when unaffordable, green when affordable)
+		local upgradePad = makePart({
+			name = "UpgradePad",
+			size = Vector3.new(7.6, 0.45, 5.4),
+			cframe = lotCF * CFrame.new(-4.8, 0.42, -9.2),
+			color = Color3.fromRGB(245, 158, 11),
+			material = Enum.Material.Neon,
+			canCollide = false,
+			parent = lotFolder,
+		})
+		upgradePad:SetAttribute("PadType", "LotUpgrade")
+		upgradePad:SetAttribute("LotId", lot.id)
+
+		local upGui = Instance.new("SurfaceGui")
+		upGui.Name = "UpgradePadGui"
+		upGui.Face = Enum.NormalId.Top
+		upGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		upGui.PixelsPerStud = 36
+		upGui.LightInfluence = 0
+		upGui.Parent = upgradePad
+
+		local upFrame = Instance.new("Frame")
+		upFrame.Size = UDim2.fromScale(1, 1)
+		upFrame.BackgroundColor3 = Color3.fromRGB(46, 30, 12)
+		upFrame.BackgroundTransparency = 0.2
+		upFrame.BorderSizePixel = 0
+		upFrame.Parent = upGui
+
+		local upTitle = Instance.new("TextLabel")
+		upTitle.Name = "TitleLabel"
+		upTitle.BackgroundTransparency = 1
+		upTitle.Size = UDim2.new(1, -12, 0.54, 0)
+		upTitle.Position = UDim2.fromOffset(6, 4)
+		upTitle.Font = Enum.Font.FredokaOne
+		upTitle.TextScaled = true
+		upTitle.TextColor3 = C.White
+		upTitle.Text = "UPGRADE BAHAY — Php 400"
+		upTitle.Parent = upFrame
+		addTextStroke(upTitle, 2)
+
+		local barBg = Instance.new("Frame")
+		barBg.Name = "BarBg"
+		barBg.Size = UDim2.new(0.88, 0, 0.24, 0)
+		barBg.Position = UDim2.new(0.06, 0, 0.64, 0)
+		barBg.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+		barBg.BorderSizePixel = 0
+		barBg.Parent = upFrame
+
+		local barFill = Instance.new("Frame")
+		barFill.Name = "BarFill"
+		barFill.Size = UDim2.fromScale(0, 1)
+		barFill.BackgroundColor3 = C.LeafGreen
+		barFill.BorderSizePixel = 0
+		barFill.Parent = barBg
+
+		-- Glowing Front Gate CollectPad (capped gate storage chest)
+		local collectPad = makePart({
+			name = "CollectPad",
+			size = Vector3.new(7.2, 0.45, 5.4),
+			cframe = lotCF * CFrame.new(4.8, 0.42, -9.2),
+			color = C.SunYellow,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			parent = lotFolder,
+		})
+		collectPad:SetAttribute("PadType", "LotCollect")
+		collectPad:SetAttribute("LotId", lot.id)
+
+		local colGui = Instance.new("SurfaceGui")
+		colGui.Name = "CollectPadGui"
+		colGui.Face = Enum.NormalId.Top
+		colGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		colGui.PixelsPerStud = 36
+		colGui.LightInfluence = 0
+		colGui.Parent = collectPad
+
+		local colFrame = Instance.new("Frame")
+		colFrame.Size = UDim2.fromScale(1, 1)
+		colFrame.BackgroundColor3 = Color3.fromRGB(48, 36, 8)
+		colFrame.BackgroundTransparency = 0.2
+		colFrame.BorderSizePixel = 0
+		colFrame.Parent = colGui
+
+		local colTitle = Instance.new("TextLabel")
+		colTitle.Name = "TitleLabel"
+		colTitle.BackgroundTransparency = 1
+		colTitle.Size = UDim2.new(1, -12, 0.56, 0)
+		colTitle.Position = UDim2.fromOffset(6, 4)
+		colTitle.Font = Enum.Font.FredokaOne
+		colTitle.TextScaled = true
+		colTitle.TextColor3 = C.SunYellow
+		colTitle.Text = "COLLECT Php 0"
+		colTitle.Parent = colFrame
+		addTextStroke(colTitle, 2)
+
+		local colSub = Instance.new("TextLabel")
+		colSub.Name = "SubLabel"
+		colSub.BackgroundTransparency = 1
+		colSub.Size = UDim2.new(1, -12, 0.34, 0)
+		colSub.Position = UDim2.new(0, 6, 0.60, 0)
+		colSub.Font = Enum.Font.Cartoon
+		colSub.TextScaled = true
+		colSub.TextColor3 = C.White
+		colSub.Text = "GATE CHEST · MAX 15m"
+		colSub.Parent = colFrame
+		addTextStroke(colSub, 1.5)
+	end
+end
+
+-- ============================================================================
 -- 6. STARTUP VERIFICATION, REMOTES, LIGHTING, BUILD & ANIMATION LOOP
 -- ============================================================================
 local function verifyWorldAssets(root: Folder): boolean
@@ -3331,6 +3691,7 @@ local function verifyWorldAssets(root: Folder): boolean
 		{ folder = "FiestaShowcase", children = { "ShowcaseBase", "MythicSipaTrophy", "CelestialParolHalo", "Pedestal_1", "Pedestal_6" } },
 		{ folder = "GachaStation", children = { "GachaPalayokPot", "EntryPad" } },
 		{ folder = "TrainingCorner", children = { "TargetBoard", "BullseyeCore", "EntryPad" } },
+		{ folder = "ResidentialLots", children = { "Lot_1", "Lot_2", "Lot_3", "Lot_4", "Lot_5", "Lot_6" } },
 		{ folder = "NPCs", children = { "BleacherFan_1", "StoreTindera", "StageHost", "BridgeSightseer_1" } },
 	}
 
@@ -3452,6 +3813,18 @@ local function ensureRemotes()
 	local mythicAnnouncement = Instance.new("RemoteEvent")
 	mythicAnnouncement.Name = "MythicAnnouncement"
 	mythicAnnouncement.Parent = remotes
+
+	local upgradeBahay = Instance.new("RemoteEvent")
+	upgradeBahay.Name = "UpgradeBahay"
+	upgradeBahay.Parent = remotes
+
+	local collectLotIncome = Instance.new("RemoteEvent")
+	collectLotIncome.Name = "CollectLotIncome"
+	collectLotIncome.Parent = remotes
+
+	local placeLotTrophy = Instance.new("RemoteEvent")
+	placeLotTrophy.Name = "PlaceLotTrophy"
+	placeLotTrophy.Parent = remotes
 end
 
 Lighting.ClockTime = 13.5
@@ -3521,6 +3894,9 @@ runBuilderStep("TrainingCorner", function()
 end)
 runBuilderStep("GachaStation", function()
 	buildGachaStation(worldRoot)
+end)
+runBuilderStep("ResidentialLots", function()
+	buildResidentialLots(worldRoot)
 end)
 
 verifyWorldAssets(worldRoot)
