@@ -59,6 +59,56 @@ export type ThrowLineDef = {
 	color: Color3,
 }
 
+export type GachaCrateId = "CommonPalayok" | "GoldenPalayok" | "RoyalPalayok"
+export type TrophyVariantId = "Normal" | "Golden" | "Giant"
+export type TrophySetId = "StreetGames" | "FiestaIcons" | "AlamatLegends"
+export type TrophyId =
+	"BambooSipa"
+	| "ClayBanga"
+	| "TsinelasTrophy"
+	| "MiniJeepney"
+	| "GoldenSalakot"
+	| "GlowingParol"
+	| "SilverCarabao"
+	| "MythicSarimanok"
+	| "CelestialBakunawa"
+
+export type GachaCrateDef = {
+	id: GachaCrateId,
+	name: string,
+	price: number,
+	accentColor: Color3,
+	oddsSummary: string,
+	odds: { [RarityTier]: number },
+}
+
+export type TrophyVariantDef = {
+	id: TrophyVariantId,
+	label: string,
+	multiplier: number,
+	scale: number,
+	weight: number,
+	color: Color3,
+}
+
+export type TrophyDef = {
+	id: TrophyId,
+	name: string,
+	rarity: RarityTier,
+	setId: TrophySetId,
+	basePhpPerMin: number,
+	silhouette: string,
+	primaryColor: Color3,
+	accentColor: Color3,
+}
+
+export type TrophySetDef = {
+	id: TrophySetId,
+	name: string,
+	bonusMultiplier: number, -- e.g. 0.05 = +5%
+	trophyIds: { TrophyId },
+}
+
 local GameConfig = {}
 
 GameConfig.GameTitle = "BARANGAY FIESTA!"
@@ -202,6 +252,11 @@ GameConfig.ZoneGeometry = {
 		AutoGainPerThrow = 5,
 		BonusTapGain = 15,
 		AutoIntervalSeconds = 1.2,
+	},
+	GachaStation = {
+		StationPos = Vector3.new(10, 2, -32),
+		PadPos = Vector3.new(10, 2.3, -22),
+		PedestalCount = 6,
 	},
 }
 
@@ -349,6 +404,269 @@ GameConfig.ShopItems = {
 		accentColor = Color3.fromRGB(45, 245, 216),
 	},
 } :: { ShopItemDef }
+
+-- ============================================================================
+-- MILESTONE 5: GACHA PALAYOK CATALOG, VARIANTS, TROPHIES & COLLECTION SETS
+-- ============================================================================
+GameConfig.GachaCrates = {
+	CommonPalayok = {
+		id = "CommonPalayok",
+		name = "Common Palayok",
+		price = 100,
+		accentColor = Color3.fromRGB(194, 96, 46),
+		oddsSummary = "Common 48% • Rare 30% • Epic 14% • Leg+ 8%",
+		odds = {
+			Common = 48,
+			Rare = 30,
+			Epic = 14,
+			Legendary = 6,
+			Mythic = 1.6,
+			Celestial = 0.4,
+		},
+	},
+	GoldenPalayok = {
+		id = "GoldenPalayok",
+		name = "Golden Palayok",
+		price = 350,
+		accentColor = Color3.fromRGB(255, 209, 42),
+		oddsSummary = "Rare 34% • Epic 26% • Leg 15% • Mythic/Cel 7%",
+		odds = {
+			Common = 18,
+			Rare = 34,
+			Epic = 26,
+			Legendary = 15,
+			Mythic = 5.5,
+			Celestial = 1.5,
+		},
+	},
+	RoyalPalayok = {
+		id = "RoyalPalayok",
+		name = "Fiesta Royal Palayok",
+		price = 900,
+		accentColor = Color3.fromRGB(168, 85, 247),
+		oddsSummary = "Epic 32% • Leg 30% • Mythic 16% • Celestial 6%",
+		odds = {
+			Common = 0,
+			Rare = 16,
+			Epic = 32,
+			Legendary = 30,
+			Mythic = 16,
+			Celestial = 6,
+		},
+	},
+} :: { [GachaCrateId]: GachaCrateDef }
+
+GameConfig.GachaCrateOrder = {
+	"CommonPalayok",
+	"GoldenPalayok",
+	"RoyalPalayok",
+} :: { GachaCrateId }
+
+GameConfig.TrophyVariants = {
+	Normal = {
+		id = "Normal",
+		label = "NORMAL",
+		multiplier = 1.0,
+		scale = 1.0,
+		weight = 72,
+		color = Color3.fromRGB(214, 220, 228),
+	},
+	Golden = {
+		id = "Golden",
+		label = "GOLDEN",
+		multiplier = 1.5,
+		scale = 1.15,
+		weight = 20,
+		color = Color3.fromRGB(255, 209, 42),
+	},
+	Giant = {
+		id = "Giant",
+		label = "GIANT",
+		multiplier = 2.0,
+		scale = 1.48,
+		weight = 8,
+		color = Color3.fromRGB(244, 63, 94),
+	},
+} :: { [TrophyVariantId]: TrophyVariantDef }
+
+GameConfig.TrophyVariantOrder = {
+	"Normal",
+	"Golden",
+	"Giant",
+} :: { TrophyVariantId }
+
+GameConfig.Trophies = {
+	BambooSipa = {
+		id = "BambooSipa",
+		name = "Bamboo Sipa",
+		rarity = "Common",
+		setId = "StreetGames",
+		basePhpPerMin = 6,
+		silhouette = "Sipa",
+		primaryColor = Color3.fromRGB(163, 190, 76),
+		accentColor = Color3.fromRGB(239, 68, 68),
+	},
+	ClayBanga = {
+		id = "ClayBanga",
+		name = "Clay Banga",
+		rarity = "Rare",
+		setId = "StreetGames",
+		basePhpPerMin = 12,
+		silhouette = "Banga",
+		primaryColor = Color3.fromRGB(194, 96, 46),
+		accentColor = Color3.fromRGB(255, 209, 42),
+	},
+	TsinelasTrophy = {
+		id = "TsinelasTrophy",
+		name = "Champion Tsinelas",
+		rarity = "Epic",
+		setId = "StreetGames",
+		basePhpPerMin = 22,
+		silhouette = "Tsinelas",
+		primaryColor = Color3.fromRGB(56, 189, 248),
+		accentColor = Color3.fromRGB(255, 209, 42),
+	},
+	MiniJeepney = {
+		id = "MiniJeepney",
+		name = "Mini Jeepney",
+		rarity = "Rare",
+		setId = "FiestaIcons",
+		basePhpPerMin = 15,
+		silhouette = "Jeepney",
+		primaryColor = Color3.fromRGB(239, 68, 68),
+		accentColor = Color3.fromRGB(255, 209, 42),
+	},
+	GoldenSalakot = {
+		id = "GoldenSalakot",
+		name = "Golden Salakot",
+		rarity = "Legendary",
+		setId = "FiestaIcons",
+		basePhpPerMin = 38,
+		silhouette = "Salakot",
+		primaryColor = Color3.fromRGB(255, 209, 42),
+		accentColor = Color3.fromRGB(239, 68, 68),
+	},
+	GlowingParol = {
+		id = "GlowingParol",
+		name = "Glowing Parol",
+		rarity = "Legendary",
+		setId = "FiestaIcons",
+		basePhpPerMin = 44,
+		silhouette = "Parol",
+		primaryColor = Color3.fromRGB(255, 224, 90),
+		accentColor = Color3.fromRGB(56, 189, 248),
+	},
+	SilverCarabao = {
+		id = "SilverCarabao",
+		name = "Silver Carabao",
+		rarity = "Epic",
+		setId = "AlamatLegends",
+		basePhpPerMin = 28,
+		silhouette = "Carabao",
+		primaryColor = Color3.fromRGB(198, 208, 218),
+		accentColor = Color3.fromRGB(168, 85, 247),
+	},
+	MythicSarimanok = {
+		id = "MythicSarimanok",
+		name = "Mythic Sarimanok",
+		rarity = "Mythic",
+		setId = "AlamatLegends",
+		basePhpPerMin = 78,
+		silhouette = "Sarimanok",
+		primaryColor = Color3.fromRGB(244, 63, 94),
+		accentColor = Color3.fromRGB(255, 209, 42),
+	},
+	CelestialBakunawa = {
+		id = "CelestialBakunawa",
+		name = "Celestial Bakunawa",
+		rarity = "Celestial",
+		setId = "AlamatLegends",
+		basePhpPerMin = 140,
+		silhouette = "Bakunawa",
+		primaryColor = Color3.fromRGB(45, 245, 216),
+		accentColor = Color3.fromRGB(255, 255, 255),
+	},
+} :: { [TrophyId]: TrophyDef }
+
+GameConfig.TrophyOrder = {
+	"BambooSipa",
+	"ClayBanga",
+	"TsinelasTrophy",
+	"MiniJeepney",
+	"GoldenSalakot",
+	"GlowingParol",
+	"SilverCarabao",
+	"MythicSarimanok",
+	"CelestialBakunawa",
+} :: { TrophyId }
+
+GameConfig.TrophySets = {
+	StreetGames = {
+		id = "StreetGames",
+		name = "Street Games Set",
+		bonusMultiplier = 0.05,
+		trophyIds = { "BambooSipa", "ClayBanga", "TsinelasTrophy" },
+	},
+	FiestaIcons = {
+		id = "FiestaIcons",
+		name = "Fiesta Icons Set",
+		bonusMultiplier = 0.10,
+		trophyIds = { "MiniJeepney", "GoldenSalakot", "GlowingParol" },
+	},
+	AlamatLegends = {
+		id = "AlamatLegends",
+		name = "Alamat Legends Set",
+		bonusMultiplier = 0.15,
+		trophyIds = { "SilverCarabao", "MythicSarimanok", "CelestialBakunawa" },
+	},
+} :: { [TrophySetId]: TrophySetDef }
+
+GameConfig.TrophySetOrder = {
+	"StreetGames",
+	"FiestaIcons",
+	"AlamatLegends",
+} :: { TrophySetId }
+
+function GameConfig.getGachaCrate(crateId: string): GachaCrateDef?
+	return (GameConfig.GachaCrates :: { [string]: GachaCrateDef })[crateId]
+end
+
+function GameConfig.getTrophy(trophyId: string): TrophyDef?
+	return (GameConfig.Trophies :: { [string]: TrophyDef })[trophyId]
+end
+
+function GameConfig.getTrophyVariant(variantId: string): TrophyVariantDef
+	local found = (GameConfig.TrophyVariants :: { [string]: TrophyVariantDef })[variantId]
+	return found or GameConfig.TrophyVariants.Normal
+end
+
+function GameConfig.computeTrophyRate(trophyId: string, variantId: string, level: number): number
+	local trophy = GameConfig.getTrophy(trophyId)
+	if not trophy then
+		return 0
+	end
+	local variant = GameConfig.getTrophyVariant(variantId)
+	local levelMult = 1 + math.max(level - 1, 0) * 0.15
+	return math.floor(trophy.basePhpPerMin * variant.multiplier * levelMult + 0.5)
+end
+
+function GameConfig.computeSetBonus(ownedTrophies: { [string]: unknown }): number
+	local totalBonus = 0
+	for _, setId in ipairs(GameConfig.TrophySetOrder) do
+		local setDef = GameConfig.TrophySets[setId]
+		local complete = true
+		for _, tid in ipairs(setDef.trophyIds) do
+			if ownedTrophies[tid] == nil then
+				complete = false
+				break
+			end
+		end
+		if complete then
+			totalBonus += setDef.bonusMultiplier
+		end
+	end
+	return math.min(totalBonus, 0.30)
+end
 
 function GameConfig.getShopItem(itemId: string): ShopItemDef?
 	for _, item in ipairs(GameConfig.ShopItems) do

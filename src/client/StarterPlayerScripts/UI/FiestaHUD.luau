@@ -17,12 +17,35 @@ local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild
 
 export type MinigameId = GameConfig.MinigameId
 export type ShopItemId = GameConfig.ShopItemId
+export type GachaCrateId = GameConfig.GachaCrateId
+export type TrophyId = GameConfig.TrophyId
+
+export type TrophyOwnedState = {
+	level: number,
+	bestVariant: string,
+	count: number,
+}
 
 export type ShopState = {
 	barya: number,
 	throwPower: number?,
 	owned: { [string]: boolean },
 	equipped: { [string]: boolean },
+	trophies: { [string]: TrophyOwnedState }?,
+	equippedTrophy: string?,
+}
+
+export type GachaRevealPayload = {
+	trophyId: string,
+	trophyName: string,
+	rarity: string,
+	variantId: string,
+	variantLabel: string,
+	variantMultiplier: number,
+	phpPerMin: number,
+	isDuplicate: boolean,
+	newLevel: number,
+	bonusPhp: number,
 }
 
 export type MinigameMeterState = {
@@ -53,6 +76,10 @@ export type FiestaHUDController = {
 	isGamesOpen: (self: FiestaHUDController) -> boolean,
 	setIndexOpen: (self: FiestaHUDController, isOpen: boolean) -> (),
 	isIndexOpen: (self: FiestaHUDController) -> boolean,
+	setGachaOpen: (self: FiestaHUDController, isOpen: boolean) -> (),
+	isGachaOpen: (self: FiestaHUDController) -> boolean,
+	playGachaReveal: (self: FiestaHUDController, result: GachaRevealPayload) -> (),
+	showServerBanner: (self: FiestaHUDController, text: string, accentColor: Color3?) -> (),
 	showToast: (self: FiestaHUDController, message: string, bgColor: Color3?) -> (),
 	clearToast: (self: FiestaHUDController) -> (),
 	onActionPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
@@ -63,6 +90,9 @@ export type FiestaHUDController = {
 	onQuickPlayPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onGameSelected: (self: FiestaHUDController, callback: (MinigameId) -> ()) -> (),
 	onShopItemClicked: (self: FiestaHUDController, callback: (ShopItemId) -> ()) -> (),
+	onGachaCrateClicked: (self: FiestaHUDController, callback: (GachaCrateId) -> ()) -> (),
+	onTrophyCarryClicked: (self: FiestaHUDController, callback: (TrophyId) -> ()) -> (),
+	onTrophyPlaceClicked: (self: FiestaHUDController, callback: (TrophyId) -> ()) -> (),
 	destroy: (self: FiestaHUDController) -> (),
 }
 
@@ -140,8 +170,16 @@ type ShopRowWidgets = {
 }
 
 type IndexRowWidgets = {
-	statusBadge: TextLabel,
 	card: Frame,
+	nameLbl: TextLabel,
+	subLbl: TextLabel,
+	carryBtn: TextButton,
+	placeBtn: TextButton,
+	lockedBadge: TextLabel,
+}
+
+type SetHeaderWidgets = {
+	label: TextLabel,
 }
 
 function FiestaHUD.new(parent: Instance): FiestaHUDController
@@ -870,13 +908,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	end
 
 	-- =========================================================================
-	-- 7. LIGHTWEIGHT INDEX (COLLECTION) MODAL (RESPONSIVE <= 82% + SCROLLING)
+	-- 7. UPGRADED RARITY COLLECTION INDEX MODAL (SETS + SILHOUETTES + 1-CLICK)
 	-- =========================================================================
 	local indexModal = Instance.new("Frame")
 	indexModal.Name = "RarityIndexModal"
 	indexModal.AnchorPoint = Vector2.new(0.5, 0.5)
 	indexModal.Position = UDim2.fromScale(0.5, 0.5)
-	indexModal.Size = UDim2.fromScale(0.76, 0.82)
+	indexModal.Size = UDim2.fromScale(0.8, 0.82)
 	indexModal.BackgroundColor3 = C.Cream
 	indexModal.BorderSizePixel = 0
 	indexModal.Visible = false
@@ -886,8 +924,8 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addStroke(indexModal, 3.2)
 
 	local indexConstraint = Instance.new("UISizeConstraint")
-	indexConstraint.MaxSize = Vector2.new(476, 430)
-	indexConstraint.MinSize = Vector2.new(300, 220)
+	indexConstraint.MaxSize = Vector2.new(520, 446)
+	indexConstraint.MinSize = Vector2.new(310, 220)
 	indexConstraint.Parent = indexModal
 
 	local indexBanner = Instance.new("Frame")
@@ -900,10 +938,10 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 	local indexTitle = Instance.new("TextLabel")
 	indexTitle.BackgroundTransparency = 1
-	indexTitle.Position = UDim2.fromOffset(18, 0)
-	indexTitle.Size = UDim2.new(1, -76, 1, 0)
-	indexTitle.Text = "RARITY INDEX (0/" .. tostring(#GameConfig.ShopItems) .. ")"
-	indexTitle.TextSize = 24
+	indexTitle.Position = UDim2.fromOffset(16, 0)
+	indexTitle.Size = UDim2.new(1, -72, 1, 0)
+	indexTitle.Text = "TROPHY INDEX (0/" .. tostring(#GameConfig.TrophyOrder) .. ") • +0% SET"
+	indexTitle.TextSize = 20
 	indexTitle.TextXAlignment = Enum.TextXAlignment.Left
 	styleBoldText(indexTitle, Enum.Font.FredokaOne)
 	indexTitle.Parent = indexBanner
@@ -943,72 +981,488 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	indexLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	indexLayout.Parent = indexList
 
+	local trophyCarryCallback: ((TrophyId) -> ())? = nil
+	local trophyPlaceCallback: ((TrophyId) -> ())? = nil
 	local indexRows: { [string]: IndexRowWidgets } = {}
-	for i, item in ipairs(GameConfig.ShopItems) do
-		local rarityDef = GameConfig.Rarities[item.rarity]
-		local rarityColor = if rarityDef then rarityDef.color else item.accentColor
-		local rarityLabel = if rarityDef then rarityDef.label else "COMMON"
+	local setHeaders: { [string]: SetHeaderWidgets } = {}
 
+	local orderCounter = 0
+	for _, setId in ipairs(GameConfig.TrophySetOrder) do
+		local setDef = GameConfig.TrophySets[setId]
+		orderCounter += 1
+
+		local setHdr = Instance.new("TextLabel")
+		setHdr.Size = UDim2.new(1, -4, 0, 26)
+		setHdr.BackgroundColor3 = C.DarkOutline
+		setHdr.BorderSizePixel = 0
+		setHdr.Font = Enum.Font.SourceSansBold
+		setHdr.Text = string.format("  %s (0/%d)  •  SET BONUS +%d%% Php/min", setDef.name, #setDef.trophyIds, math.floor(setDef.bonusMultiplier * 100 + 0.5))
+		setHdr.TextColor3 = C.SunYellow
+		setHdr.TextSize = 14
+		setHdr.TextXAlignment = Enum.TextXAlignment.Left
+		setHdr.LayoutOrder = orderCounter
+		setHdr.Parent = indexList
+		addCorner(setHdr, 8)
+		setHeaders[setId] = { label = setHdr }
+
+		for _, tid in ipairs(setDef.trophyIds) do
+			local trophy = GameConfig.Trophies[tid]
+			local rarityDef = GameConfig.Rarities[trophy.rarity]
+			local rarityColor = if rarityDef then rarityDef.color else trophy.primaryColor
+			local rarityLabel = if rarityDef then rarityDef.label else "COMMON"
+			orderCounter += 1
+
+			local card = Instance.new("Frame")
+			card.Size = UDim2.new(1, -4, 0, 68)
+			card.BackgroundColor3 = Color3.fromRGB(224, 218, 208)
+			card.BorderSizePixel = 0
+			card.LayoutOrder = orderCounter
+			card.Parent = indexList
+			addCorner(card, 12)
+			addStroke(card, 2.4)
+
+			local tierPill = Instance.new("TextLabel")
+			tierPill.AnchorPoint = Vector2.new(0, 0.5)
+			tierPill.Position = UDim2.new(0, 8, 0.5, 0)
+			tierPill.Size = UDim2.fromOffset(82, 34)
+			tierPill.BackgroundColor3 = rarityColor
+			tierPill.BorderSizePixel = 0
+			tierPill.Text = rarityLabel
+			tierPill.TextSize = 12
+			styleBoldText(tierPill, Enum.Font.SourceSansBold)
+			tierPill.Parent = card
+			addCorner(tierPill, 9)
+			addStroke(tierPill, 1.8)
+
+			local itemLbl = Instance.new("TextLabel")
+			itemLbl.BackgroundTransparency = 1
+			itemLbl.Position = UDim2.fromOffset(98, 8)
+			itemLbl.Size = UDim2.new(1, -244, 0, 24)
+			itemLbl.Font = Enum.Font.FredokaOne
+			itemLbl.Text = "???"
+			itemLbl.TextColor3 = Color3.fromRGB(108, 100, 94)
+			itemLbl.TextSize = 17
+			itemLbl.TextXAlignment = Enum.TextXAlignment.Left
+			itemLbl.Parent = card
+
+			local subLbl = Instance.new("TextLabel")
+			subLbl.BackgroundTransparency = 1
+			subLbl.Position = UDim2.fromOffset(98, 34)
+			subLbl.Size = UDim2.new(1, -244, 0, 22)
+			subLbl.Font = Enum.Font.Cartoon
+			subLbl.Text = "Smash a Gacha Palayok to discover!"
+			subLbl.TextColor3 = Color3.fromRGB(110, 102, 96)
+			subLbl.TextSize = 12
+			subLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			subLbl.TextXAlignment = Enum.TextXAlignment.Left
+			subLbl.Parent = card
+
+			local lockedBadge = Instance.new("TextLabel")
+			lockedBadge.AnchorPoint = Vector2.new(1, 0.5)
+			lockedBadge.Position = UDim2.new(1, -10, 0.5, 0)
+			lockedBadge.Size = UDim2.fromOffset(90, 34)
+			lockedBadge.BackgroundColor3 = Color3.fromRGB(148, 140, 134)
+			lockedBadge.BorderSizePixel = 0
+			lockedBadge.Text = "LOCKED"
+			lockedBadge.TextSize = 14
+			styleBoldText(lockedBadge, Enum.Font.FredokaOne)
+			lockedBadge.Parent = card
+			addCorner(lockedBadge, 10)
+			addStroke(lockedBadge, 1.8)
+
+			local carryBtn = Instance.new("TextButton")
+			carryBtn.AnchorPoint = Vector2.new(1, 0.5)
+			carryBtn.Position = UDim2.new(1, -78, 0.5, 0)
+			carryBtn.Size = UDim2.fromOffset(64, 36)
+			carryBtn.BackgroundColor3 = C.SkyBlue
+			carryBtn.BorderSizePixel = 0
+			carryBtn.AutoButtonColor = true
+			carryBtn.Text = "CARRY"
+			carryBtn.TextSize = 13
+			carryBtn.Visible = false
+			styleBoldText(carryBtn, Enum.Font.FredokaOne)
+			carryBtn.Parent = card
+			addCorner(carryBtn, 10)
+			addStroke(carryBtn, 2.0)
+			attachButtonBounce(carryBtn)
+
+			local placeBtn = Instance.new("TextButton")
+			placeBtn.AnchorPoint = Vector2.new(1, 0.5)
+			placeBtn.Position = UDim2.new(1, -8, 0.5, 0)
+			placeBtn.Size = UDim2.fromOffset(64, 36)
+			placeBtn.BackgroundColor3 = C.LeafGreen
+			placeBtn.BorderSizePixel = 0
+			placeBtn.AutoButtonColor = true
+			placeBtn.Text = "PLACE"
+			placeBtn.TextSize = 13
+			placeBtn.Visible = false
+			styleBoldText(placeBtn, Enum.Font.FredokaOne)
+			placeBtn.Parent = card
+			addCorner(placeBtn, 10)
+			addStroke(placeBtn, 2.0)
+			attachButtonBounce(placeBtn)
+
+			carryBtn.MouseButton1Click:Connect(function()
+				if trophyCarryCallback then
+					trophyCarryCallback(tid)
+				end
+			end)
+			placeBtn.MouseButton1Click:Connect(function()
+				if trophyPlaceCallback then
+					trophyPlaceCallback(tid)
+				end
+			end)
+
+			indexRows[tid] = {
+				card = card,
+				nameLbl = itemLbl,
+				subLbl = subLbl,
+				carryBtn = carryBtn,
+				placeBtn = placeBtn,
+				lockedBadge = lockedBadge,
+			}
+		end
+	end
+
+	-- =========================================================================
+	-- 7B. GACHA PALAYOK MODAL (3 TIERS + ODDS + SMASH BUTTONS)
+	-- =========================================================================
+	local gachaModal = Instance.new("Frame")
+	gachaModal.Name = "GachaPalayokModal"
+	gachaModal.AnchorPoint = Vector2.new(0.5, 0.5)
+	gachaModal.Position = UDim2.fromScale(0.5, 0.5)
+	gachaModal.Size = UDim2.fromScale(0.78, 0.82)
+	gachaModal.BackgroundColor3 = C.Cream
+	gachaModal.BorderSizePixel = 0
+	gachaModal.Visible = false
+	gachaModal.ZIndex = 50
+	gachaModal.Parent = screenGui
+	addCorner(gachaModal, 20)
+	addStroke(gachaModal, 3.2)
+
+	local gachaConstraint = Instance.new("UISizeConstraint")
+	gachaConstraint.MaxSize = Vector2.new(500, 390)
+	gachaConstraint.MinSize = Vector2.new(300, 220)
+	gachaConstraint.Parent = gachaModal
+
+	local gachaBanner = Instance.new("Frame")
+	gachaBanner.Size = UDim2.new(1, 0, 0, 54)
+	gachaBanner.BackgroundColor3 = GameConfig.Rarities.Epic.color
+	gachaBanner.BorderSizePixel = 0
+	gachaBanner.Parent = gachaModal
+	addCorner(gachaBanner, 18)
+	addStroke(gachaBanner, 3)
+
+	local gachaTitle = Instance.new("TextLabel")
+	gachaTitle.BackgroundTransparency = 1
+	gachaTitle.Position = UDim2.fromOffset(18, 0)
+	gachaTitle.Size = UDim2.new(1, -76, 1, 0)
+	gachaTitle.Text = "GACHA PALAYOK!"
+	gachaTitle.TextSize = 26
+	gachaTitle.TextXAlignment = Enum.TextXAlignment.Left
+	styleBoldText(gachaTitle, Enum.Font.FredokaOne)
+	gachaTitle.Parent = gachaBanner
+
+	local closeGachaBtn = Instance.new("TextButton")
+	closeGachaBtn.AnchorPoint = Vector2.new(1, 0.5)
+	closeGachaBtn.Position = UDim2.new(1, -10, 0.5, 0)
+	closeGachaBtn.Size = UDim2.fromOffset(38, 38)
+	closeGachaBtn.BackgroundColor3 = C.FiestaRed
+	closeGachaBtn.BorderSizePixel = 0
+	closeGachaBtn.Text = "X"
+	closeGachaBtn.TextSize = 21
+	styleBoldText(closeGachaBtn, Enum.Font.FredokaOne)
+	closeGachaBtn.Parent = gachaBanner
+	addCorner(closeGachaBtn, 12)
+	addStroke(closeGachaBtn, 2.5)
+	attachButtonBounce(closeGachaBtn)
+
+	local gachaList = Instance.new("ScrollingFrame")
+	gachaList.BackgroundTransparency = 1
+	gachaList.Position = UDim2.fromOffset(12, 64)
+	gachaList.Size = UDim2.new(1, -24, 1, -74)
+	gachaList.CanvasSize = UDim2.fromOffset(0, 0)
+	gachaList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	gachaList.ScrollingDirection = Enum.ScrollingDirection.Y
+	gachaList.ScrollBarThickness = 8
+	gachaList.BorderSizePixel = 0
+	gachaList.Parent = gachaModal
+
+	local gachaPad = Instance.new("UIPadding")
+	gachaPad.PaddingRight = UDim.new(0, 10)
+	gachaPad.PaddingBottom = UDim.new(0, 8)
+	gachaPad.Parent = gachaList
+
+	local gachaLayout = Instance.new("UIListLayout")
+	gachaLayout.Padding = UDim.new(0, 10)
+	gachaLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	gachaLayout.Parent = gachaList
+
+	local gachaCrateCallback: ((GachaCrateId) -> ())? = nil
+	for i, crateId in ipairs(GameConfig.GachaCrateOrder) do
+		local crate = GameConfig.GachaCrates[crateId]
 		local card = Instance.new("Frame")
-		card.Size = UDim2.new(1, -8, 0, 66)
-		card.BackgroundColor3 = Color3.fromRGB(238, 232, 222)
+		card.Size = UDim2.new(1, -4, 0, 86)
+		card.BackgroundColor3 = C.White
 		card.BorderSizePixel = 0
 		card.LayoutOrder = i
-		card.Parent = indexList
-		addCorner(card, 12)
-		addStroke(card, 2.4)
+		card.Parent = gachaList
+		addCorner(card, 14)
+		addStroke(card, 2.8)
 
-		local tierPill = Instance.new("TextLabel")
-		tierPill.AnchorPoint = Vector2.new(0, 0.5)
-		tierPill.Position = UDim2.new(0, 10, 0.5, 0)
-		tierPill.Size = UDim2.fromOffset(92, 34)
-		tierPill.BackgroundColor3 = rarityColor
-		tierPill.BorderSizePixel = 0
-		tierPill.Text = rarityLabel
-		tierPill.TextSize = 13
-		styleBoldText(tierPill, Enum.Font.SourceSansBold)
-		tierPill.Parent = card
-		addCorner(tierPill, 10)
-		addStroke(tierPill, 2.0)
+		local potBadge = Instance.new("TextLabel")
+		potBadge.AnchorPoint = Vector2.new(0, 0.5)
+		potBadge.Position = UDim2.new(0, 10, 0.5, 0)
+		potBadge.Size = UDim2.fromOffset(58, 58)
+		potBadge.BackgroundColor3 = crate.accentColor
+		potBadge.BorderSizePixel = 0
+		potBadge.Text = "POT"
+		potBadge.TextSize = 18
+		styleBoldText(potBadge, Enum.Font.FredokaOne)
+		potBadge.Parent = card
+		addCorner(potBadge, 29)
+		addStroke(potBadge, 2.4)
 
-		local itemLbl = Instance.new("TextLabel")
-		itemLbl.BackgroundTransparency = 1
-		itemLbl.Position = UDim2.fromOffset(112, 10)
-		itemLbl.Size = UDim2.new(1, -220, 0, 24)
-		itemLbl.Font = Enum.Font.FredokaOne
-		itemLbl.Text = item.name
-		itemLbl.TextColor3 = C.DarkOutline
-		itemLbl.TextSize = 18
-		itemLbl.TextXAlignment = Enum.TextXAlignment.Left
-		itemLbl.Parent = card
+		local cTitle = Instance.new("TextLabel")
+		cTitle.BackgroundTransparency = 1
+		cTitle.Position = UDim2.fromOffset(78, 10)
+		cTitle.Size = UDim2.new(1, -206, 0, 26)
+		cTitle.Font = Enum.Font.FredokaOne
+		cTitle.Text = crate.name
+		cTitle.TextColor3 = C.DarkOutline
+		cTitle.TextSize = 20
+		cTitle.TextXAlignment = Enum.TextXAlignment.Left
+		cTitle.Parent = card
 
-		local subLbl = Instance.new("TextLabel")
-		subLbl.BackgroundTransparency = 1
-		subLbl.Position = UDim2.fromOffset(112, 34)
-		subLbl.Size = UDim2.new(1, -220, 0, 20)
-		subLbl.Font = Enum.Font.Cartoon
-		subLbl.Text = item.description
-		subLbl.TextColor3 = Color3.fromRGB(92, 82, 74)
-		subLbl.TextSize = 12
-		subLbl.TextTruncate = Enum.TextTruncate.AtEnd
-		subLbl.TextXAlignment = Enum.TextXAlignment.Left
-		subLbl.Parent = card
+		local cOdds = Instance.new("TextLabel")
+		cOdds.BackgroundTransparency = 1
+		cOdds.Position = UDim2.fromOffset(78, 38)
+		cOdds.Size = UDim2.new(1, -206, 0, 36)
+		cOdds.Font = Enum.Font.Cartoon
+		cOdds.Text = crate.oddsSummary
+		cOdds.TextColor3 = Color3.fromRGB(92, 82, 74)
+		cOdds.TextSize = 12
+		cOdds.TextWrapped = true
+		cOdds.TextXAlignment = Enum.TextXAlignment.Left
+		cOdds.Parent = card
 
-		local statusBadge = Instance.new("TextLabel")
-		statusBadge.AnchorPoint = Vector2.new(1, 0.5)
-		statusBadge.Position = UDim2.new(1, -10, 0.5, 0)
-		statusBadge.Size = UDim2.fromOffset(92, 34)
-		statusBadge.BackgroundColor3 = Color3.fromRGB(160, 152, 144)
-		statusBadge.BorderSizePixel = 0
-		statusBadge.Text = "LOCKED"
-		statusBadge.TextSize = 14
-		styleBoldText(statusBadge, Enum.Font.FredokaOne)
-		statusBadge.Parent = card
-		addCorner(statusBadge, 10)
-		addStroke(statusBadge, 2.0)
+		local smashBtn = Instance.new("TextButton")
+		smashBtn.AnchorPoint = Vector2.new(1, 0.5)
+		smashBtn.Position = UDim2.new(1, -10, 0.5, 0)
+		smashBtn.Size = UDim2.fromOffset(112, 50)
+		smashBtn.BackgroundColor3 = C.LeafGreen
+		smashBtn.BorderSizePixel = 0
+		smashBtn.AutoButtonColor = true
+		smashBtn.Text = "Php " .. formatNumber(crate.price)
+		smashBtn.TextSize = 18
+		styleBoldText(smashBtn, Enum.Font.FredokaOne)
+		smashBtn.Parent = card
+		addCorner(smashBtn, 14)
+		addStroke(smashBtn, 2.8)
+		attachButtonBounce(smashBtn)
 
-		indexRows[item.id] = { statusBadge = statusBadge, card = card }
+		smashBtn.MouseButton1Click:Connect(function()
+			if gachaCrateCallback then
+				gachaCrateCallback(crateId)
+			end
+		end)
 	end
+
+	-- =========================================================================
+	-- 7C. 3-BEAT CINEMATIC GACHA REVEAL OVERLAY (SKIPPABLE AFTER BEAT 1)
+	-- =========================================================================
+	local revealOverlay = Instance.new("Frame")
+	revealOverlay.Name = "GachaRevealOverlay"
+	revealOverlay.Size = UDim2.fromScale(1, 1)
+	revealOverlay.BackgroundColor3 = Color3.fromRGB(16, 12, 20)
+	revealOverlay.BackgroundTransparency = 0.25
+	revealOverlay.Visible = false
+	revealOverlay.ZIndex = 70
+	revealOverlay.Parent = screenGui
+
+	local revealPot = Instance.new("TextLabel")
+	revealPot.AnchorPoint = Vector2.new(0.5, 0.5)
+	revealPot.Position = UDim2.fromScale(0.5, 0.46)
+	revealPot.Size = UDim2.fromOffset(140, 140)
+	revealPot.BackgroundColor3 = Color3.fromRGB(214, 108, 52)
+	revealPot.BorderSizePixel = 0
+	revealPot.Text = "SMASH!"
+	revealPot.TextSize = 26
+	revealPot.Visible = false
+	revealPot.ZIndex = 72
+	styleBoldText(revealPot, Enum.Font.FredokaOne)
+	revealPot.Parent = revealOverlay
+	addCorner(revealPot, 70)
+	addStroke(revealPot, 4, C.SunYellow)
+
+	local revealRollLbl = Instance.new("TextLabel")
+	revealRollLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	revealRollLbl.Position = UDim2.fromScale(0.5, 0.46)
+	revealRollLbl.Size = UDim2.fromOffset(420, 64)
+	revealRollLbl.BackgroundColor3 = C.DarkOutline
+	revealRollLbl.BorderSizePixel = 0
+	revealRollLbl.Text = "ROLLING LUCK..."
+	revealRollLbl.TextSize = 30
+	revealRollLbl.Visible = false
+	revealRollLbl.ZIndex = 73
+	styleBoldText(revealRollLbl, Enum.Font.FredokaOne)
+	revealRollLbl.Parent = revealOverlay
+	addCorner(revealRollLbl, 18)
+	addStroke(revealRollLbl, 3.5, C.SunYellow)
+
+	local revealCard = Instance.new("Frame")
+	revealCard.AnchorPoint = Vector2.new(0.5, 0.5)
+	revealCard.Position = UDim2.fromScale(0.5, 0.5)
+	revealCard.Size = UDim2.fromScale(0.72, 0.76)
+	revealCard.BackgroundColor3 = C.Cream
+	revealCard.BorderSizePixel = 0
+	revealCard.Visible = false
+	revealCard.ZIndex = 74
+	revealCard.Parent = revealOverlay
+	addCorner(revealCard, 22)
+	addStroke(revealCard, 4, C.SunYellow)
+
+	local revealConstraint = Instance.new("UISizeConstraint")
+	revealConstraint.MaxSize = Vector2.new(430, 310)
+	revealConstraint.MinSize = Vector2.new(280, 230)
+	revealConstraint.Parent = revealCard
+
+	local revealRays = Instance.new("Frame")
+	revealRays.AnchorPoint = Vector2.new(0.5, 0.5)
+	revealRays.Position = UDim2.fromScale(0.5, 0.36)
+	revealRays.Size = UDim2.fromOffset(130, 130)
+	revealRays.BackgroundColor3 = C.SunYellow
+	revealRays.BackgroundTransparency = 0.65
+	revealRays.BorderSizePixel = 0
+	revealRays.ZIndex = 74
+	revealRays.Parent = revealCard
+	addCorner(revealRays, 28)
+
+	local revealRarityBadge = Instance.new("TextLabel")
+	revealRarityBadge.AnchorPoint = Vector2.new(0.5, 0)
+	revealRarityBadge.Position = UDim2.new(0.5, 0, 0, 14)
+	revealRarityBadge.Size = UDim2.fromOffset(170, 34)
+	revealRarityBadge.BackgroundColor3 = C.SunYellow
+	revealRarityBadge.BorderSizePixel = 0
+	revealRarityBadge.Text = "LEGENDARY"
+	revealRarityBadge.TextSize = 19
+	revealRarityBadge.ZIndex = 75
+	styleBoldText(revealRarityBadge, Enum.Font.FredokaOne)
+	revealRarityBadge.Parent = revealCard
+	addCorner(revealRarityBadge, 12)
+	addStroke(revealRarityBadge, 2.5)
+
+	local revealTrophyName = Instance.new("TextLabel")
+	revealTrophyName.BackgroundTransparency = 1
+	revealTrophyName.Position = UDim2.new(0, 16, 0, 62)
+	revealTrophyName.Size = UDim2.new(1, -32, 0, 44)
+	revealTrophyName.Font = Enum.Font.FredokaOne
+	revealTrophyName.Text = "Celestial Bakunawa"
+	revealTrophyName.TextColor3 = C.DarkOutline
+	revealTrophyName.TextScaled = true
+	revealTrophyName.ZIndex = 75
+	revealTrophyName.Parent = revealCard
+
+	local revealVariantLbl = Instance.new("TextLabel")
+	revealVariantLbl.BackgroundTransparency = 1
+	revealVariantLbl.Position = UDim2.new(0, 16, 0, 112)
+	revealVariantLbl.Size = UDim2.new(1, -32, 0, 28)
+	revealVariantLbl.Font = Enum.Font.SourceSansBold
+	revealVariantLbl.Text = "GOLDEN VARIANT (1.5x)"
+	revealVariantLbl.TextColor3 = C.FiestaRed
+	revealVariantLbl.TextSize = 20
+	revealVariantLbl.ZIndex = 75
+	revealVariantLbl.Parent = revealCard
+
+	local revealRateLbl = Instance.new("TextLabel")
+	revealRateLbl.BackgroundTransparency = 1
+	revealRateLbl.Position = UDim2.new(0, 16, 0, 144)
+	revealRateLbl.Size = UDim2.new(1, -32, 0, 36)
+	revealRateLbl.Font = Enum.Font.Cartoon
+	revealRateLbl.Text = "+Php 140/min"
+	revealRateLbl.TextColor3 = C.DarkOutline
+	revealRateLbl.TextSize = 18
+	revealRateLbl.TextWrapped = true
+	revealRateLbl.ZIndex = 75
+	revealRateLbl.Parent = revealCard
+
+	local revealEquipBtn = Instance.new("TextButton")
+	revealEquipBtn.AnchorPoint = Vector2.new(0, 1)
+	revealEquipBtn.Position = UDim2.new(0, 18, 1, -16)
+	revealEquipBtn.Size = UDim2.new(0.46, 0, 0, 48)
+	revealEquipBtn.BackgroundColor3 = C.SkyBlue
+	revealEquipBtn.BorderSizePixel = 0
+	revealEquipBtn.AutoButtonColor = true
+	revealEquipBtn.Text = "EQUIP / CARRY"
+	revealEquipBtn.TextSize = 18
+	revealEquipBtn.ZIndex = 76
+	styleBoldText(revealEquipBtn, Enum.Font.FredokaOne)
+	revealEquipBtn.Parent = revealCard
+	addCorner(revealEquipBtn, 14)
+	addStroke(revealEquipBtn, 2.8)
+	attachButtonBounce(revealEquipBtn)
+
+	local revealContinueBtn = Instance.new("TextButton")
+	revealContinueBtn.AnchorPoint = Vector2.new(1, 1)
+	revealContinueBtn.Position = UDim2.new(1, -18, 1, -16)
+	revealContinueBtn.Size = UDim2.new(0.42, 0, 0, 48)
+	revealContinueBtn.BackgroundColor3 = C.LeafGreen
+	revealContinueBtn.BorderSizePixel = 0
+	revealContinueBtn.AutoButtonColor = true
+	revealContinueBtn.Text = "CONTINUE"
+	revealContinueBtn.TextSize = 19
+	revealContinueBtn.ZIndex = 76
+	styleBoldText(revealContinueBtn, Enum.Font.FredokaOne)
+	revealContinueBtn.Parent = revealCard
+	addCorner(revealContinueBtn, 14)
+	addStroke(revealContinueBtn, 2.8)
+	attachButtonBounce(revealContinueBtn)
+
+	local revealSkipBtn = Instance.new("TextButton")
+	revealSkipBtn.AnchorPoint = Vector2.new(0.5, 1)
+	revealSkipBtn.Position = UDim2.new(0.5, 0, 1, -20)
+	revealSkipBtn.Size = UDim2.fromOffset(120, 36)
+	revealSkipBtn.BackgroundColor3 = C.DarkOutline
+	revealSkipBtn.BorderSizePixel = 0
+	revealSkipBtn.Text = "SKIP >>"
+	revealSkipBtn.TextSize = 16
+	revealSkipBtn.Visible = false
+	revealSkipBtn.ZIndex = 76
+	styleBoldText(revealSkipBtn, Enum.Font.FredokaOne)
+	revealSkipBtn.Parent = revealOverlay
+	addCorner(revealSkipBtn, 10)
+	addStroke(revealSkipBtn, 2, C.SunYellow)
+
+	-- =========================================================================
+	-- 7D. SERVER-WIDE MYTHIC / CELESTIAL ANNOUNCEMENT BANNER
+	-- =========================================================================
+	local serverBanner = Instance.new("TextLabel")
+	serverBanner.Name = "ServerAnnouncementBanner"
+	serverBanner.AnchorPoint = Vector2.new(0.5, 0)
+	serverBanner.Position = UDim2.new(0.5, 0, 0, 60)
+	serverBanner.Size = UDim2.new(0.72, 0, 0, 44)
+	serverBanner.BackgroundColor3 = GameConfig.Rarities.Celestial.color
+	serverBanner.BorderSizePixel = 0
+	serverBanner.Text = "SERVER ANNOUNCEMENT!"
+	serverBanner.TextScaled = true
+	serverBanner.Visible = false
+	serverBanner.ZIndex = 65
+	styleBoldText(serverBanner, Enum.Font.FredokaOne)
+	serverBanner.Parent = screenGui
+	addCorner(serverBanner, 14)
+	addStroke(serverBanner, 3.2)
+
+	local sbLimit = Instance.new("UISizeConstraint")
+	sbLimit.MaxSize = Vector2.new(540, 46)
+	sbLimit.MinSize = Vector2.new(260, 36)
+	sbLimit.Parent = serverBanner
+
+	local sbPad = Instance.new("UIPadding")
+	sbPad.PaddingLeft = UDim.new(0, 14)
+	sbPad.PaddingRight = UDim.new(0, 14)
+	sbPad.PaddingTop = UDim.new(0, 6)
+	sbPad.PaddingBottom = UDim.new(0, 6)
+	sbPad.Parent = serverBanner
 
 	-- =========================================================================
 	-- 8. COMPACT 3-LINE FIESTA TRAINING CORNER HUD + MOVING "x2 BONUS!" TARGET
@@ -1155,7 +1609,93 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		shopModal.Visible = false
 		gamesModal.Visible = false
 		indexModal.Visible = false
+		gachaModal.Visible = false
 	end
+
+	local function openGacha(isOpen: boolean)
+		if isOpen then
+			dismissOnboarding(false)
+			closeAllModals()
+			gachaModal.Visible = true
+			popWidget(gachaModal, 0.78)
+		else
+			gachaModal.Visible = false
+		end
+	end
+
+	closeGachaBtn.MouseButton1Click:Connect(function()
+		openGacha(false)
+	end)
+
+	local revealSerial = 0
+	local revealSkipRequested = false
+	local revealCurrentTrophyId: TrophyId? = nil
+	local bannerSerial = 0
+
+	local function showRevealBeat3(result: GachaRevealPayload)
+		revealPot.Visible = false
+		revealRollLbl.Visible = false
+		revealSkipBtn.Visible = false
+
+		local rarityDef = GameConfig.getRarity(result.rarity)
+		local rarityColor = if rarityDef then rarityDef.color else C.SunYellow
+		local variantDef = GameConfig.getTrophyVariant(result.variantId)
+
+		revealCurrentTrophyId = result.trophyId :: TrophyId
+		revealCard.Visible = true
+		revealRarityBadge.Text = if rarityDef then rarityDef.label else string.upper(result.rarity)
+		revealRarityBadge.BackgroundColor3 = rarityColor
+		revealRays.BackgroundColor3 = rarityColor
+		revealTrophyName.Text = result.trophyName
+		revealVariantLbl.Text = string.format("%s VARIANT (%.1fx)", result.variantLabel, result.variantMultiplier)
+		revealVariantLbl.TextColor3 = if result.variantId == "Normal" then C.DarkOutline else variantDef.color
+
+		if result.isDuplicate then
+			revealRateLbl.Text = string.format(
+				"+Php %d/min  •  DUPLICATE ★%d (+Php %d BONUS!)",
+				result.phpPerMin,
+				result.newLevel,
+				result.bonusPhp
+			)
+		else
+			revealRateLbl.Text = string.format("+Php %d/min  •  NEW DISCOVERY!", result.phpPerMin)
+		end
+
+		local cardStroke = revealCard:FindFirstChildOfClass("UIStroke")
+		if cardStroke then
+			cardStroke.Color = rarityColor
+		end
+
+		popWidget(revealCard, 0.65)
+		-- Gentle spinning radial rays behind the revealed trophy card
+		local mySerial = revealSerial
+		task.spawn(function()
+			while revealSerial == mySerial and revealCard.Visible do
+				revealRays.Rotation = (revealRays.Rotation + 2.2) % 360
+				task.wait(0.03)
+			end
+		end)
+	end
+
+	revealSkipBtn.MouseButton1Click:Connect(function()
+		revealSkipRequested = true
+	end)
+
+	revealContinueBtn.MouseButton1Click:Connect(function()
+		revealSerial += 1
+		revealOverlay.Visible = false
+		revealCard.Visible = false
+	end)
+
+	revealEquipBtn.MouseButton1Click:Connect(function()
+		local tid = revealCurrentTrophyId
+		revealSerial += 1
+		revealOverlay.Visible = false
+		revealCard.Visible = false
+		if tid and trophyCarryCallback then
+			trophyCarryCallback(tid)
+		end
+	end)
 
 	local function openShop(isOpen: boolean)
 		if isOpen then
@@ -1273,13 +1813,9 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		updateShopState = function(_self: FiestaHUDController, state: ShopState)
 			baryaValueLabel.Text = formatNumber(state.barya)
 
-			local ownedCount = 0
 			for _, item in ipairs(GameConfig.ShopItems) do
 				local isOwned = state.owned[item.id] == true
 				local isEquipped = state.equipped[item.id] == true
-				if isOwned then
-					ownedCount += 1
-				end
 
 				local row = shopRows[item.id]
 				if row then
@@ -1298,26 +1834,60 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 							else Color3.fromRGB(160, 152, 144)
 					end
 				end
+			end
 
-				local idxRow = indexRows[item.id]
-				if idxRow then
-					if isEquipped then
-						idxRow.statusBadge.Text = "EQUIPPED"
-						idxRow.statusBadge.BackgroundColor3 = C.SkyBlue
-						idxRow.card.BackgroundColor3 = C.White
-					elseif isOwned then
-						idxRow.statusBadge.Text = "UNLOCKED"
-						idxRow.statusBadge.BackgroundColor3 = C.LeafGreen
-						idxRow.card.BackgroundColor3 = C.White
-					else
-						idxRow.statusBadge.Text = "LOCKED"
-						idxRow.statusBadge.BackgroundColor3 = Color3.fromRGB(160, 152, 144)
-						idxRow.card.BackgroundColor3 = Color3.fromRGB(238, 232, 222)
+			-- Update Upgraded Rarity Trophy INDEX grouped by Collection Set
+			local trophies = state.trophies or {}
+			local discoveredTotal = 0
+			for _, setId in ipairs(GameConfig.TrophySetOrder) do
+				local setDef = GameConfig.TrophySets[setId]
+				local setOwned = 0
+				for _, tid in ipairs(setDef.trophyIds) do
+					local entry = trophies[tid]
+					local trophyDef = GameConfig.Trophies[tid]
+					local row = indexRows[tid]
+					if entry then
+						setOwned += 1
+						discoveredTotal += 1
+						if row then
+							local rate = GameConfig.computeTrophyRate(tid, entry.bestVariant, entry.level)
+							local isCarried = (state.equippedTrophy == tid)
+							row.card.BackgroundColor3 = C.White
+							row.nameLbl.Text = string.format("%s  ★%d", trophyDef.name, entry.level)
+							row.nameLbl.TextColor3 = C.DarkOutline
+							row.subLbl.Text = string.format("%s • +Php %d/min", string.upper(entry.bestVariant), rate)
+							row.lockedBadge.Visible = false
+							row.carryBtn.Visible = true
+							row.placeBtn.Visible = true
+							row.carryBtn.Text = if isCarried then "STOW" else "CARRY"
+							row.carryBtn.BackgroundColor3 = if isCarried then C.SunYellow else C.SkyBlue
+						end
+					elseif row then
+						row.card.BackgroundColor3 = Color3.fromRGB(224, 218, 208)
+						row.nameLbl.Text = "???"
+						row.nameLbl.TextColor3 = Color3.fromRGB(108, 100, 94)
+						row.subLbl.Text = "Smash a Gacha Palayok to discover!"
+						row.lockedBadge.Visible = true
+						row.carryBtn.Visible = false
+						row.placeBtn.Visible = false
 					end
+				end
+				local hdr = setHeaders[setId]
+				if hdr then
+					local pct = math.floor(setDef.bonusMultiplier * 100 + 0.5)
+					local statusTag = if setOwned >= #setDef.trophyIds then "ACTIVE!" else string.format("+%d%% Php/min", pct)
+					hdr.label.Text = string.format("  %s (%d/%d)  •  %s", setDef.name, setOwned, #setDef.trophyIds, statusTag)
+					hdr.label.TextColor3 = if setOwned >= #setDef.trophyIds then C.LeafGreen else C.SunYellow
 				end
 			end
 
-			indexTitle.Text = string.format("RARITY INDEX (%d/%d)", ownedCount, #GameConfig.ShopItems)
+			local totalBonusPct = math.floor(GameConfig.computeSetBonus(trophies) * 100 + 0.5)
+			indexTitle.Text = string.format(
+				"TROPHY INDEX (%d/%d) • +%d%% SET",
+				discoveredTotal,
+				#GameConfig.TrophyOrder,
+				totalBonusPct
+			)
 		end,
 
 		pulsePhpCounter = function(_self: FiestaHUDController)
@@ -1448,6 +2018,94 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			return indexModal.Visible
 		end,
 
+		setGachaOpen = function(_self: FiestaHUDController, isOpen: boolean)
+			openGacha(isOpen)
+		end,
+
+		isGachaOpen = function(_self: FiestaHUDController): boolean
+			return gachaModal.Visible
+		end,
+
+		playGachaReveal = function(_self: FiestaHUDController, result: GachaRevealPayload)
+			closeAllModals()
+			revealSerial += 1
+			local mySerial = revealSerial
+			revealSkipRequested = false
+
+			revealOverlay.Visible = true
+			revealCard.Visible = false
+			revealRollLbl.Visible = false
+			revealSkipBtn.Visible = false
+			revealPot.Visible = true
+			revealPot.Position = UDim2.fromScale(0.5, 0.46)
+			revealPot.Rotation = 0
+			popWidget(revealPot, 0.6)
+
+			task.spawn(function()
+				-- Beat 1 (~0.45s): Shaking clay Palayok smash
+				local b1 = 0
+				while b1 < 0.45 and revealSerial == mySerial do
+					b1 += 0.03
+					revealPot.Rotation = math.sin(b1 * 55) * 18
+					task.wait(0.03)
+				end
+				if revealSerial ~= mySerial then
+					return
+				end
+
+				-- Skippable after Beat 1!
+				revealSkipBtn.Visible = true
+				revealPot.Visible = false
+				revealRollLbl.Visible = true
+				revealRollLbl.Text = "ROLLING LUCK..."
+				revealRollLbl.BackgroundColor3 = C.DarkOutline
+				popWidget(revealRollLbl, 0.72)
+
+				-- Beat 2 (~0.65s): Luck / Variant escalation roll
+				local b2 = 0
+				while b2 < 0.30 and revealSerial == mySerial and not revealSkipRequested do
+					b2 += 0.03
+					task.wait(0.03)
+				end
+				if revealSerial ~= mySerial then
+					return
+				end
+				if not revealSkipRequested then
+					local variantDef = GameConfig.getTrophyVariant(result.variantId)
+					revealRollLbl.Text = string.format("%s VARIANT! %.1fx", result.variantLabel, result.variantMultiplier)
+					revealRollLbl.BackgroundColor3 = if result.variantId == "Normal" then C.CourtBlue else variantDef.color
+					popWidget(revealRollLbl, 0.75)
+
+					local b2b = 0
+					while b2b < 0.35 and revealSerial == mySerial and not revealSkipRequested do
+						b2b += 0.03
+						task.wait(0.03)
+					end
+				end
+				if revealSerial ~= mySerial then
+					return
+				end
+
+				-- Beat 3 (explicit pause until player clicks EQUIP / CARRY or CONTINUE)
+				showRevealBeat3(result)
+			end)
+		end,
+
+		showServerBanner = function(_self: FiestaHUDController, text: string, accentColor: Color3?)
+			bannerSerial += 1
+			local serial = bannerSerial
+			serverBanner.Text = text
+			serverBanner.BackgroundColor3 = accentColor or GameConfig.Rarities.Celestial.color
+			serverBanner.Visible = true
+			popWidget(serverBanner, 0.7)
+
+			task.delay(4.5, function()
+				if bannerSerial == serial then
+					serverBanner.Visible = false
+				end
+			end)
+		end,
+
 		showToast = function(_self: FiestaHUDController, message: string, bgColor: Color3?)
 			-- Coalesce repeated identical messages cleanly into one pill without stacking
 			local isRepeated = (toastLabel.Visible and lastToastMsg == message)
@@ -1503,6 +2161,18 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 		onShopItemClicked = function(_self: FiestaHUDController, callback: (ShopItemId) -> ())
 			shopItemCallback = callback
+		end,
+
+		onGachaCrateClicked = function(_self: FiestaHUDController, callback: (GachaCrateId) -> ())
+			gachaCrateCallback = callback
+		end,
+
+		onTrophyCarryClicked = function(_self: FiestaHUDController, callback: (TrophyId) -> ())
+			trophyCarryCallback = callback
+		end,
+
+		onTrophyPlaceClicked = function(_self: FiestaHUDController, callback: (TrophyId) -> ())
+			trophyPlaceCallback = callback
 		end,
 
 		destroy = function(_self: FiestaHUDController)

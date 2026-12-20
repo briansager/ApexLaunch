@@ -23,6 +23,8 @@ local FiestaHUD = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("
 
 type MinigameId = GameConfig.MinigameId
 type ShopItemId = GameConfig.ShopItemId
+type GachaCrateId = GameConfig.GachaCrateId
+type TrophyId = GameConfig.TrophyId
 
 local FiestaController = {}
 local started = false
@@ -43,6 +45,10 @@ function FiestaController.start()
 	local BuyItem = Remotes:WaitForChild("BuyItem") :: RemoteFunction
 	local SyncData = Remotes:WaitForChild("SyncData") :: RemoteEvent
 	local TrainPower = Remotes:WaitForChild("TrainPower") :: RemoteEvent
+	local OpenPalayok = Remotes:WaitForChild("OpenPalayok") :: RemoteEvent
+	local EquipTrophy = Remotes:WaitForChild("EquipTrophy") :: RemoteEvent
+	local PlaceTrophy = Remotes:WaitForChild("PlaceTrophy") :: RemoteEvent
+	local MythicAnnouncement = Remotes:WaitForChild("MythicAnnouncement") :: RemoteEvent
 
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 for _, oldName in ipairs({ "BarangayFiestaHUD", "ApexLaunchHUD" }) do
@@ -59,12 +65,18 @@ local shopState: FiestaHUD.ShopState = {
 	throwPower = 0,
 	owned = {},
 	equipped = {},
+	trophies = {},
+	equippedTrophy = nil,
 }
 hud:updateShopState(shopState)
 
 -- Hub, training & active minigame state
 local activeGame: MinigameId? = nil
 local nearbyGame: MinigameId? = nil
+local nearbyGacha = false
+local nearbyPedestalIndex: number? = nil
+local pedestalCursor = 0
+local wasCarryingTrophy = false
 local padLockUntil = 0
 local shopPadCooldown = 0
 local isExiting = false
@@ -466,6 +478,20 @@ local function resetCharacterPose(char: Model?)
 	for _, desc in ipairs(char:GetDescendants()) do
 		if desc:IsA("Motor6D") then
 			desc.Transform = CFrame.identity
+		end
+	end
+end
+
+local function applyCarryArmPose(char: Model?)
+	if not char then
+		return
+	end
+	for _, desc in ipairs(char:GetDescendants()) do
+		if desc:IsA("Motor6D") then
+			local n = desc.Name
+			if n == "RightShoulder" or n == "Right Shoulder" or n == "LeftShoulder" or n == "Left Shoulder" then
+				desc.Transform = CFrame.Angles(math.rad(72), 0, 0)
+			end
 		end
 	end
 end
@@ -1733,6 +1759,37 @@ local function checkPlazaPads()
 		end
 	end
 
+	-- Check Showcase Trophy Pedestals (when carrying an equipped trophy)
+	local foundPedestal: number? = nil
+	if shopState.equippedTrophy then
+		local world = Workspace:FindFirstChild("BarangayWorld")
+		local showcase = if world then world:FindFirstChild("FiestaShowcase") else nil
+		if showcase then
+			local bestPedDistSq = 82
+			for i = 1, GameConfig.ZoneGeometry.GachaStation.PedestalCount do
+				local pedModel = showcase:FindFirstChild("Pedestal_" .. tostring(i))
+				local pedBase = if pedModel then pedModel:FindFirstChild("PedestalBase") else nil
+				if pedBase and pedBase:IsA("BasePart") then
+					local pdx = pos.X - pedBase.Position.X
+					local pdz = pos.Z - pedBase.Position.Z
+					local pDistSq = pdx * pdx + pdz * pdz
+					if pDistSq <= bestPedDistSq and math.abs(pos.Y - pedBase.Position.Y) < 8 then
+						bestPedDistSq = pDistSq
+						foundPedestal = i
+					end
+				end
+			end
+		end
+	end
+	nearbyPedestalIndex = foundPedestal
+
+	-- Check Central Gacha Palayok Station Pad
+	local gachaPadPart = getWorldBoothPart("GachaStation", "EntryPad")
+	local gachaPos = if gachaPadPart then gachaPadPart.Position else GameConfig.ZoneGeometry.GachaStation.PadPos
+	local gdx = pos.X - gachaPos.X
+	local gdz = pos.Z - gachaPos.Z
+	nearbyGacha = ((gdx * gdx + gdz * gdz) <= 115) and (math.abs(pos.Y - gachaPos.Y) < 8)
+
 	-- Check 4 Minigame Entry Pads (generous ~10-13 stud walk-on radius; NO auto-start)
 	local closestNearby: MinigameId? = nil
 	local closestDistSq = 180
@@ -1754,7 +1811,11 @@ local function checkPlazaPads()
 	end
 
 	nearbyGame = closestNearby
-	if closestNearby and now >= padLockUntil then
+	if foundPedestal and shopState.equippedTrophy and now >= padLockUntil then
+		hud:setPlazaPrompt(nil, "PLACE TROPHY ON PEDESTAL #" .. tostring(foundPedestal) .. "! [E]")
+	elseif nearbyGacha and now >= padLockUntil then
+		hud:setPlazaPrompt(nil, "SMASH GACHA PALAYOK! [E]")
+	elseif closestNearby and now >= padLockUntil then
 		local def = GameConfig.Minigames[closestNearby]
 		hud:setPlazaPrompt(nil, "PLAY " .. def.title .. "! [E]")
 	else
@@ -1774,6 +1835,8 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 		throwPower: number?,
 		owned: { [string]: boolean }?,
 		equipped: { [string]: boolean }?,
+		trophies: { [string]: FiestaHUD.TrophyOwnedState }?,
+		equippedTrophy: string?,
 	}
 	if typeof(payload.barya) == "number" then
 		shopState.barya = payload.barya
@@ -1791,7 +1854,96 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 	if typeof(payload.equipped) == "table" then
 		shopState.equipped = payload.equipped
 	end
+	if typeof(payload.trophies) == "table" then
+		shopState.trophies = payload.trophies
+	end
+	local prevTrophy = shopState.equippedTrophy
+	if typeof(payload.equippedTrophy) == "string" and payload.equippedTrophy ~= "" then
+		shopState.equippedTrophy = payload.equippedTrophy
+	else
+		shopState.equippedTrophy = nil
+	end
+	if prevTrophy ~= nil and shopState.equippedTrophy == nil then
+		resetCharacterPose(localPlayer.Character)
+	end
 	hud:updateShopState(shopState)
+end)
+
+OpenPalayok.OnClientEvent:Connect(function(data: unknown)
+	if typeof(data) ~= "table" then
+		return
+	end
+	local res = data :: {
+		ok: boolean?,
+		message: string?,
+		trophyId: string?,
+		trophyName: string?,
+		rarity: string?,
+		variantId: string?,
+		variantLabel: string?,
+		variantMultiplier: number?,
+		phpPerMin: number?,
+		isDuplicate: boolean?,
+		newLevel: number?,
+		bonusPhp: number?,
+	}
+	if not res.ok then
+		if typeof(res.message) == "string" then
+			hud:showToast(res.message, GameConfig.Colors.FiestaRed)
+		end
+		return
+	end
+
+	-- 3D Palayok smash burst + FOV punch at Gacha Station
+	local potPart = getWorldBoothPart("GachaStation", "GachaPalayokPot")
+	local burstOrigin = if potPart then potPart.Position else (GameConfig.ZoneGeometry.GachaStation.StationPos + Vector3.new(0, 7, 0))
+	spawnBurst(burstOrigin, 18, {
+		GameConfig.Colors.SunYellow,
+		GameConfig.Colors.FiestaRed,
+		GameConfig.Colors.SkyBlue,
+		GameConfig.Colors.LeafGreen,
+	}, 26, 0.9, 1.3)
+	spawnAirRing(burstOrigin, GameConfig.Colors.SunYellow, 2.5, 16, 0.45)
+	fovPopOffset = 7.5
+	hud:pulsePhpCounter()
+
+	local revealPayload: FiestaHUD.GachaRevealPayload = {
+		trophyId = (res.trophyId or "BambooSipa") :: TrophyId,
+		trophyName = res.trophyName or "Fiesta Trophy",
+		rarity = res.rarity or "Common",
+		variantId = res.variantId or "Normal",
+		variantLabel = res.variantLabel or "NORMAL",
+		variantMultiplier = res.variantMultiplier or 1.0,
+		phpPerMin = res.phpPerMin or 2,
+		isDuplicate = res.isDuplicate == true,
+		newLevel = res.newLevel or 1,
+		bonusPhp = res.bonusPhp or 0,
+	}
+	hud:playGachaReveal(revealPayload)
+end)
+
+MythicAnnouncement.OnClientEvent:Connect(function(data: unknown)
+	if typeof(data) ~= "table" then
+		return
+	end
+	local msg = data :: {
+		playerName: string?,
+		trophyName: string?,
+		rarity: string?,
+		variantLabel: string?,
+	}
+	local pName = msg.playerName or "A Player"
+	local tName = msg.trophyName or "Fiesta Trophy"
+	local rarity = msg.rarity or "Mythic"
+	local variantTag = if msg.variantLabel and msg.variantLabel ~= "" and msg.variantLabel ~= "NORMAL"
+		then (msg.variantLabel .. " ")
+		else ""
+	local rarityDef = (GameConfig.Rarities :: { [string]: { color: Color3 } })[rarity]
+	local accent = if rarityDef then rarityDef.color else GameConfig.Colors.SunYellow
+	hud:showServerBanner(
+		string.format("%s revealed a %s%s %s!", pName, variantTag, rarity, tName),
+		accent
+	)
 end)
 
 hud:onActionPressed(handleMinigameAction)
@@ -1820,10 +1972,50 @@ hud:onPlazaPressed(function()
 		hrp.CFrame = CFrame.lookAt(spawnPos, Vector3.new(heroTarget.X, spawnPos.Y, heroTarget.Z))
 	end
 end)
-hud:onQuickPlayPressed(function()
-	if nearbyGame and not activeGame then
+local function triggerNearbyPlazaAction()
+	if activeGame or inTraining then
+		return
+	end
+	if nearbyPedestalIndex and shopState.equippedTrophy then
+		local idx = nearbyPedestalIndex
+		PlaceTrophy:FireServer(idx, shopState.equippedTrophy)
+		hud:showToast("Placed Trophy on Pedestal #" .. tostring(idx) .. "!", GameConfig.Colors.LeafGreen)
+	elseif nearbyGacha then
+		hud:setGachaOpen(true)
+	elseif nearbyGame then
 		enterMinigame(nearbyGame)
 	end
+end
+
+hud:onQuickPlayPressed(triggerNearbyPlazaAction)
+
+hud:onGachaCrateClicked(function(crateId: GachaCrateId)
+	OpenPalayok:FireServer(crateId)
+end)
+
+hud:onTrophyCarryClicked(function(trophyId: TrophyId)
+	EquipTrophy:FireServer(trophyId)
+	local def = GameConfig.getTrophy(trophyId)
+	if shopState.equippedTrophy == trophyId then
+		hud:showToast("Stowed " .. (if def then def.name else trophyId), GameConfig.Colors.SkyBlue)
+	else
+		hud:showToast("Carrying " .. (if def then def.name else trophyId) .. "!", GameConfig.Colors.SunYellow)
+	end
+end)
+
+hud:onTrophyPlaceClicked(function(trophyId: TrophyId)
+	local count = GameConfig.ZoneGeometry.GachaStation.PedestalCount
+	local targetIdx = nearbyPedestalIndex
+	if not targetIdx then
+		pedestalCursor = (pedestalCursor % count) + 1
+		targetIdx = pedestalCursor
+	end
+	PlaceTrophy:FireServer(targetIdx, trophyId)
+	local def = GameConfig.getTrophy(trophyId)
+	hud:showToast(
+		string.format("Placed %s on Pedestal #%d!", if def then def.name else trophyId, targetIdx),
+		GameConfig.Colors.LeafGreen
+	)
 end)
 
 hud:onGameSelected(function(id: MinigameId)
@@ -1878,8 +2070,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 			exitMinigame()
 		end
 	else
-		if input.KeyCode == Enum.KeyCode.E and nearbyGame then
-			enterMinigame(nearbyGame)
+		if input.KeyCode == Enum.KeyCode.E then
+			triggerNearbyPlazaAction()
 		elseif input.KeyCode == Enum.KeyCode.G then
 			hud:setGamesOpen(not hud:isGamesOpen())
 		elseif input.KeyCode == Enum.KeyCode.B then
@@ -1939,6 +2131,27 @@ end)
 
 		if not activeGame then
 			checkPlazaPads()
+			-- Compact two-handed Carry Pose while holding an equipped Fiesta Trophy in the plaza
+			local carryingNow = shopState.equippedTrophy ~= nil
+			if carryingNow then
+				applyCarryArmPose(localPlayer.Character)
+			elseif wasCarryingTrophy then
+				resetCharacterPose(localPlayer.Character)
+			end
+			wasCarryingTrophy = carryingNow
+
+			-- Decay any plaza FOV pop (e.g., from Gacha Palayok smash)
+			if fovPopOffset ~= 0 then
+				fovPopOffset += (0 - fovPopOffset) * math.clamp(clampedDt * 7, 0, 1)
+				if math.abs(fovPopOffset) < 0.05 then
+					fovPopOffset = 0
+				end
+				local cam = Workspace.CurrentCamera
+				if cam then
+					local targetFov = DEFAULT_FOV + fovPopOffset
+					cam.FieldOfView += (targetFov - cam.FieldOfView) * math.clamp(clampedDt * 10, 0, 1)
+				end
+			end
 			return
 		end
 

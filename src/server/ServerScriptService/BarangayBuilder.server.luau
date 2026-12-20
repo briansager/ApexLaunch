@@ -3000,6 +3000,194 @@ local function buildFiestaShowcase(root: Folder)
 	celSparkles.Parent = halo
 	showcaseParolStar = parol
 	showcaseCelestialHalo = halo
+
+	-- 6 Interactive Public Trophy Pedestals lined cleanly beside the showcase
+	local pedestalCount = GameConfig.ZoneGeometry.GachaStation.PedestalCount
+	for i = 1, pedestalCount do
+		local pedFolder = Instance.new("Folder")
+		pedFolder.Name = "Pedestal_" .. tostring(i)
+		pedFolder:SetAttribute("PedestalIndex", i)
+		pedFolder.Parent = showcase
+
+		-- Arrange 6 pedestals in a gentle arc/row along the north court promenade
+		local xOff = -15 + (i - 1) * 6.0
+		local pedCF = standCF * CFrame.new(xOff, 0, -6.8)
+
+		local pedBase = makePart({
+			name = "PedestalBase",
+			size = Vector3.new(4.2, 1.8, 4.2),
+			cframe = pedCF * CFrame.new(0, 0.9, 0),
+			color = C.Cream,
+			material = Enum.Material.Plastic,
+			topStuds = true,
+			parent = pedFolder,
+		})
+		pedBase:SetAttribute("PedestalIndex", i)
+
+		makePart({
+			name = "PedestalRim",
+			size = Vector3.new(4.5, 0.28, 4.5),
+			cframe = pedCF * CFrame.new(0, 1.86, 0),
+			color = C.SunYellow,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			parent = pedFolder,
+		})
+
+		-- Front nameplate SurfaceGui updated dynamically when a player places a trophy
+		local plate = makePart({
+			name = "PedestalNameplate",
+			size = Vector3.new(3.8, 1.25, 0.18),
+			cframe = pedCF * CFrame.new(0, 0.9, -2.15),
+			color = C.DarkOutline,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = pedFolder,
+		})
+		local sgui = Instance.new("SurfaceGui")
+		sgui.Name = "PedestalGui"
+		sgui.Face = Enum.NormalId.Front
+		sgui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sgui.PixelsPerStud = 42
+		sgui.Parent = plate
+
+		local bg = Instance.new("Frame")
+		bg.Size = UDim2.fromScale(1, 1)
+		bg.BackgroundColor3 = C.DarkOutline
+		bg.BorderSizePixel = 0
+		bg.Parent = sgui
+
+		local ownerLbl = Instance.new("TextLabel")
+		ownerLbl.Name = "OwnerLabel"
+		ownerLbl.BackgroundTransparency = 1
+		ownerLbl.Position = UDim2.fromScale(0.04, 0.06)
+		ownerLbl.Size = UDim2.fromScale(0.92, 0.48)
+		ownerLbl.Font = Enum.Font.FredokaOne
+		ownerLbl.Text = "PEDESTAL #" .. tostring(i)
+		ownerLbl.TextColor3 = C.SunYellow
+		ownerLbl.TextScaled = true
+		ownerLbl.Parent = bg
+
+		local rateLbl = Instance.new("TextLabel")
+		rateLbl.Name = "RateLabel"
+		rateLbl.BackgroundTransparency = 1
+		rateLbl.Position = UDim2.fromScale(0.04, 0.54)
+		rateLbl.Size = UDim2.fromScale(0.92, 0.40)
+		rateLbl.Font = Enum.Font.Cartoon
+		rateLbl.Text = "EMPTY • [E] PLACE"
+		rateLbl.TextColor3 = C.Cream
+		rateLbl.TextScaled = true
+		rateLbl.Parent = bg
+	end
+end
+
+-- ============================================================================
+-- 5E. CENTRAL GACHA PALAYOK SMASH STATION
+-- ============================================================================
+local function buildGachaStation(root: Folder)
+	local folder = Instance.new("Folder")
+	folder.Name = "GachaStation"
+	folder.Parent = root
+
+	local geo = GameConfig.ZoneGeometry.GachaStation
+	local pos = geo.StationPos
+	local stationCF = CFrame.new(pos) -- faces +Z toward center court
+
+	-- Festive circular stone/wood smash deck
+	makePart({
+		name = "GachaDeck",
+		size = Vector3.new(0.5, 16, 16),
+		cframe = CFrame.new(pos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.pi / 2),
+		color = C.Cream,
+		material = Enum.Material.Plastic,
+		shape = Enum.PartType.Cylinder,
+		parent = folder,
+	})
+
+	-- Decorated bamboo arch posts & crossbar
+	for _, xOff in ipairs({ -6.8, 6.8 }) do
+		makePart({
+			name = "GachaArchPost",
+			size = Vector3.new(15, 1.3, 1.3),
+			cframe = stationCF * CFrame.new(xOff, 7.5, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			color = C.Bamboo,
+			material = Enum.Material.Wood,
+			shape = Enum.PartType.Cylinder,
+			parent = folder,
+		})
+	end
+	makePart({
+		name = "GachaArchBar",
+		size = Vector3.new(15.5, 1.4, 1.4),
+		cframe = stationCF * CFrame.new(0, 15.0, 0),
+		color = C.WarmWood,
+		material = Enum.Material.Wood,
+		parent = folder,
+	})
+
+	-- Crisp SurfaceGui sign mounted on the arch crossbar
+	local signBoard = makePart({
+		name = "GachaSignBoard",
+		size = Vector3.new(13.2, 2.5, 0.45),
+		cframe = stationCF * CFrame.new(0, 16.6, 0.4),
+		color = GameConfig.Rarities.Epic.color,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = folder,
+	})
+	createFasciaSurfaceGui(signBoard, Enum.NormalId.Back, "GACHA PALAYOK", "SMASH FOR RARITY TROPHIES!", GameConfig.Rarities.Epic.color)
+
+	-- Hanging oversized colorful Gacha Palayok crate
+	makePart({
+		name = "GachaRope",
+		size = Vector3.new(0.32, 5.2, 0.32),
+		cframe = stationCF * CFrame.new(0, 12.2, 0),
+		color = C.Cream,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = folder,
+	})
+	local pot = makePart({
+		name = "GachaPalayokPot",
+		size = Vector3.new(5.4, 5.4, 5.4),
+		cframe = stationCF * CFrame.new(0, 8.6, 0),
+		color = Color3.fromRGB(214, 108, 52),
+		material = Enum.Material.SmoothPlastic,
+		shape = Enum.PartType.Ball,
+		canCollide = false,
+		parent = folder,
+	})
+	makePart({
+		name = "GachaPotBand",
+		size = Vector3.new(0.9, 5.65, 5.65),
+		cframe = pot.CFrame * CFrame.Angles(0, 0, math.pi / 2),
+		color = C.SunYellow,
+		material = Enum.Material.Neon,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = folder,
+	})
+	local potSparkles = Instance.new("Sparkles")
+	potSparkles.SparkleColor = C.SunYellow
+	potSparkles.Parent = pot
+
+	buildBanderitasString(
+		folder,
+		(stationCF * CFrame.new(-6.8, 14.5, 0.5)).Position,
+		(stationCF * CFrame.new(6.8, 14.5, 0.5)).Position,
+		8,
+		1.1
+	)
+
+	local pad = createEntryPad(
+		folder,
+		"EntryPad",
+		geo.PadPos,
+		GameConfig.Rarities.Epic.color,
+		"GACHA PALAYOK",
+		"PRESS [E] TO SMASH!"
+	)
+	pad:SetAttribute("PadType", "Gacha")
 end
 
 -- ============================================================================
@@ -3129,7 +3317,8 @@ local function verifyWorldAssets(root: Folder): boolean
 		{ folder = "TumbangPreso", children = { "TinCan", "ThrowLine", "EntryPad" } },
 		{ folder = "LuksongTinik", children = { "JumpBar", "TinikSegment_1", "TinikSegment_2", "EntryPad" } },
 		{ folder = "HampasPalayok", children = { "PalayokPot", "PalayokRope", "EntryPad" } },
-		{ folder = "FiestaShowcase", children = { "ShowcaseBase", "MythicSipaTrophy", "CelestialParolHalo" } },
+		{ folder = "FiestaShowcase", children = { "ShowcaseBase", "MythicSipaTrophy", "CelestialParolHalo", "Pedestal_1", "Pedestal_6" } },
+		{ folder = "GachaStation", children = { "GachaPalayokPot", "EntryPad" } },
 		{ folder = "TrainingCorner", children = { "TargetBoard", "BullseyeCore", "EntryPad" } },
 		{ folder = "NPCs", children = { "BleacherFan_1", "StoreTindera", "StageHost", "BridgeSightseer_1" } },
 	}
@@ -3236,6 +3425,22 @@ local function ensureRemotes()
 	local trainPower = Instance.new("RemoteEvent")
 	trainPower.Name = "TrainPower"
 	trainPower.Parent = remotes
+
+	local openPalayok = Instance.new("RemoteEvent")
+	openPalayok.Name = "OpenPalayok"
+	openPalayok.Parent = remotes
+
+	local equipTrophy = Instance.new("RemoteEvent")
+	equipTrophy.Name = "EquipTrophy"
+	equipTrophy.Parent = remotes
+
+	local placeTrophy = Instance.new("RemoteEvent")
+	placeTrophy.Name = "PlaceTrophy"
+	placeTrophy.Parent = remotes
+
+	local mythicAnnouncement = Instance.new("RemoteEvent")
+	mythicAnnouncement.Name = "MythicAnnouncement"
+	mythicAnnouncement.Parent = remotes
 end
 
 Lighting.ClockTime = 13.5
@@ -3302,6 +3507,9 @@ runBuilderStep("HampasPalayokBooth", function()
 end)
 runBuilderStep("TrainingCorner", function()
 	buildTrainingCorner(worldRoot)
+end)
+runBuilderStep("GachaStation", function()
+	buildGachaStation(worldRoot)
 end)
 
 verifyWorldAssets(worldRoot)
