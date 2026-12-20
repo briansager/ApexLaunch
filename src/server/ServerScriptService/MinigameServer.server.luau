@@ -69,6 +69,13 @@ local placedPedestals: { [number]: PlacedPedestalEntry } = {}
 local lotOwners: { [number]: Player } = {}
 local assignLotToPlayer: (player: Player) -> ()
 local refreshLotVisuals: (lotId: number) -> ()
+local rebuildLotVisuals: (
+	lotIndex: number,
+	stage: number,
+	ownerName: string?,
+	ratePerMin: number?,
+	playPopTween: boolean?
+) -> ()
 
 local function computeLotPhpPerMin(profile: PlayerProfile): number
 	local stageDef = GameConfig.getBahayStage(profile.houseStage)
@@ -462,6 +469,36 @@ local function applyCosmeticsToCharacter(player: Player, character: Model)
 	end
 end
 
+local function positionCharacterAtClaimedLot(player: Player, character: Model)
+	local profile = profiles[player]
+	if not profile or not profile.lotId then
+		return
+	end
+	local lotDef = GameConfig.getResidentialLot(profile.lotId)
+	if not lotDef then
+		return
+	end
+	if character.Parent == nil then
+		character.AncestryChanged:Wait()
+	end
+	if player.Parent ~= Players or player.Character ~= character or character.Parent == nil then
+		return
+	end
+	local hrpInst = character:WaitForChild("HumanoidRootPart", 5)
+	if not hrpInst or not hrpInst:IsA("BasePart") or character.Parent == nil then
+		return
+	end
+	-- Yield one Heartbeat so Roblox's default SpawnLocation placement cannot overwrite lotDef.spawnCFrame
+	task.wait()
+	if player.Parent ~= Players or player.Character ~= character or character.Parent == nil then
+		return
+	end
+	hrpInst.AssemblyLinearVelocity = Vector3.zero
+	hrpInst.AssemblyAngularVelocity = Vector3.zero
+	character:PivotTo(lotDef.spawnCFrame)
+	hrpInst.CFrame = lotDef.spawnCFrame
+end
+
 local function setupPlayer(player: Player)
 	if profiles[player] then
 		return
@@ -500,21 +537,23 @@ local function setupPlayer(player: Player)
 		lotTrophies = {},
 	}
 
-	task.spawn(function()
-		assignLotToPlayer(player)
-	end)
+	-- Claim residential lot immediately so ClaimedLot attribute & spawnCFrame are ready on frame 1
+	assignLotToPlayer(player)
 
 	player.CharacterAdded:Connect(function(character: Model)
 		task.defer(function()
+			positionCharacterAtClaimedLot(player, character)
 			applyCosmeticsToCharacter(player, character)
 			applyCarriedTrophyToCharacter(player, character)
 		end)
 	end)
 
 	if player.Character then
+		local existingCharacter = player.Character
 		task.defer(function()
-			applyCosmeticsToCharacter(player, player.Character :: Model)
-			applyCarriedTrophyToCharacter(player, player.Character :: Model)
+			positionCharacterAtClaimedLot(player, existingCharacter)
+			applyCosmeticsToCharacter(player, existingCharacter)
+			applyCarriedTrophyToCharacter(player, existingCharacter)
 		end)
 	end
 
@@ -915,6 +954,7 @@ local function makeHousePart(
 		p.Shape = shape
 	end
 	p.Anchored = true
+	p.Transparency = 0
 	p.CanCollide = if canCollide == nil then true else canCollide
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
@@ -924,122 +964,348 @@ end
 
 local function buildBahayStageGeometry(houseModel: Model, lotCF: CFrame, stage: number, playPopTween: boolean)
 	houseModel:ClearAllChildren()
-	if stage < 1 then
-		return
-	end
+	local effectiveStage = math.clamp(math.floor(stage), 1, #GameConfig.BahayStages)
+	houseModel:SetAttribute("BuiltStage", effectiveStage)
 
 	local C = GameConfig.Colors
-	-- House center sits in the rear half of the lot (+Z is toward back fence, -Z faces street)
-	local baseCF = lotCF * CFrame.new(0, 0.25, 4.5)
+	-- House sits in the rear half of the 46x54 lot (+Z is toward back fence at +27, -Z faces Fiesta Boulevard)
+	-- Leaves a generous front garden & courtyard for the 8 yard pedestals, UpgradePad, and CollectPad
+	local baseCF = lotCF * CFrame.new(0, 0.25, 12)
 
-	if stage == 1 then
-		-- Stage 1: Classic Bahay Kubo (stilts, bamboo walls, nipa-style pitched roof, wooden steps)
-		for _, sx in ipairs({ -5.2, 5.2 }) do
-			for _, sz in ipairs({ -3.8, 3.8 }) do
-				makeHousePart(houseModel, "Stilt", Vector3.new(0.85, 3.0, 0.85), baseCF * CFrame.new(sx, 1.5, sz), C.WarmWood, Enum.Material.Wood)
+	if effectiveStage == 1 then
+		-- Stage 1: Classic Bahay Kubo (raised bamboo stilts, woven bamboo walls, steep nipa thatch roof, wooden front ladder, warm porch lantern)
+		local bambooWall = Color3.fromRGB(204, 178, 114)
+		local bambooTrim = Color3.fromRGB(168, 134, 72)
+		local nipaColor = Color3.fromRGB(148, 112, 62)
+		local nipaDark = Color3.fromRGB(122, 90, 48)
+		local windowDark = Color3.fromRGB(68, 52, 38)
+
+		-- 6 raised bamboo stilts + 2 under-deck cross-beams
+		for _, sx in ipairs({ -6.4, 0, 6.4 }) do
+			for _, sz in ipairs({ -4.6, 4.6 }) do
+				makeHousePart(houseModel, "Stilt", Vector3.new(0.85, 3.8, 0.85), baseCF * CFrame.new(sx, 1.9, sz), C.WarmWood, Enum.Material.Wood)
 			end
 		end
-		makeHousePart(houseModel, "KuboDeck", Vector3.new(12.2, 0.55, 9.6), baseCF * CFrame.new(0, 3.1, 0), C.Bamboo, Enum.Material.WoodPlanks)
-		makeHousePart(houseModel, "KuboWalls", Vector3.new(10.8, 5.6, 8.2), baseCF * CFrame.new(0, 6.1, 0), Color3.fromRGB(196, 172, 108), Enum.Material.WoodPlanks)
-		makeHousePart(houseModel, "KuboDoor", Vector3.new(2.6, 4.4, 0.35), baseCF * CFrame.new(0, 5.5, -4.15), C.WarmWood, Enum.Material.Wood)
-		for _, wx in ipairs({ -3.4, 3.4 }) do
-			makeHousePart(houseModel, "KuboWindow", Vector3.new(2.2, 2.0, 0.35), baseCF * CFrame.new(wx, 6.4, -4.15), Color3.fromRGB(72, 56, 42), Enum.Material.Wood)
-		end
-		-- Pitched nipa-style roof slopes
-		local nipaColor = Color3.fromRGB(146, 110, 62)
-		makeHousePart(houseModel, "NipaRoofL", Vector3.new(13.2, 0.65, 6.6), baseCF * CFrame.new(0, 10.6, -2.5) * CFrame.Angles(math.rad(-28), 0, 0), nipaColor, Enum.Material.WoodPlanks)
-		makeHousePart(houseModel, "NipaRoofR", Vector3.new(13.2, 0.65, 6.6), baseCF * CFrame.new(0, 10.6, 2.5) * CFrame.Angles(math.rad(28), 0, 0), nipaColor, Enum.Material.WoodPlanks)
-		makeHousePart(houseModel, "NipaRidge", Vector3.new(13.4, 0.8, 0.9), baseCF * CFrame.new(0, 12.1, 0), C.WarmWood, Enum.Material.Wood)
-		-- Wooden front steps
-		for step = 1, 3 do
-			makeHousePart(houseModel, "Step_" .. tostring(step), Vector3.new(3.4, 0.45, 1.1), baseCF * CFrame.new(0, step * 0.85, -4.5 - (4 - step) * 0.95), C.WarmWood, Enum.Material.WoodPlanks)
-		end
-	elseif stage == 2 then
-		-- Stage 2: Painted Concrete House (pastel walls, metal roof, tiled porch, flower boxes)
-		makeHousePart(houseModel, "PorchFloor", Vector3.new(15.2, 0.7, 11.8), baseCF * CFrame.new(0, 0.35, -0.5), Color3.fromRGB(224, 212, 194), Enum.Material.Concrete)
-		makeHousePart(houseModel, "MainWalls", Vector3.new(13.8, 7.6, 9.4), baseCF * CFrame.new(0, 4.5, 0.6), Color3.fromRGB(168, 224, 246), Enum.Material.SmoothPlastic)
-		makeHousePart(houseModel, "BaseTrim", Vector3.new(14.1, 1.1, 9.7), baseCF * CFrame.new(0, 1.15, 0.6), C.White, Enum.Material.SmoothPlastic)
-		makeHousePart(houseModel, "FrontDoor", Vector3.new(2.8, 5.2, 0.35), baseCF * CFrame.new(0, 3.3, -4.15), C.WarmWood, Enum.Material.Wood)
-		for _, wx in ipairs({ -4.2, 4.2 }) do
-			makeHousePart(houseModel, "Window_" .. tostring(wx), Vector3.new(2.8, 2.4, 0.3), baseCF * CFrame.new(wx, 4.7, -4.15), C.White, Enum.Material.Glass)
-			makeHousePart(houseModel, "FlowerBox", Vector3.new(3.0, 0.85, 0.9), baseCF * CFrame.new(wx, 3.0, -4.45), C.WarmWood, Enum.Material.Wood)
-			makeHousePart(houseModel, "Flowers", Vector3.new(2.6, 0.65, 0.65), baseCF * CFrame.new(wx, 3.65, -4.45), C.FiestaRed, Enum.Material.Plastic)
-		end
-		-- Porch posts & overhang
+		makeHousePart(houseModel, "StiltBeamFront", Vector3.new(13.8, 0.55, 0.55), baseCF * CFrame.new(0, 2.7, -4.6), C.WarmWood, Enum.Material.Wood)
+		makeHousePart(houseModel, "StiltBeamBack", Vector3.new(13.8, 0.55, 0.55), baseCF * CFrame.new(0, 2.7, 4.6), C.WarmWood, Enum.Material.Wood)
+
+		-- Raised bamboo deck & front veranda railings
+		makeHousePart(houseModel, "KuboDeck", Vector3.new(15.2, 0.6, 12.2), baseCF * CFrame.new(0, 3.9, -0.4), C.Bamboo, Enum.Material.WoodPlanks)
 		for _, px in ipairs({ -6.8, 6.8 }) do
-			makeHousePart(houseModel, "PorchPost", Vector3.new(0.7, 7.2, 0.7), baseCF * CFrame.new(px, 4.2, -5.8), C.White, Enum.Material.Concrete)
+			makeHousePart(houseModel, "VerandaPost", Vector3.new(0.55, 4.6, 0.55), baseCF * CFrame.new(px, 6.4, -6.1), C.WarmWood, Enum.Material.Wood)
+			makeHousePart(houseModel, "VerandaRail", Vector3.new(4.4, 0.35, 0.35), baseCF * CFrame.new(if px < 0 then -4.6 else 4.6, 5.6, -6.1), bambooTrim, Enum.Material.Wood)
 		end
-		-- Pitched metal roof
-		makeHousePart(houseModel, "MetalRoofL", Vector3.new(16.6, 0.55, 7.6), baseCF * CFrame.new(0, 10.1, -2.6) * CFrame.Angles(math.rad(-24), 0, 0), C.FiestaRed, Enum.Material.Metal)
-		makeHousePart(houseModel, "MetalRoofR", Vector3.new(16.6, 0.55, 7.6), baseCF * CFrame.new(0, 10.1, 3.2) * CFrame.Angles(math.rad(24), 0, 0), C.FiestaRed, Enum.Material.Metal)
-	elseif stage == 3 then
-		-- Stage 3: 2-Story Bahay na Bato (stone lower level, timber upper floor, capiz grid windows, balcony)
-		makeHousePart(houseModel, "StoneBase", Vector3.new(16.2, 7.2, 10.6), baseCF * CFrame.new(0, 3.6, 0.6), Color3.fromRGB(186, 178, 164), Enum.Material.Cobblestone)
-		makeHousePart(houseModel, "ArchDoor", Vector3.new(3.4, 5.4, 0.4), baseCF * CFrame.new(0, 2.9, -4.75), C.WarmWood, Enum.Material.Wood)
-		-- Overhanging timber 2nd story
-		makeHousePart(houseModel, "TimberUpper", Vector3.new(17.6, 7.4, 11.8), baseCF * CFrame.new(0, 10.9, 0.2), Color3.fromRGB(142, 92, 52), Enum.Material.WoodPlanks)
-		-- Front balcony & railings
-		makeHousePart(houseModel, "BalconyDeck", Vector3.new(17.8, 0.55, 3.4), baseCF * CFrame.new(0, 7.2, -6.2), C.WarmWood, Enum.Material.WoodPlanks)
-		makeHousePart(houseModel, "BalconyRail", Vector3.new(17.6, 1.8, 0.35), baseCF * CFrame.new(0, 8.4, -7.7), C.Cream, Enum.Material.Wood)
-		for _, bx in ipairs({ -8.4, -4.2, 4.2, 8.4 }) do
-			makeHousePart(houseModel, "BalconyPost", Vector3.new(0.65, 7.2, 0.65), baseCF * CFrame.new(bx, 3.6, -7.5), Color3.fromRGB(186, 178, 164), Enum.Material.Cobblestone)
+
+		-- Woven sawali bamboo walls + corner posts + trim bands
+		makeHousePart(houseModel, "KuboWalls", Vector3.new(13.2, 6.2, 9.2), baseCF * CFrame.new(0, 7.2, 0.8), bambooWall, Enum.Material.WoodPlanks)
+		makeHousePart(houseModel, "KuboBaseBand", Vector3.new(13.5, 0.55, 9.5), baseCF * CFrame.new(0, 4.45, 0.8), bambooTrim, Enum.Material.Wood)
+		makeHousePart(houseModel, "KuboTopBand", Vector3.new(13.5, 0.55, 9.5), baseCF * CFrame.new(0, 10.1, 0.8), bambooTrim, Enum.Material.Wood)
+		for _, cx in ipairs({ -6.6, 6.6 }) do
+			for _, cz in ipairs({ -3.8, 5.4 }) do
+				makeHousePart(houseModel, "CornerPost", Vector3.new(0.65, 6.4, 0.65), baseCF * CFrame.new(cx, 7.2, cz), C.WarmWood, Enum.Material.Wood)
+			end
 		end
-		-- Capiz-style glowing grid windows across upper facade
-		for _, wx in ipairs({ -5.2, 0, 5.2 }) do
-			makeHousePart(houseModel, "CapizFrame", Vector3.new(3.8, 3.2, 0.32), baseCF * CFrame.new(wx, 11.0, -5.78), C.Cream, Enum.Material.Wood)
-			makeHousePart(houseModel, "CapizPane", Vector3.new(3.3, 2.7, 0.36), baseCF * CFrame.new(wx, 11.0, -5.80), Color3.fromRGB(255, 244, 212), Enum.Material.Glass)
+
+		-- Front door & tukod-style windows with propped-open nipa shutters
+		makeHousePart(houseModel, "KuboDoor", Vector3.new(2.8, 4.8, 0.4), baseCF * CFrame.new(0, 6.5, -3.85), C.WarmWood, Enum.Material.Wood)
+		for _, wx in ipairs({ -4.0, 4.0 }) do
+			makeHousePart(houseModel, "KuboWindow", Vector3.new(2.6, 2.2, 0.35), baseCF * CFrame.new(wx, 7.4, -3.85), windowDark, Enum.Material.Wood)
+			makeHousePart(
+				houseModel,
+				"KuboShutter",
+				Vector3.new(2.8, 0.25, 2.1),
+				baseCF * CFrame.new(wx, 8.6, -4.75) * CFrame.Angles(math.rad(-26), 0, 0),
+				nipaColor,
+				Enum.Material.WoodPlanks
+			)
 		end
-		-- Grand pitched roof
-		makeHousePart(houseModel, "BatoRoofL", Vector3.new(19.6, 0.6, 8.6), baseCF * CFrame.new(0, 16.5, -2.8) * CFrame.Angles(math.rad(-25), 0, 0), Color3.fromRGB(154, 54, 44), Enum.Material.Metal)
-		makeHousePart(houseModel, "BatoRoofR", Vector3.new(19.6, 0.6, 8.6), baseCF * CFrame.new(0, 16.5, 3.4) * CFrame.Angles(math.rad(25), 0, 0), Color3.fromRGB(154, 54, 44), Enum.Material.Metal)
+
+		-- Steep pitched nipa thatch roof + gable walls + bamboo ridge finials
+		makeHousePart(houseModel, "NipaRoofFront", Vector3.new(16.6, 0.75, 8.6), baseCF * CFrame.new(0, 12.1, -2.2) * CFrame.Angles(math.rad(-35), 0, 0), nipaColor, Enum.Material.WoodPlanks)
+		makeHousePart(houseModel, "NipaRoofBack", Vector3.new(16.6, 0.75, 8.6), baseCF * CFrame.new(0, 12.1, 3.8) * CFrame.Angles(math.rad(35), 0, 0), nipaDark, Enum.Material.WoodPlanks)
+		makeHousePart(houseModel, "NipaRidge", Vector3.new(17.0, 0.9, 1.0), baseCF * CFrame.new(0, 14.55, 0.8), C.WarmWood, Enum.Material.Wood)
+		for _, gx in ipairs({ -6.5, 6.5 }) do
+			makeHousePart(houseModel, "GableInfill", Vector3.new(0.45, 3.2, 6.2), baseCF * CFrame.new(gx, 11.7, 0.8), bambooWall, Enum.Material.WoodPlanks)
+			makeHousePart(houseModel, "RidgeFinial", Vector3.new(0.45, 1.8, 0.45), baseCF * CFrame.new(gx * 1.24, 15.1, 0.8) * CFrame.Angles(math.rad(22), 0, 0), C.WarmWood, Enum.Material.Wood)
+		end
+
+		-- Wooden front ladder/steps (2 stringers + 4 steps)
+		for _, sx in ipairs({ -1.85, 1.85 }) do
+			makeHousePart(
+				houseModel,
+				"LadderStringer",
+				Vector3.new(0.35, 0.45, 5.2),
+				baseCF * CFrame.new(sx, 2.0, -7.8) * CFrame.Angles(math.rad(42), 0, 0),
+				C.WarmWood,
+				Enum.Material.Wood
+			)
+		end
+		for step = 1, 4 do
+			makeHousePart(
+				houseModel,
+				"Step_" .. tostring(step),
+				Vector3.new(3.6, 0.4, 1.0),
+				baseCF * CFrame.new(0, step * 0.82, -6.1 - (5 - step) * 0.82),
+				C.WarmWood,
+				Enum.Material.WoodPlanks
+			)
+		end
+
+		-- Warm glowing porch lantern
+		makeHousePart(houseModel, "PorchLanternCord", Vector3.new(0.16, 1.4, 0.16), baseCF * CFrame.new(3.6, 9.4, -5.4), C.WarmWood, Enum.Material.Wood, nil, false)
+		local lantern = makeHousePart(houseModel, "PorchLantern", Vector3.new(1.15, 1.35, 1.15), baseCF * CFrame.new(3.6, 8.3, -5.4), C.SunYellow, Enum.Material.Neon, nil, false)
+		local pl = Instance.new("PointLight")
+		pl.Color = Color3.fromRGB(255, 224, 140)
+		pl.Brightness = 1.6
+		pl.Range = 20
+		pl.Parent = lantern
+	elseif effectiveStage == 2 then
+		-- Stage 2: Painted Concrete House (pastel turquoise/cream concrete walls, red/blue metal pitched roof, tiled front porch, flower planter boxes)
+		local pastelTurquoise = Color3.fromRGB(134, 218, 226)
+		local porchConcrete = Color3.fromRGB(228, 218, 200)
+		local terracottaTile = Color3.fromRGB(196, 108, 72)
+
+		-- Tiled front porch & entry step
+		makeHousePart(houseModel, "PorchFloor", Vector3.new(18.6, 0.9, 14.4), baseCF * CFrame.new(0, 0.45, -0.4), porchConcrete, Enum.Material.Concrete)
+		makeHousePart(houseModel, "PorchStep", Vector3.new(6.2, 0.45, 1.6), baseCF * CFrame.new(0, 0.22, -8.3), porchConcrete, Enum.Material.Concrete)
+		for _, tx in ipairs({ -5.6, 0, 5.6 }) do
+			makeHousePart(houseModel, "PorchTileBand", Vector3.new(4.4, 0.12, 3.0), baseCF * CFrame.new(tx, 0.94, -5.7), terracottaTile, Enum.Material.SmoothPlastic)
+		end
+
+		-- Pastel turquoise & cream concrete walls + corner pilasters
+		makeHousePart(houseModel, "MainWalls", Vector3.new(16.6, 8.4, 10.6), baseCF * CFrame.new(0, 5.1, 1.1), pastelTurquoise, Enum.Material.SmoothPlastic)
+		makeHousePart(houseModel, "BaseTrim", Vector3.new(17.0, 1.8, 11.0), baseCF * CFrame.new(0, 1.8, 1.1), C.Cream, Enum.Material.Concrete)
+		makeHousePart(houseModel, "RoofFascia", Vector3.new(17.4, 0.7, 11.4), baseCF * CFrame.new(0, 9.45, 1.1), C.Cream, Enum.Material.Concrete)
+		for _, cx in ipairs({ -8.3, 8.3 }) do
+			for _, cz in ipairs({ -4.2, 6.4 }) do
+				makeHousePart(houseModel, "CornerPilaster", Vector3.new(0.9, 8.5, 0.9), baseCF * CFrame.new(cx, 5.1, cz), C.Cream, Enum.Material.Concrete)
+			end
+		end
+
+		-- Front door + frame
+		makeHousePart(houseModel, "FrontDoorFrame", Vector3.new(3.8, 6.2, 0.35), baseCF * CFrame.new(0, 4.0, -4.22), C.Cream, Enum.Material.Concrete)
+		makeHousePart(houseModel, "FrontDoor", Vector3.new(3.1, 5.6, 0.42), baseCF * CFrame.new(0, 3.7, -4.28), C.WarmWood, Enum.Material.Wood)
+
+		-- Porch columns & low side walls
+		for _, px in ipairs({ -8.4, -3.2, 3.2, 8.4 }) do
+			makeHousePart(houseModel, "PorchColumn", Vector3.new(0.85, 8.2, 0.85), baseCF * CFrame.new(px, 5.0, -6.9), C.Cream, Enum.Material.Concrete)
+		end
+		for _, rx in ipairs({ -5.8, 5.8 }) do
+			makeHousePart(houseModel, "PorchRailWall", Vector3.new(4.6, 1.9, 0.55), baseCF * CFrame.new(rx, 1.85, -6.9), C.Cream, Enum.Material.Concrete)
+		end
+
+		-- Windows + flower planter boxes with greenery & blooms
+		for _, wx in ipairs({ -5.2, 5.2 }) do
+			makeHousePart(houseModel, "WindowFrame", Vector3.new(3.4, 2.9, 0.3), baseCF * CFrame.new(wx, 5.5, -4.22), C.White, Enum.Material.SmoothPlastic)
+			makeHousePart(houseModel, "WindowGlass", Vector3.new(2.8, 2.3, 0.36), baseCF * CFrame.new(wx, 5.5, -4.26), Color3.fromRGB(218, 242, 255), Enum.Material.Glass)
+			makeHousePart(houseModel, "FlowerBox", Vector3.new(3.6, 0.95, 1.05), baseCF * CFrame.new(wx, 3.45, -4.75), C.WarmWood, Enum.Material.Wood)
+			makeHousePart(houseModel, "PlanterFoliage", Vector3.new(3.2, 0.55, 0.8), baseCF * CFrame.new(wx, 4.1, -4.75), C.LeafGreen, Enum.Material.Grass)
+			makeHousePart(houseModel, "FlowersRed", Vector3.new(1.1, 0.5, 0.55), baseCF * CFrame.new(wx - 0.75, 4.5, -4.75), C.FiestaRed, Enum.Material.Plastic)
+			makeHousePart(houseModel, "FlowersGold", Vector3.new(1.1, 0.5, 0.55), baseCF * CFrame.new(wx + 0.75, 4.5, -4.75), C.SunYellow, Enum.Material.Plastic)
+		end
+
+		-- Red & blue metal pitched roof + blue porch overhang
+		makeHousePart(houseModel, "MetalRoofFront", Vector3.new(19.8, 0.6, 9.6), baseCF * CFrame.new(0, 11.7, -2.5) * CFrame.Angles(math.rad(-25), 0, 0), C.FiestaRed, Enum.Material.Metal)
+		makeHousePart(houseModel, "MetalRoofBack", Vector3.new(19.8, 0.6, 9.6), baseCF * CFrame.new(0, 11.7, 4.7) * CFrame.Angles(math.rad(25), 0, 0), C.FiestaRed, Enum.Material.Metal)
+		makeHousePart(houseModel, "MetalRoofRidge", Vector3.new(20.0, 0.75, 1.15), baseCF * CFrame.new(0, 13.8, 1.1), C.CourtBlue, Enum.Material.Metal)
+		makeHousePart(houseModel, "PorchAwning", Vector3.new(19.4, 0.45, 3.6), baseCF * CFrame.new(0, 9.2, -5.8) * CFrame.Angles(math.rad(-14), 0, 0), C.CourtBlue, Enum.Material.Metal)
+
+		-- Warm porch sconce lanterns
+		for _, lx in ipairs({ -2.4, 2.4 }) do
+			local sconce = makeHousePart(houseModel, "PorchSconce", Vector3.new(0.75, 1.05, 0.65), baseCF * CFrame.new(lx, 5.9, -4.45), C.SunYellow, Enum.Material.Neon, nil, false)
+			local pl = Instance.new("PointLight")
+			pl.Color = Color3.fromRGB(255, 228, 150)
+			pl.Brightness = 1.2
+			pl.Range = 16
+			pl.Parent = sconce
+		end
+	elseif effectiveStage == 3 then
+		-- Stage 3: 2-Story Bahay na Bato (heavy cobblestone ground floor, warm hardwood second story, grid capiz-style glowing windows, wrap-around wooden balcony)
+		local stoneColor = Color3.fromRGB(184, 176, 162)
+		local stoneDark = Color3.fromRGB(156, 148, 136)
+		local hardwood = Color3.fromRGB(142, 92, 52)
+		local darkTimber = Color3.fromRGB(92, 56, 30)
+		local capizGlow = Color3.fromRGB(255, 242, 198)
+		local colonialRoof = Color3.fromRGB(154, 54, 44)
+
+		-- Heavy cobblestone ground floor + buttresses + grand arched door
+		makeHousePart(houseModel, "StonePlinth", Vector3.new(21.4, 0.85, 14.4), baseCF * CFrame.new(0, 0.42, 0.8), stoneDark, Enum.Material.Cobblestone)
+		makeHousePart(houseModel, "StoneBase", Vector3.new(19.6, 7.8, 12.2), baseCF * CFrame.new(0, 4.7, 1.0), stoneColor, Enum.Material.Cobblestone)
+		for _, bx in ipairs({ -9.2, -3.6, 3.6, 9.2 }) do
+			makeHousePart(houseModel, "StonePilaster", Vector3.new(1.1, 7.8, 0.85), baseCF * CFrame.new(bx, 4.7, -5.2), stoneDark, Enum.Material.Cobblestone)
+		end
+		makeHousePart(houseModel, "ArchDoor", Vector3.new(4.2, 6.0, 0.5), baseCF * CFrame.new(0, 3.8, -5.15), C.WarmWood, Enum.Material.Wood)
+		makeHousePart(houseModel, "ArchLintel", Vector3.new(5.4, 1.05, 0.75), baseCF * CFrame.new(0, 7.1, -5.25), stoneDark, Enum.Material.Cobblestone)
+		for _, vx in ipairs({ -6.4, 6.4 }) do
+			makeHousePart(houseModel, "GroundVent", Vector3.new(2.4, 2.2, 0.4), baseCF * CFrame.new(vx, 4.8, -5.18), darkTimber, Enum.Material.Metal)
+		end
+
+		-- Overhanging warm hardwood 2nd story
+		makeHousePart(houseModel, "CorbelBelt", Vector3.new(21.8, 0.9, 14.6), baseCF * CFrame.new(0, 8.9, 0.4), C.WarmWood, Enum.Material.Wood)
+		makeHousePart(houseModel, "TimberUpper", Vector3.new(21.2, 8.2, 13.8), baseCF * CFrame.new(0, 13.4, 0.4), hardwood, Enum.Material.WoodPlanks)
+
+		-- Wrap-around wooden balcony (front + left & right side decks, railings, arcade posts)
+		makeHousePart(houseModel, "BalconyDeckFront", Vector3.new(25.6, 0.6, 3.8), baseCF * CFrame.new(0, 8.85, -7.8), C.WarmWood, Enum.Material.WoodPlanks)
+		makeHousePart(houseModel, "BalconyDeckLeft", Vector3.new(2.6, 0.6, 13.8), baseCF * CFrame.new(-11.7, 8.85, 0.4), C.WarmWood, Enum.Material.WoodPlanks)
+		makeHousePart(houseModel, "BalconyDeckRight", Vector3.new(2.6, 0.6, 13.8), baseCF * CFrame.new(11.7, 8.85, 0.4), C.WarmWood, Enum.Material.WoodPlanks)
+		makeHousePart(houseModel, "BalconyRailFront", Vector3.new(25.4, 1.9, 0.4), baseCF * CFrame.new(0, 10.1, -9.5), C.Cream, Enum.Material.Wood)
+		makeHousePart(houseModel, "BalconyRailLeft", Vector3.new(0.4, 1.9, 16.4), baseCF * CFrame.new(-12.8, 10.1, -1.4), C.Cream, Enum.Material.Wood)
+		makeHousePart(houseModel, "BalconyRailRight", Vector3.new(0.4, 1.9, 16.4), baseCF * CFrame.new(12.8, 10.1, -1.4), C.Cream, Enum.Material.Wood)
+
+		for _, px in ipairs({ -11.8, -4.6, 4.6, 11.8 }) do
+			makeHousePart(houseModel, "ArcadeStonePost", Vector3.new(0.95, 8.5, 0.95), baseCF * CFrame.new(px, 4.3, -9.2), stoneColor, Enum.Material.Cobblestone)
+			makeHousePart(houseModel, "UpperBalconyPost", Vector3.new(0.65, 8.4, 0.65), baseCF * CFrame.new(px, 13.3, -9.2), C.WarmWood, Enum.Material.Wood)
+		end
+
+		-- Grid Capiz-style glowing windows across upper facade (frame + glowing pane + lattice muntins)
+		for _, wx in ipairs({ -6.4, 0, 6.4 }) do
+			makeHousePart(houseModel, "CapizFrame", Vector3.new(4.4, 3.8, 0.34), baseCF * CFrame.new(wx, 13.5, -6.55), C.Cream, Enum.Material.Wood)
+			makeHousePart(houseModel, "CapizPane", Vector3.new(3.8, 3.2, 0.38), baseCF * CFrame.new(wx, 13.5, -6.58), capizGlow, Enum.Material.Neon, nil, false)
+			makeHousePart(houseModel, "CapizGridH", Vector3.new(3.9, 0.18, 0.44), baseCF * CFrame.new(wx, 13.5, -6.62), darkTimber, Enum.Material.Wood, nil, false)
+			makeHousePart(houseModel, "CapizGridV", Vector3.new(0.18, 3.3, 0.44), baseCF * CFrame.new(wx, 13.5, -6.62), darkTimber, Enum.Material.Wood, nil, false)
+		end
+
+		-- Grand pitched colonial roof + heritage balcony lanterns
+		makeHousePart(houseModel, "BatoRoofFront", Vector3.new(26.6, 0.7, 11.6), baseCF * CFrame.new(0, 19.6, -3.5) * CFrame.Angles(math.rad(-25), 0, 0), colonialRoof, Enum.Material.Metal)
+		makeHousePart(houseModel, "BatoRoofBack", Vector3.new(26.6, 0.7, 11.6), baseCF * CFrame.new(0, 19.6, 5.1) * CFrame.Angles(math.rad(25), 0, 0), colonialRoof, Enum.Material.Metal)
+		makeHousePart(houseModel, "BatoRoofRidge", Vector3.new(26.8, 0.85, 1.2), baseCF * CFrame.new(0, 22.1, 0.8), C.WarmWood, Enum.Material.Wood)
+		for _, lx in ipairs({ -7.4, 7.4 }) do
+			local lamp = makeHousePart(houseModel, "HeritageLantern", Vector3.new(1.1, 1.3, 1.1), baseCF * CFrame.new(lx, 16.0, -8.8), C.SunYellow, Enum.Material.Neon, nil, false)
+			local pl = Instance.new("PointLight")
+			pl.Color = Color3.fromRGB(255, 232, 160)
+			pl.Brightness = 1.5
+			pl.Range = 22
+			pl.Parent = lamp
+		end
 	else
-		-- Stage 4: Fiesta Mansion (decorated courtyard, grand balcony, glowing parol lanterns, banderitas)
-		makeHousePart(houseModel, "MansionPlinth", Vector3.new(21.0, 1.0, 13.4), baseCF * CFrame.new(0, 0.5, 0.2), C.Cream, Enum.Material.Concrete)
-		makeHousePart(houseModel, "LowerWing", Vector3.new(19.8, 8.0, 11.4), baseCF * CFrame.new(0, 5.0, 0.6), Color3.fromRGB(255, 244, 214), Enum.Material.SmoothPlastic)
-		makeHousePart(houseModel, "UpperWing", Vector3.new(18.8, 8.0, 11.0), baseCF * CFrame.new(0, 13.0, 0.6), Color3.fromRGB(255, 232, 186), Enum.Material.SmoothPlastic)
-		makeHousePart(houseModel, "GoldCornice", Vector3.new(20.4, 0.7, 12.2), baseCF * CFrame.new(0, 9.1, 0.5), C.SunYellow, Enum.Material.SmoothPlastic)
-		makeHousePart(houseModel, "GrandDoor", Vector3.new(4.2, 6.2, 0.45), baseCF * CFrame.new(0, 4.1, -5.15), C.WarmWood, Enum.Material.Wood)
-		-- Grand balcony & 4 columns
-		makeHousePart(houseModel, "GrandBalcony", Vector3.new(20.2, 0.65, 4.2), baseCF * CFrame.new(0, 9.0, -6.5), C.Cream, Enum.Material.Concrete)
-		makeHousePart(houseModel, "GrandRail", Vector3.new(20.0, 1.8, 0.4), baseCF * CFrame.new(0, 10.2, -8.4), C.SunYellow, Enum.Material.SmoothPlastic)
-		for _, cx in ipairs({ -8.8, -3.4, 3.4, 8.8 }) do
-			makeHousePart(houseModel, "Colonnade", Vector3.new(1.1, 8.4, 1.1), baseCF * CFrame.new(cx, 5.0, -7.8), C.White, Enum.Material.SmoothPlastic)
+		-- Stage 4: Fiesta Mansion (grand 2-story mansion with twin balcony wings, golden trim, glowing parol star lanterns, colorful banderitas across the courtyard)
+		local mansionCream = Color3.fromRGB(255, 244, 218)
+		local mansionGoldWall = Color3.fromRGB(255, 232, 188)
+		local windowGlow = Color3.fromRGB(255, 246, 200)
+
+		-- Grand plinth + entry steps
+		makeHousePart(houseModel, "MansionPlinth", Vector3.new(33.2, 1.2, 16.2), baseCF * CFrame.new(0, 0.6, 0.4), C.Cream, Enum.Material.Concrete)
+		for step = 1, 3 do
+			makeHousePart(
+				houseModel,
+				"GrandStep_" .. tostring(step),
+				Vector3.new(9.2 + (3 - step) * 1.2, 0.42, 1.15),
+				baseCF * CFrame.new(0, step * 0.36, -7.8 - (3 - step) * 0.95),
+				C.Cream,
+				Enum.Material.Concrete
+			)
 		end
-		-- Illuminated mansion windows
-		for _, wx in ipairs({ -6.2, 0, 6.2 }) do
-			makeHousePart(houseModel, "UpperWindow", Vector3.new(3.6, 3.6, 0.35), baseCF * CFrame.new(wx, 13.2, -4.95), Color3.fromRGB(255, 246, 200), Enum.Material.Neon, nil, false)
+
+		-- Central 2-story mansion hall
+		makeHousePart(houseModel, "LowerHall", Vector3.new(18.6, 8.6, 12.6), baseCF * CFrame.new(0, 5.5, 1.0), mansionCream, Enum.Material.SmoothPlastic)
+		makeHousePart(houseModel, "UpperHall", Vector3.new(18.0, 8.4, 12.0), baseCF * CFrame.new(0, 14.2, 1.0), mansionGoldWall, Enum.Material.SmoothPlastic)
+		makeHousePart(houseModel, "GoldMidCornice", Vector3.new(19.6, 0.85, 13.4), baseCF * CFrame.new(0, 9.95, 0.9), C.SunYellow, Enum.Material.SmoothPlastic)
+		makeHousePart(houseModel, "GoldTopCornice", Vector3.new(19.8, 0.85, 13.6), baseCF * CFrame.new(0, 18.65, 0.9), C.SunYellow, Enum.Material.SmoothPlastic)
+
+		-- Twin balcony wings (left & right pavilions)
+		for _, side in ipairs({ -1, 1 }) do
+			local wx = side * 12.7
+			local tag = if side < 0 then "Left" else "Right"
+			makeHousePart(houseModel, "WingLower_" .. tag, Vector3.new(7.0, 8.2, 10.8), baseCF * CFrame.new(wx, 5.3, 0.2), mansionCream, Enum.Material.SmoothPlastic)
+			makeHousePart(houseModel, "WingUpper_" .. tag, Vector3.new(6.6, 7.6, 10.2), baseCF * CFrame.new(wx, 13.4, 0.2), mansionGoldWall, Enum.Material.SmoothPlastic)
+			makeHousePart(houseModel, "WingGoldTrim_" .. tag, Vector3.new(7.4, 0.7, 11.2), baseCF * CFrame.new(wx, 9.5, 0.2), C.SunYellow, Enum.Material.SmoothPlastic)
+			makeHousePart(houseModel, "WingBalcony_" .. tag, Vector3.new(7.0, 0.65, 3.8), baseCF * CFrame.new(wx, 9.3, -6.9), C.Cream, Enum.Material.Concrete)
+			makeHousePart(houseModel, "WingRail_" .. tag, Vector3.new(6.8, 1.75, 0.42), baseCF * CFrame.new(wx, 10.45, -8.6), C.SunYellow, Enum.Material.SmoothPlastic)
+			makeHousePart(houseModel, "WingWindow_" .. tag, Vector3.new(3.6, 3.6, 0.36), baseCF * CFrame.new(wx, 13.6, -4.95), windowGlow, Enum.Material.Neon, nil, false)
+			makeHousePart(houseModel, "WingRoof_" .. tag, Vector3.new(8.6, 0.75, 11.6), baseCF * CFrame.new(wx, 17.6, 0.2), C.FiestaRed, Enum.Material.Metal)
+			makeHousePart(houseModel, "WingFinial_" .. tag, Vector3.new(1.5, 1.5, 1.5), baseCF * CFrame.new(wx, 18.8, 0.2), C.SunYellow, Enum.Material.Neon, Enum.PartType.Ball, false)
 		end
-		-- Glowing Fiesta Parol lanterns flanking the grand balcony
-		for _, px in ipairs({ -9.4, 9.4 }) do
-			local parol = makeHousePart(houseModel, "ParolLantern", Vector3.new(2.4, 2.4, 0.55), baseCF * CFrame.new(px, 12.6, -8.2) * CFrame.Angles(0, 0, math.rad(45)), C.SunYellow, Enum.Material.Neon, nil, false)
-			makeHousePart(houseModel, "ParolCore", Vector3.new(1.5, 1.5, 0.65), baseCF * CFrame.new(px, 12.6, -8.2), C.FiestaRed, Enum.Material.Neon, nil, false)
+
+		-- Grand entrance door + golden arch frame
+		makeHousePart(houseModel, "GrandDoorFrame", Vector3.new(5.6, 7.4, 0.42), baseCF * CFrame.new(0, 4.9, -5.32), C.SunYellow, Enum.Material.SmoothPlastic)
+		makeHousePart(houseModel, "GrandDoor", Vector3.new(4.6, 6.6, 0.5), baseCF * CFrame.new(0, 4.5, -5.38), C.WarmWood, Enum.Material.Wood)
+
+		-- Central grand balcony + 6 classical colonnade columns
+		makeHousePart(houseModel, "GrandBalcony", Vector3.new(18.6, 0.7, 4.4), baseCF * CFrame.new(0, 9.75, -7.2), C.Cream, Enum.Material.Concrete)
+		makeHousePart(houseModel, "GrandRail", Vector3.new(18.4, 1.9, 0.44), baseCF * CFrame.new(0, 11.0, -9.2), C.SunYellow, Enum.Material.SmoothPlastic)
+		for _, cx in ipairs({ -15.2, -8.4, -3.4, 3.4, 8.4, 15.2 }) do
+			makeHousePart(houseModel, "Colonnade", Vector3.new(1.15, 8.8, 1.15), baseCF * CFrame.new(cx, 5.5, -8.6), C.White, Enum.Material.SmoothPlastic)
+		end
+
+		-- Illuminated central upper windows
+		for _, wx in ipairs({ -5.6, 0, 5.6 }) do
+			makeHousePart(houseModel, "UpperWindow", Vector3.new(3.6, 3.8, 0.36), baseCF * CFrame.new(wx, 14.2, -5.05), windowGlow, Enum.Material.Neon, nil, false)
+		end
+
+		-- Glowing Fiesta Parol star lanterns (twin wings + grand center gable)
+		for _, pData in ipairs({
+			{ x = -12.7, y = 13.0, z = -8.6 },
+			{ x = 0, y = 17.6, z = -9.0 },
+			{ x = 12.7, y = 13.0, z = -8.6 },
+		}) do
+			local parolStar = makeHousePart(
+				houseModel,
+				"ParolLantern",
+				Vector3.new(2.6, 2.6, 0.55),
+				baseCF * CFrame.new(pData.x, pData.y, pData.z) * CFrame.Angles(0, 0, math.rad(45)),
+				C.SunYellow,
+				Enum.Material.Neon,
+				nil,
+				false
+			)
+			makeHousePart(
+				houseModel,
+				"ParolCore",
+				Vector3.new(1.6, 1.6, 0.68),
+				baseCF * CFrame.new(pData.x, pData.y, pData.z),
+				C.FiestaRed,
+				Enum.Material.Neon,
+				nil,
+				false
+			)
 			local pl = Instance.new("PointLight")
 			pl.Color = C.SunYellow
-			pl.Brightness = 1.6
-			pl.Range = 24
-			pl.Parent = parol
+			pl.Brightness = 1.8
+			pl.Range = 26
+			pl.Parent = parolStar
 		end
-		-- Festive banderitas strung across the grand balcony
+
+		-- Colorful fiesta banderitas strung across the grand balcony and draping over the courtyard
 		local bandColors = { C.FiestaRed, C.SunYellow, C.SkyBlue, C.LeafGreen }
 		for b = 1, 11 do
 			local frac = (b - 1) / 10
-			local bx = -9.0 + frac * 18.0
-			local sag = math.sin(frac * math.pi) * 1.4
+			local bx = -12.5 + frac * 25.0
+			local sag = math.sin(frac * math.pi) * 1.6
 			makeHousePart(
 				houseModel,
 				"MansionBanderita_" .. tostring(b),
-				Vector3.new(1.2, 1.5, 0.16),
-				baseCF * CFrame.new(bx, 15.8 - sag, -8.2),
+				Vector3.new(1.25, 1.55, 0.16),
+				baseCF * CFrame.new(bx, 16.0 - sag, -8.8),
 				bandColors[((b - 1) % #bandColors) + 1],
 				Enum.Material.Neon,
 				nil,
 				false
 			)
 		end
-		-- Royal pitched mansion roof + crown spire
-		makeHousePart(houseModel, "MansionRoofL", Vector3.new(21.8, 0.65, 9.4), baseCF * CFrame.new(0, 19.2, -2.6) * CFrame.Angles(math.rad(-24), 0, 0), C.FiestaRed, Enum.Material.Metal)
-		makeHousePart(houseModel, "MansionRoofR", Vector3.new(21.8, 0.65, 9.4), baseCF * CFrame.new(0, 19.2, 3.8) * CFrame.Angles(math.rad(24), 0, 0), C.FiestaRed, Enum.Material.Metal)
-		makeHousePart(houseModel, "MansionCrown", Vector3.new(2.2, 2.2, 2.2), baseCF * CFrame.new(0, 21.8, 0.6), C.SunYellow, Enum.Material.Neon, Enum.PartType.Ball, false)
+		for _, side in ipairs({ -1, 1 }) do
+			for cIdx = 1, 5 do
+				local frac = cIdx / 6
+				local bx = side * (13.6 + frac * 2.4)
+				local bz = -9.2 - frac * 14.0
+				local sag = math.sin(frac * math.pi) * 1.4
+				makeHousePart(
+					houseModel,
+					"CourtyardBanderita_" .. tostring(side) .. "_" .. tostring(cIdx),
+					Vector3.new(0.18, 1.45, 1.25),
+					baseCF * CFrame.new(bx, 13.8 - sag, bz),
+					bandColors[((cIdx + (if side > 0 then 1 else 0)) % #bandColors) + 1],
+					Enum.Material.Neon,
+					nil,
+					false
+				)
+			end
+		end
+
+		-- Royal pitched mansion roof + golden ridge + crown spire
+		makeHousePart(houseModel, "MansionRoofFront", Vector3.new(21.2, 0.7, 10.4), baseCF * CFrame.new(0, 20.8, -2.8) * CFrame.Angles(math.rad(-24), 0, 0), C.FiestaRed, Enum.Material.Metal)
+		makeHousePart(houseModel, "MansionRoofBack", Vector3.new(21.2, 0.7, 10.4), baseCF * CFrame.new(0, 20.8, 4.8) * CFrame.Angles(math.rad(24), 0, 0), C.FiestaRed, Enum.Material.Metal)
+		makeHousePart(houseModel, "MansionRoofRidge", Vector3.new(21.4, 0.9, 1.25), baseCF * CFrame.new(0, 23.1, 1.0), C.SunYellow, Enum.Material.SmoothPlastic)
+		makeHousePart(houseModel, "MansionCrown", Vector3.new(2.6, 2.6, 2.6), baseCF * CFrame.new(0, 24.8, 1.0), C.SunYellow, Enum.Material.Neon, Enum.PartType.Ball, false)
 	end
 
 	-- Upward construction pop/tween on upgrades!
@@ -1062,25 +1328,60 @@ local function getLotFolder(lotId: number): Folder?
 	return if lotFolder and lotFolder:IsA("Folder") then lotFolder else nil
 end
 
-refreshLotVisuals = function(lotId: number)
-	local lotDef = GameConfig.getResidentialLot(lotId)
-	local lotFolder = getLotFolder(lotId)
+local function ensureHouseModel(lotFolder: Folder): Model
+	local existing = lotFolder:FindFirstChild("HouseModel")
+	if existing and existing:IsA("Model") then
+		return existing
+	end
+	if existing then
+		existing:Destroy()
+	end
+	local houseModel = Instance.new("Model")
+	houseModel.Name = "HouseModel"
+	houseModel.Parent = lotFolder
+	return houseModel
+end
+
+local function applyLotVisualState(
+	lotIndex: number,
+	stage: number,
+	ownerName: string?,
+	ratePerMin: number?,
+	forceRebuildHouse: boolean,
+	playPopTween: boolean
+)
+	local lotDef = GameConfig.getResidentialLot(lotIndex)
+	local lotFolder = getLotFolder(lotIndex)
 	if not lotDef or not lotFolder then
 		return
 	end
 
-	local owner = lotOwners[lotId]
+	local owner = lotOwners[lotIndex]
 	local profile = if owner then profiles[owner] else nil
-	local houseStage = if profile then profile.houseStage else 0
-	local storedPhp = if profile then math.floor(profile.lotStoredPhp) else 0
-	local phpPerMin = if profile then computeLotPhpPerMin(profile) else 0
-	local stageDef = if houseStage >= 1 then GameConfig.getBahayStage(houseStage) else nil
-	local nextStage = GameConfig.getBahayStage(houseStage + 1)
-	local unlockedSlots = if stageDef then stageDef.pedestalSlots else 0
+	local effectiveStage = math.clamp(math.floor(stage), 1, #GameConfig.BahayStages)
+	local resolvedOwnerName = if ownerName and ownerName ~= "" then ownerName else nil
+	local hasOwner = resolvedOwnerName ~= nil
+	local storedPhp = if hasOwner and profile then math.floor(profile.lotStoredPhp) else 0
+	local phpPerMin = if ratePerMin ~= nil
+		then math.max(0, math.floor(ratePerMin + 0.5))
+		elseif hasOwner and profile then computeLotPhpPerMin(profile)
+		else 0
 
-	lotFolder:SetAttribute("OwnerUserId", if owner then owner.UserId else 0)
-	lotFolder:SetAttribute("OwnerName", if owner then owner.Name else "")
-	lotFolder:SetAttribute("HouseStage", houseStage)
+	local stageDef = GameConfig.getBahayStage(effectiveStage)
+	local nextStage = GameConfig.getBahayStage(effectiveStage + 1)
+	local unlockedSlots = if stageDef then stageDef.pedestalSlots else 2
+
+	-- Guarantee HouseModel is parented directly inside Lot_<lotIndex> and always populated
+	local houseModel = ensureHouseModel(lotFolder)
+	local builtStage = houseModel:GetAttribute("BuiltStage")
+	if forceRebuildHouse or builtStage ~= effectiveStage or #houseModel:GetChildren() < 12 then
+		local lotCF = CFrame.lookAt(lotDef.originPos, lotDef.lookAtPos)
+		buildBahayStageGeometry(houseModel, lotCF, effectiveStage, playPopTween)
+	end
+
+	lotFolder:SetAttribute("OwnerUserId", if hasOwner and owner then owner.UserId else 0)
+	lotFolder:SetAttribute("OwnerName", resolvedOwnerName or "")
+	lotFolder:SetAttribute("HouseStage", effectiveStage)
 	lotFolder:SetAttribute("StoredPhp", storedPhp)
 	lotFolder:SetAttribute("PhpPerMin", phpPerMin)
 
@@ -1092,17 +1393,17 @@ refreshLotVisuals = function(lotId: number)
 		local nameLbl = signFrame:FindFirstChild("NameLabel")
 		local subLbl = signFrame:FindFirstChild("SubLabel")
 		if nameLbl and nameLbl:IsA("TextLabel") then
-			if owner then
-				nameLbl.Text = string.format("%s · %s's Bahay", lotDef.label, owner.DisplayName)
+			if resolvedOwnerName then
+				nameLbl.Text = string.format("%s · %s's Bahay", lotDef.label, resolvedOwnerName)
 			else
 				nameLbl.Text = lotDef.label .. " · Unclaimed"
 			end
 		end
 		if subLbl and subLbl:IsA("TextLabel") then
-			if owner and stageDef then
+			if resolvedOwnerName and stageDef then
 				subLbl.Text = string.format("%s · Php %d/min", stageDef.name, phpPerMin)
 			else
-				subLbl.Text = "Auto-claimed on join · Php 0/min"
+				subLbl.Text = "Stage 1 Bahay Kubo · Auto-claimed on join"
 			end
 		end
 	end
@@ -1132,7 +1433,7 @@ refreshLotVisuals = function(lotId: number)
 					if pFrame then
 						local oLbl = pFrame:FindFirstChild("OwnerLabel")
 						local rLbl = pFrame:FindFirstChild("RateLabel")
-						local entry = if profile then profile.lotTrophies[slotIdx] else nil
+						local entry = if hasOwner and profile then profile.lotTrophies[slotIdx] else nil
 						if oLbl and oLbl:IsA("TextLabel") then
 							if entry then
 								local tDef = GameConfig.getTrophy(entry.trophyId)
@@ -1163,7 +1464,7 @@ refreshLotVisuals = function(lotId: number)
 		local barBg = if upFrame then upFrame:FindFirstChild("BarBg") else nil
 		local barFill = if barBg then barBg:FindFirstChild("BarFill") else nil
 
-		if nextStage and profile then
+		if nextStage and hasOwner and profile then
 			local barya = profile.baryaValue.Value
 			local affordable = barya >= nextStage.cost
 			upgradePad.Color = if affordable then GameConfig.Colors.LeafGreen else Color3.fromRGB(245, 158, 11)
@@ -1175,7 +1476,7 @@ refreshLotVisuals = function(lotId: number)
 				barFill.Size = UDim2.fromScale(ratio, 1)
 				barFill.BackgroundColor3 = if affordable then GameConfig.Colors.LeafGreen else GameConfig.Colors.SunYellow
 			end
-		elseif owner then
+		elseif hasOwner then
 			upgradePad.Color = GameConfig.Colors.SkyBlue
 			if titleLbl and titleLbl:IsA("TextLabel") then
 				titleLbl.Text = "MAX STAGE: FIESTA MANSION!"
@@ -1213,44 +1514,83 @@ refreshLotVisuals = function(lotId: number)
 	end
 end
 
+rebuildLotVisuals = function(
+	lotIndex: number,
+	stage: number,
+	ownerName: string?,
+	ratePerMin: number?,
+	playPopTween: boolean?
+)
+	applyLotVisualState(lotIndex, stage, ownerName, ratePerMin, true, playPopTween == true)
+end
+
+refreshLotVisuals = function(lotId: number)
+	local owner = lotOwners[lotId]
+	local profile = if owner then profiles[owner] else nil
+	local stage = if profile then profile.houseStage else 1
+	local ownerName = if owner then owner.DisplayName else nil
+	local ratePerMin = if profile then computeLotPhpPerMin(profile) else 0
+	applyLotVisualState(lotId, stage, ownerName, ratePerMin, false, false)
+end
+
 assignLotToPlayer = function(player: Player)
 	local profile = profiles[player]
 	if not profile or profile.lotId ~= nil then
 		return
 	end
-	local world = Workspace:WaitForChild("BarangayWorld", 10)
-	if not world then
-		return
-	end
-	local lotsRoot = world:WaitForChild("ResidentialLots", 10)
-	if not lotsRoot then
-		return
-	end
-	if not profiles[player] or player.Parent ~= Players then
+	if player.Parent ~= Players then
 		return
 	end
 
+	local claimedLotId: number? = nil
 	for _, lotDef in ipairs(GameConfig.ResidentialLots) do
 		if lotOwners[lotDef.id] == nil then
 			lotOwners[lotDef.id] = player
 			profile.lotId = lotDef.id
 			profile.houseStage = 1
 			profile.lotStoredPhp = 0
-
-			local lotFolder = getLotFolder(lotDef.id)
-			local houseModel = if lotFolder then lotFolder:FindFirstChild("HouseModel") else nil
-			if houseModel and houseModel:IsA("Model") then
-				local lotCF = CFrame.lookAt(lotDef.originPos, lotDef.lookAtPos)
-				buildBahayStageGeometry(houseModel, lotCF, 1, false)
-			end
-			refreshLotVisuals(lotDef.id)
-			pushSync(player)
-			return
+			player:SetAttribute("ClaimedLot", lotDef.id)
+			claimedLotId = lotDef.id
+			break
 		end
 	end
+
+	if not claimedLotId then
+		return
+	end
+
+	local world = Workspace:FindFirstChild("BarangayWorld")
+	local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
+	if lotsRoot then
+		rebuildLotVisuals(claimedLotId, 1, player.DisplayName, computeLotPhpPerMin(profile), false)
+		pushSync(player)
+		return
+	end
+
+	task.spawn(function()
+		local waitedWorld = Workspace:WaitForChild("BarangayWorld", 10)
+		if not waitedWorld then
+			return
+		end
+		local waitedLots = waitedWorld:WaitForChild("ResidentialLots", 10)
+		if not waitedLots then
+			return
+		end
+		if profiles[player] ~= profile or player.Parent ~= Players or lotOwners[claimedLotId] ~= player then
+			return
+		end
+		rebuildLotVisuals(claimedLotId, profile.houseStage, player.DisplayName, computeLotPhpPerMin(profile), false)
+		pushSync(player)
+	end)
 end
 
 local function releasePlayerLot(player: Player)
+	player:SetAttribute("ClaimedLot", nil)
+	local profile = profiles[player]
+	if profile then
+		profile.lotId = nil
+	end
+
 	local lotId: number? = nil
 	for id, owner in pairs(lotOwners) do
 		if owner == player then
@@ -1264,24 +1604,26 @@ local function releasePlayerLot(player: Player)
 	end
 	local lotFolder = getLotFolder(lotId)
 	if lotFolder then
-		local houseModel = lotFolder:FindFirstChild("HouseModel")
-		if houseModel and houseModel:IsA("Model") then
-			houseModel:ClearAllChildren()
-		end
 		for slotIdx = 1, 8 do
 			local ped = lotFolder:FindFirstChild("LotPedestal_" .. tostring(slotIdx))
-			local mounted = if ped then ped:FindFirstChild("MountedTrophy") else nil
-			if mounted then
-				mounted:Destroy()
+			if ped then
+				local mounted = ped:FindFirstChild("MountedTrophy")
+				if mounted then
+					mounted:Destroy()
+				end
+				local pedRim = ped:FindFirstChild("PedestalRim")
+				if pedRim and pedRim:IsA("BasePart") then
+					pedRim.Color = GameConfig.Colors.SunYellow
+				end
 			end
 		end
 	end
-	refreshLotVisuals(lotId)
+	rebuildLotVisuals(lotId, 1, nil, 0, false)
 end
 
 UpgradeBahay.OnServerEvent:Connect(function(player: Player)
 	local profile = profiles[player]
-	if not profile or not profile.lotId then
+	if not profile or not profile.lotId or lotOwners[profile.lotId] ~= player then
 		return
 	end
 	local nextStage = GameConfig.getBahayStage(profile.houseStage + 1)
@@ -1300,15 +1642,7 @@ UpgradeBahay.OnServerEvent:Connect(function(player: Player)
 	profile.baryaValue.Value -= nextStage.cost
 	profile.houseStage = nextStage.stage
 
-	local lotDef = GameConfig.getResidentialLot(profile.lotId)
-	local lotFolder = getLotFolder(profile.lotId)
-	local houseModel = if lotFolder then lotFolder:FindFirstChild("HouseModel") else nil
-	if lotDef and houseModel and houseModel:IsA("Model") then
-		local lotCF = CFrame.lookAt(lotDef.originPos, lotDef.lookAtPos)
-		buildBahayStageGeometry(houseModel, lotCF, profile.houseStage, true)
-	end
-
-	refreshLotVisuals(profile.lotId)
+	rebuildLotVisuals(profile.lotId, profile.houseStage, player.DisplayName, computeLotPhpPerMin(profile), true)
 	pushSync(player)
 	UpgradeBahay:FireClient(player, {
 		ok = true,
@@ -1320,7 +1654,10 @@ end)
 
 PlaceLotTrophy.OnServerEvent:Connect(function(player: Player, rawSlotIndex: unknown, rawTrophyId: unknown)
 	local profile = profiles[player]
-	if not profile or not profile.lotId or typeof(rawSlotIndex) ~= "number" or typeof(rawTrophyId) ~= "string" then
+	if not profile or not profile.lotId or lotOwners[profile.lotId] ~= player then
+		return
+	end
+	if typeof(rawSlotIndex) ~= "number" or rawSlotIndex ~= rawSlotIndex or typeof(rawTrophyId) ~= "string" then
 		return
 	end
 	local slotIdx = math.floor(rawSlotIndex)
@@ -1351,6 +1688,12 @@ PlaceLotTrophy.OnServerEvent:Connect(function(player: Player, rawSlotIndex: unkn
 	local lotFolder = getLotFolder(profile.lotId)
 	local ped = if lotFolder then lotFolder:FindFirstChild("LotPedestal_" .. tostring(slotIdx)) else nil
 	local pedBase = if ped then ped:FindFirstChild("PedestalBase") else nil
+	local pedRim = if ped then ped:FindFirstChild("PedestalRim") else nil
+	local rarityDef = GameConfig.Rarities[trophyDef.rarity]
+	if pedRim and pedRim:IsA("BasePart") and rarityDef then
+		pedRim.Color = rarityDef.color
+	end
+
 	if ped and pedBase and pedBase:IsA("BasePart") then
 		local oldMounted = ped:FindFirstChild("MountedTrophy")
 		if oldMounted then
@@ -1360,6 +1703,20 @@ PlaceLotTrophy.OnServerEvent:Connect(function(player: Player, rawSlotIndex: unkn
 		holder.Name = "MountedTrophy"
 		holder.Parent = ped
 		local model, root = buildTrophyModel(trophyDef, variantDef, 0.95, true, holder)
+		if rarityDef then
+			if root:FindFirstChildOfClass("PointLight") == nil then
+				local auraLight = Instance.new("PointLight")
+				auraLight.Color = rarityDef.color
+				auraLight.Brightness = 1.2
+				auraLight.Range = 10
+				auraLight.Parent = root
+			end
+			if trophyDef.rarity == "Epic" and root:FindFirstChildOfClass("Sparkles") == nil then
+				local auraSparkles = Instance.new("Sparkles")
+				auraSparkles.SparkleColor = rarityDef.color
+				auraSparkles.Parent = root
+			end
+		end
 		local targetCF = pedBase.CFrame * CFrame.new(0, 1.15, 0)
 		model:PivotTo(targetCF * CFrame.new(0, 2.0, 0))
 		local bounceInfo = TweenInfo.new(0.25, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out)
@@ -1371,13 +1728,12 @@ PlaceLotTrophy.OnServerEvent:Connect(function(player: Player, rawSlotIndex: unkn
 		end
 	end
 
-	refreshLotVisuals(profile.lotId)
 	pushSync(player)
 end)
 
 CollectLotIncome.OnServerEvent:Connect(function(player: Player)
 	local profile = profiles[player]
-	if not profile or not profile.lotId then
+	if not profile or not profile.lotId or lotOwners[profile.lotId] ~= player then
 		return
 	end
 	local collected = math.floor(profile.lotStoredPhp)
@@ -1387,7 +1743,6 @@ CollectLotIncome.OnServerEvent:Connect(function(player: Player)
 	end
 	profile.lotStoredPhp = 0
 	profile.baryaValue.Value += collected
-	refreshLotVisuals(profile.lotId)
 	pushSync(player)
 	CollectLotIncome:FireClient(player, { ok = true, amount = collected, lotId = profile.lotId })
 end)
@@ -1414,7 +1769,7 @@ task.spawn(function()
 		end
 
 		-- Tick Residential Lot gate chest storage (capped at 15 minutes of production)
-		for lotId, owner in pairs(lotOwners) do
+		for _, owner in pairs(lotOwners) do
 			local profile = profiles[owner]
 			if profile and owner.Parent == Players then
 				local lotPerMin = computeLotPhpPerMin(profile)
@@ -1422,7 +1777,6 @@ task.spawn(function()
 				if lotPerMin > 0 and profile.lotStoredPhp < maxStorage then
 					profile.lotStoredPhp = math.min(profile.lotStoredPhp + (lotPerMin / 6), maxStorage)
 				end
-				refreshLotVisuals(lotId)
 				pushSync(owner)
 			end
 		end

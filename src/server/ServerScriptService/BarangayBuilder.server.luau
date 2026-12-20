@@ -532,18 +532,18 @@ local function buildCoveredCourtAndGround(root: Folder)
 	plazaFolder.Name = "Plaza"
 	plazaFolder.Parent = root
 
-	-- Spacious studded barangay grass island (Z = -102 dyke to Z = +138)
+	-- Expanded 700x700 world grass plane (South of river dyke Z = -102 down to Z = +360, X = -350..+350)
 	makePart({
 		name = "BarangayGrassBase",
-		size = Vector3.new(300, 4, 240),
-		cframe = CFrame.new(0, 0, 18),
+		size = Vector3.new(GameConfig.Environment.WorldSize.X, 4, 462),
+		cframe = CFrame.new(0, 0, 129),
 		color = Color3.fromRGB(91, 189, 76),
 		material = Enum.Material.Plastic,
 		topStuds = true,
 		parent = plazaFolder,
 	})
 
-	-- Wide perimeter barangay concrete roads
+	-- Wide perimeter barangay concrete roads (south road intersects cleanly with Fiesta Boulevard)
 	local roadColor = Color3.fromRGB(168, 168, 164)
 	makePart({
 		name = "BarangayRoadNorth",
@@ -1016,7 +1016,7 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 	local dykeZ = GameConfig.Environment.DykeZ -- -102
 	local riverZ = GameConfig.Environment.RiverCenterZ -- -124
 	local riverW = GameConfig.Environment.RiverWidth -- 34
-	local spanX = 310
+	local spanX = GameConfig.Environment.WorldSize.X -- 700
 
 	-- Sloped concrete dyke embankment
 	makePart({
@@ -1029,24 +1029,24 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 	})
 	makePart({
 		name = "DykeParapetWest",
-		size = Vector3.new(142, 2.2, 1.6),
-		cframe = CFrame.new(-78, 3.1, dykeZ),
+		size = Vector3.new(343, 2.2, 1.6),
+		cframe = CFrame.new(-178.5, 3.1, dykeZ),
 		color = Color3.fromRGB(194, 190, 180),
 		material = Enum.Material.Concrete,
 		parent = riverFolder,
 	})
 	makePart({
 		name = "DykeParapetEast",
-		size = Vector3.new(142, 2.2, 1.6),
-		cframe = CFrame.new(78, 3.1, dykeZ),
+		size = Vector3.new(343, 2.2, 1.6),
+		cframe = CFrame.new(178.5, 3.1, dykeZ),
 		color = Color3.fromRGB(194, 190, 180),
 		material = Enum.Material.Concrete,
 		parent = riverFolder,
 	})
-	for _, xCenter in ipairs({ -78, 78 }) do
+	for _, xCenter in ipairs({ -178.5, 178.5 }) do
 		makePart({
 			name = "DykeParapetCap",
-			size = Vector3.new(142, 0.35, 1.8),
+			size = Vector3.new(343, 0.35, 1.8),
 			cframe = CFrame.new(xCenter, 4.3, dykeZ),
 			color = C.SkyBlue,
 			material = Enum.Material.SmoothPlastic,
@@ -1144,8 +1144,8 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 	})
 	makePart({
 		name = "OppositeBankGrass",
-		size = Vector3.new(300, 4, 42),
-		cframe = CFrame.new(0, 0, -164),
+		size = Vector3.new(spanX, 4, 210),
+		cframe = CFrame.new(0, 0, -248),
 		color = Color3.fromRGB(91, 189, 76),
 		material = Enum.Material.Plastic,
 		topStuds = true,
@@ -1800,9 +1800,9 @@ local function buildNeighborhoodAndStreets(root: Folder)
 		{ pos = Vector3.new(-76, 2, 58), lookAt = Vector3.new(-44, 2, 30), wall = Color3.fromRGB(184, 234, 200), roof = C.CourtBlue, bahay = false },
 		{ pos = Vector3.new(54, 2, 54), lookAt = Vector3.new(20, 2, 20), wall = Color3.fromRGB(255, 202, 186), roof = C.CourtBlue, bahay = true },
 		{ pos = Vector3.new(76, 2, 58), lookAt = Vector3.new(44, 2, 30), wall = Color3.fromRGB(172, 222, 248), roof = C.FiestaRed, bahay = false },
-		-- South-end neighborhood homes behind Hampas Palayok
-		{ pos = Vector3.new(-32, 2, 86), lookAt = Vector3.new(-32, 2, 56), wall = Color3.fromRGB(255, 220, 170), roof = C.FiestaRed, bahay = false },
-		{ pos = Vector3.new(32, 2, 86), lookAt = Vector3.new(32, 2, 56), wall = Color3.fromRGB(182, 234, 248), roof = C.CourtBlue, bahay = true },
+		-- Outer south-flank neighborhood homes (relocated clear of Fiesta Boulevard & LOT 01..06)
+		{ pos = Vector3.new(-100, 2, 114), lookAt = Vector3.new(-74, 2, 114), wall = Color3.fromRGB(255, 220, 170), roof = C.FiestaRed, bahay = false },
+		{ pos = Vector3.new(100, 2, 114), lookAt = Vector3.new(74, 2, 114), wall = Color3.fromRGB(182, 234, 248), roof = C.CourtBlue, bahay = true },
 	}
 
 	for _, spec in ipairs(houseSpecs) do
@@ -2837,10 +2837,19 @@ local function buildRichBarangayProps(root: Folder)
 		material = Enum.Material.Concrete,
 		parent = propsFolder,
 	})
+	-- Split south inner curb cleanly around Fiesta Boulevard (X = -17.5..+17.5)
 	makePart({
-		name = "RoadCurbSouthInner",
-		size = Vector3.new(204, 0.55, 0.8),
-		cframe = CFrame.new(0, 2.28, 83.8),
+		name = "RoadCurbSouthInnerWest",
+		size = Vector3.new(84.5, 0.55, 0.8),
+		cframe = CFrame.new(-59.75, 2.28, 83.8),
+		color = curbColor,
+		material = Enum.Material.Concrete,
+		parent = propsFolder,
+	})
+	makePart({
+		name = "RoadCurbSouthInnerEast",
+		size = Vector3.new(84.5, 0.55, 0.8),
+		cframe = CFrame.new(59.75, 2.28, 83.8),
 		color = curbColor,
 		material = Enum.Material.Concrete,
 		parent = propsFolder,
@@ -3317,8 +3326,739 @@ local function buildTrainingCorner(root: Folder)
 end
 
 -- ============================================================================
--- 5E. PERSONAL RESIDENTIAL BAHAY LOTS (LOT 01 - LOT 06)
+-- 5E. FIESTA BOULEVARD, PERIMETER HORIZON & 46x54 RESIDENTIAL BAHAY LOTS
 -- ============================================================================
+local function addTextStroke(label: TextLabel, thickness: number?)
+	label.TextStrokeColor3 = C.DarkOutline
+	label.TextStrokeTransparency = 0
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = C.DarkOutline
+	stroke.Thickness = thickness or 2
+	stroke.Parent = label
+end
+
+local function buildMiniJeepney(parent: Instance, originCF: CFrame, bodyColor: Color3, stripeColor: Color3)
+	local jeep = Instance.new("Folder")
+	jeep.Name = "FiestaJeepney"
+	jeep.Parent = parent
+
+	-- Lower chassis & iconic elongated Filipino jeepney cabin
+	makePart({
+		name = "JeepBody",
+		size = Vector3.new(5.6, 3.0, 12.2),
+		cframe = originCF * CFrame.new(0, 2.3, 0),
+		color = bodyColor,
+		material = Enum.Material.SmoothPlastic,
+		parent = jeep,
+	})
+	makePart({
+		name = "JeepStripe",
+		size = Vector3.new(5.72, 0.75, 11.4),
+		cframe = originCF * CFrame.new(0, 2.5, 0.1),
+		color = stripeColor,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = jeep,
+	})
+	makePart({
+		name = "JeepHood",
+		size = Vector3.new(4.8, 2.1, 3.8),
+		cframe = originCF * CFrame.new(0, 2.0, -7.2),
+		color = bodyColor,
+		material = Enum.Material.SmoothPlastic,
+		parent = jeep,
+	})
+	makePart({
+		name = "JeepGrille",
+		size = Vector3.new(4.2, 1.5, 0.4),
+		cframe = originCF * CFrame.new(0, 1.9, -9.15),
+		color = Color3.fromRGB(216, 222, 228),
+		material = Enum.Material.Metal,
+		parent = jeep,
+	})
+	for _, hx in ipairs({ -1.7, 1.7 }) do
+		makePart({
+			name = "JeepHeadlight",
+			size = Vector3.new(0.85, 0.85, 0.45),
+			cframe = originCF * CFrame.new(hx, 2.2, -9.2),
+			color = C.SunYellow,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			parent = jeep,
+		})
+	end
+	makePart({
+		name = "JeepWindshield",
+		size = Vector3.new(4.9, 2.0, 0.35),
+		cframe = originCF * CFrame.new(0, 4.7, -5.6) * CFrame.Angles(math.rad(-10), 0, 0),
+		color = C.SkyBlue,
+		material = Enum.Material.Glass,
+		transparency = 0.32,
+		parent = jeep,
+	})
+	makePart({
+		name = "JeepRoof",
+		size = Vector3.new(5.8, 0.55, 12.6),
+		cframe = originCF * CFrame.new(0, 5.85, 0.2),
+		color = C.Cream,
+		material = Enum.Material.Metal,
+		parent = jeep,
+	})
+	-- Side roof pillars
+	for _, px in ipairs({ -2.6, 2.6 }) do
+		for _, pz in ipairs({ -5.2, 0.2, 5.6 }) do
+			makePart({
+				name = "JeepPillar",
+				size = Vector3.new(0.32, 2.3, 0.32),
+				cframe = originCF * CFrame.new(px, 4.7, pz),
+				color = C.Cream,
+				material = Enum.Material.Metal,
+				parent = jeep,
+			})
+		end
+	end
+	-- Roof sign board ("BARANGAY FIESTA")
+	local signPart = makePart({
+		name = "JeepRouteSign",
+		size = Vector3.new(4.6, 1.1, 0.35),
+		cframe = originCF * CFrame.new(0, 6.6, -5.6),
+		color = C.SunYellow,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = jeep,
+	})
+	createFasciaSurfaceGui(signPart, Enum.NormalId.Front, "FIESTA EXPRESS", nil, C.SunYellow)
+
+	for _, wx in ipairs({ -2.85, 2.85 }) do
+		for _, wz in ipairs({ -6.0, 4.0 }) do
+			makePart({
+				name = "JeepWheel",
+				size = Vector3.new(0.95, 2.2, 2.2),
+				cframe = originCF * CFrame.new(wx, 1.1, wz),
+				color = C.DarkOutline,
+				material = Enum.Material.SmoothPlastic,
+				shape = Enum.PartType.Cylinder,
+				parent = jeep,
+			})
+		end
+	end
+end
+
+local function buildWaitingShed(parent: Instance, originCF: CFrame, accentColor: Color3, labelText: string)
+	local shed = Instance.new("Folder")
+	shed.Name = "JeepneyStopShed"
+	shed.Parent = parent
+
+	makePart({
+		name = "ShedPad",
+		size = Vector3.new(11, 0.35, 6.2),
+		cframe = originCF * CFrame.new(0, 0.18, 0),
+		color = C.DykeConcrete,
+		material = Enum.Material.Concrete,
+		parent = shed,
+	})
+	makePart({
+		name = "ShedBench",
+		size = Vector3.new(8.6, 0.5, 2.0),
+		cframe = originCF * CFrame.new(0, 1.8, 1.2),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = shed,
+	})
+	makePart({
+		name = "ShedBackWall",
+		size = Vector3.new(9.6, 5.2, 0.5),
+		cframe = originCF * CFrame.new(0, 2.8, 2.6),
+		color = C.Cream,
+		material = Enum.Material.Concrete,
+		parent = shed,
+	})
+	for _, px in ipairs({ -4.6, 4.6 }) do
+		for _, pz in ipairs({ -2.4, 2.4 }) do
+			makePart({
+				name = "ShedPost",
+				size = Vector3.new(0.55, 8.2, 0.55),
+				cframe = originCF * CFrame.new(px, 4.2, pz),
+				color = accentColor,
+				material = Enum.Material.Metal,
+				parent = shed,
+			})
+		end
+	end
+	makePart({
+		name = "ShedRoof",
+		size = Vector3.new(11.6, 0.55, 7.2),
+		cframe = originCF * CFrame.new(0, 8.4, 0) * CFrame.Angles(math.rad(8), 0, 0),
+		color = accentColor,
+		material = Enum.Material.Metal,
+		parent = shed,
+	})
+	local fascia = makePart({
+		name = "ShedSign",
+		size = Vector3.new(9.6, 1.8, 0.35),
+		cframe = originCF * CFrame.new(0, 8.1, -3.5),
+		color = accentColor,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = shed,
+	})
+	createFasciaSurfaceGui(fascia, Enum.NormalId.Front, labelText, "JEEPNEY & TRICYCLE STOP", accentColor)
+end
+
+local function buildFiestaBoulevard(root: Folder)
+	local blvdFolder = Instance.new("Folder")
+	blvdFolder.Name = "FiestaBoulevard"
+	blvdFolder.Parent = root
+
+	local startZ = GameConfig.Environment.BoulevardStartZ + 8 -- 256
+	local endZ = GameConfig.Environment.BoulevardEndZ -- 48
+	local blvdLen = startZ - endZ + 8 -- 216 (Z = 46..262)
+	local blvdCenterZ = (startZ + endZ) * 0.5 + 2 -- 154
+
+	-- Wide paved concrete Fiesta Boulevard roadway (X = -12..+12)
+	makePart({
+		name = "BoulevardAsphalt",
+		size = Vector3.new(24, 0.28, blvdLen),
+		cframe = CFrame.new(0, 2.04, blvdCenterZ),
+		color = Color3.fromRGB(142, 144, 148),
+		material = Enum.Material.Concrete,
+		parent = blvdFolder,
+	})
+
+	-- South Boulevard turnabout apron (Z = 256..270)
+	makePart({
+		name = "BoulevardSouthApron",
+		size = Vector3.new(46, 0.28, 16),
+		cframe = CFrame.new(0, 2.04, 262),
+		color = Color3.fromRGB(154, 156, 160),
+		material = Enum.Material.Concrete,
+		parent = blvdFolder,
+	})
+
+	-- Raised sidewalks along both sides of Fiesta Boulevard (X = +/-12.6..+/-17.0, meeting lot gates)
+	local sidewalkColor = Color3.fromRGB(210, 206, 196)
+	local curbColor = Color3.fromRGB(224, 220, 212)
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({
+			name = if side < 0 then "SidewalkWest" else "SidewalkEast",
+			size = Vector3.new(4.6, 0.36, blvdLen - 4),
+			cframe = CFrame.new(side * 14.8, 2.12, blvdCenterZ),
+			color = sidewalkColor,
+			material = Enum.Material.Concrete,
+			parent = blvdFolder,
+		})
+
+		-- Segmented raised curbs with smooth open gaps at cross-street (Z=84..96) and all 3 lot gates (112, 170, 228)
+		local curbSegments = {
+			{ z0 = 48, z1 = 83 },
+			{ z0 = 97, z1 = 105 },
+			{ z0 = 119, z1 = 163 },
+			{ z0 = 177, z1 = 221 },
+			{ z0 = 235, z1 = 256 },
+		}
+		for segIdx, seg in ipairs(curbSegments) do
+			local segLen = seg.z1 - seg.z0
+			makePart({
+				name = string.format("BoulevardCurb_%s_%d", if side < 0 then "W" else "E", segIdx),
+				size = Vector3.new(0.75, 0.52, segLen),
+				cframe = CFrame.new(side * 12.35, 2.26, (seg.z0 + seg.z1) * 0.5),
+				color = curbColor,
+				material = Enum.Material.Concrete,
+				parent = blvdFolder,
+			})
+		end
+	end
+
+	-- Crisp yellow dashed center striping running linearly from Z = 84 to Z = 254 (clear of Hampas Palayok)
+	local zCursor = 86
+	local stripeIdx = 1
+	while zCursor <= 250 do
+		makePart({
+			name = "CenterStripe_" .. tostring(stripeIdx),
+			size = Vector3.new(0.6, 0.06, 5.6),
+			cframe = CFrame.new(0, 2.21, zCursor),
+			color = C.SunYellow,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = blvdFolder,
+		})
+		zCursor += 10.5
+		stripeIdx += 1
+	end
+
+	-- White pedestrian crosswalks at Covered Court entrance (Z=50), mid-boulevard alleys (Z=141, Z=199), & south end (Z=255)
+	for cwIdx, cwZ in ipairs({ 50, 141, 199, 255 }) do
+		for bar = -3, 3 do
+			makePart({
+				name = string.format("Crosswalk_%d_%d", cwIdx, bar + 4),
+				size = Vector3.new(1.8, 0.06, 5.4),
+				cframe = CFrame.new(bar * 3.1, 2.21, cwZ),
+				color = C.White,
+				material = Enum.Material.SmoothPlastic,
+				canCollide = false,
+				parent = blvdFolder,
+			})
+		end
+	end
+
+	-- Fiesta Banderitas Poles + Overhead Crisscrossing Banderitas & Warm String Lanterns
+	local blvdPoleZs = { 86, 112, 141, 170, 199, 228, 256 }
+	local poleH = 21
+	for idx, pz in ipairs(blvdPoleZs) do
+		for _, side in ipairs({ -1, 1 }) do
+			local px = side * 15.6
+			makePart({
+				name = string.format("BlvdBanderitasPost_%s_%d", if side < 0 then "W" else "E", idx),
+				size = Vector3.new(poleH, 0.95, 0.95),
+				cframe = CFrame.new(px, 2.0 + poleH * 0.5, pz) * CFrame.Angles(0, 0, math.pi / 2),
+				color = C.WarmWood,
+				material = Enum.Material.Wood,
+				shape = Enum.PartType.Cylinder,
+				parent = blvdFolder,
+			})
+			local globe = makePart({
+				name = string.format("BlvdPostLantern_%s_%d", if side < 0 then "W" else "E", idx),
+				size = Vector3.new(1.8, 1.8, 1.8),
+				cframe = CFrame.new(px, 2.0 + poleH + 0.9, pz),
+				color = C.SunYellow,
+				material = Enum.Material.Neon,
+				shape = Enum.PartType.Ball,
+				canCollide = false,
+				parent = blvdFolder,
+			})
+			if idx % 2 == 1 then
+				local light = Instance.new("PointLight")
+				light.Color = Color3.fromRGB(255, 224, 150)
+				light.Brightness = 0.85
+				light.Range = 30
+				light.Parent = globe
+			end
+		end
+
+		-- Cross-boulevard banderitas at every pole pair
+		local topY = 2.0 + poleH - 0.8
+		buildBanderitasString(blvdFolder, Vector3.new(-15.6, topY, pz), Vector3.new(15.6, topY, pz), 12, 2.1)
+		if idx % 2 == 0 then
+			buildStringLanterns(blvdFolder, Vector3.new(-15.6, topY - 0.9, pz), Vector3.new(15.6, topY - 0.9, pz), 7, 1.8)
+		end
+
+		-- Diagonal crisscrossing fiesta banderitas between consecutive pole pairs
+		if idx < #blvdPoleZs then
+			local nextZ = blvdPoleZs[idx + 1]
+			buildBanderitasString(blvdFolder, Vector3.new(-15.6, topY, pz), Vector3.new(15.6, topY, nextZ), 14, 2.6)
+			buildBanderitasString(blvdFolder, Vector3.new(15.6, topY, pz), Vector3.new(-15.6, topY, nextZ), 14, 2.6)
+		end
+	end
+
+	-- Overhead welcome banderitas connecting Boulevard north poles straight into the Covered Court eaves
+	buildBanderitasString(blvdFolder, Vector3.new(-15.6, 22.2, 86), Vector3.new(-14, 24.4, 36), 14, 2.4)
+	buildBanderitasString(blvdFolder, Vector3.new(15.6, 22.2, 86), Vector3.new(14, 24.4, 36), 14, 2.4)
+
+	-- Warm Barangay Lampposts lining both sidewalks
+	for _, lz in ipairs({ 98, 141, 199, 250 }) do
+		buildLampPost(blvdFolder, CFrame.new(-15.2, 2.15, lz) * CFrame.Angles(0, math.rad(-90), 0))
+		buildLampPost(blvdFolder, CFrame.new(15.2, 2.15, lz) * CFrame.Angles(0, math.rad(90), 0))
+	end
+
+	-- Jeepney & Tricycle Stops tucked cleanly in the 12-stud alleys between residential lots
+	buildWaitingShed(blvdFolder, CFrame.lookAt(Vector3.new(-21.5, 2.05, 141), Vector3.new(0, 2.05, 141)), C.CourtBlue, "PARADA • NORTH")
+	buildWaitingShed(blvdFolder, CFrame.lookAt(Vector3.new(21.5, 2.05, 199), Vector3.new(0, 2.05, 199)), C.FiestaRed, "PARADA • SOUTH")
+
+	-- Parked Iconic Fiesta Jeepney & Tricycle along the boulevard curb (clear of center lane & gates)
+	buildMiniJeepney(blvdFolder, CFrame.new(-9.0, 2.15, 141) * CFrame.Angles(0, 0, 0), C.FiestaRed, C.SunYellow)
+	buildTricycle(blvdFolder, CFrame.new(9.2, 2.15, 199) * CFrame.Angles(0, math.rad(180), 0), C.SkyBlue)
+	buildTricycle(blvdFolder, CFrame.new(-9.4, 2.15, 248) * CFrame.Angles(0, math.rad(14), 0), C.LeafGreen)
+
+	-- Festive South Boulevard Welcome Arch framing the residential promenade
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({
+			name = if side < 0 then "SouthArchPillarW" else "SouthArchPillarE",
+			size = Vector3.new(2.2, 16, 2.2),
+			cframe = CFrame.new(side * 16.5, 10.0, 264),
+			color = C.CourtBlue,
+			material = Enum.Material.Concrete,
+			parent = blvdFolder,
+		})
+		makePart({
+			name = if side < 0 then "SouthArchLanternW" else "SouthArchLanternE",
+			size = Vector3.new(2.4, 2.4, 2.4),
+			cframe = CFrame.new(side * 16.5, 19.0, 264),
+			color = C.SunYellow,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			canCollide = false,
+			parent = blvdFolder,
+		})
+	end
+	local archBeam = makePart({
+		name = "SouthArchBanner",
+		size = Vector3.new(35, 3.2, 1.2),
+		cframe = CFrame.new(0, 16.8, 264),
+		color = C.FiestaRed,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = blvdFolder,
+	})
+	createFasciaSurfaceGui(archBeam, Enum.NormalId.Front, "FIESTA BOULEVARD", "BARANGAY RESIDENTIAL LOTS", C.FiestaRed)
+	createFasciaSurfaceGui(archBeam, Enum.NormalId.Back, "MABUHAY SA BARANGAY!", "WALK NORTH TO COVERED COURT", C.FiestaRed)
+
+	-- Lush Tropical Palms & Banana Trees lining the boulevard alleys & court gateway
+	local blvdTrees = {
+		{ pos = Vector3.new(-20, 2, 78), banana = false },
+		{ pos = Vector3.new(20, 2, 78), banana = false },
+		{ pos = Vector3.new(-32, 2, 141), banana = true },
+		{ pos = Vector3.new(24, 2, 141), banana = false },
+		{ pos = Vector3.new(-24, 2, 199), banana = false },
+		{ pos = Vector3.new(32, 2, 199), banana = true },
+		{ pos = Vector3.new(-24, 2, 260), banana = false },
+		{ pos = Vector3.new(24, 2, 260), banana = false },
+	}
+	for _, t in ipairs(blvdTrees) do
+		buildTropicalTree(blvdFolder, t.pos, t.banana)
+	end
+end
+
+local function buildLayeredHill(
+	parent: Instance,
+	name: string,
+	centerPos: Vector3,
+	baseSize: Vector3,
+	color: Color3,
+	yawDeg: number
+)
+	local baseCF = CFrame.new(centerPos) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	-- Lower broad mound
+	makePart({
+		name = name .. "_Base",
+		size = Vector3.new(baseSize.X, baseSize.Y * 0.45, baseSize.Z),
+		cframe = baseCF * CFrame.new(0, baseSize.Y * 0.225, 0),
+		color = color,
+		material = Enum.Material.Grass,
+		parent = parent,
+	})
+	-- Mid terraced ridge
+	makePart({
+		name = name .. "_Mid",
+		size = Vector3.new(baseSize.X * 0.72, baseSize.Y * 0.35, baseSize.Z * 0.72),
+		cframe = baseCF * CFrame.new(0, baseSize.Y * 0.58, 0),
+		color = color,
+		material = Enum.Material.Grass,
+		parent = parent,
+	})
+	-- Upper rounded summit
+	makePart({
+		name = name .. "_Peak",
+		size = Vector3.new(baseSize.X * 0.42, baseSize.Y * 0.28, baseSize.Z * 0.44),
+		cframe = baseCF * CFrame.new(0, baseSize.Y * 0.84, 0),
+		color = Color3.new(
+			math.clamp(color.R * 1.08, 0, 1),
+			math.clamp(color.G * 1.08, 0, 1),
+			math.clamp(color.B * 1.05, 0, 1)
+		),
+		material = Enum.Material.Grass,
+		parent = parent,
+	})
+end
+
+local function buildPerimeterHorizon(root: Folder)
+	local horizonFolder = Instance.new("Folder")
+	horizonFolder.Name = "BarangayHorizon"
+	horizonFolder.Parent = root
+
+	local hillNear = Color3.fromRGB(78, 168, 72)
+	local hillMid = Color3.fromRGB(58, 142, 74)
+	local hillFar = Color3.fromRGB(48, 118, 86)
+
+	-- Layered green hills & distant tropical mountains encircling all 4 horizons
+	local hillSpecs: { { pos: Vector3, size: Vector3, color: Color3, yaw: number } } = {
+		-- West horizon (X = -190..-300)
+		{ pos = Vector3.new(-215, 2, -40), size = Vector3.new(90, 44, 120), color = hillNear, yaw = 12 },
+		{ pos = Vector3.new(-225, 2, 95), size = Vector3.new(95, 48, 130), color = hillNear, yaw = -8 },
+		{ pos = Vector3.new(-215, 2, 235), size = Vector3.new(100, 46, 125), color = hillNear, yaw = 15 },
+		{ pos = Vector3.new(-295, 2, -10), size = Vector3.new(110, 78, 175), color = hillFar, yaw = -14 },
+		{ pos = Vector3.new(-295, 2, 175), size = Vector3.new(110, 84, 185), color = hillMid, yaw = 10 },
+		-- East horizon (X = +190..+300)
+		{ pos = Vector3.new(215, 2, -40), size = Vector3.new(90, 44, 120), color = hillNear, yaw = -12 },
+		{ pos = Vector3.new(225, 2, 95), size = Vector3.new(95, 48, 130), color = hillNear, yaw = 8 },
+		{ pos = Vector3.new(215, 2, 235), size = Vector3.new(100, 46, 125), color = hillNear, yaw = -15 },
+		{ pos = Vector3.new(295, 2, -10), size = Vector3.new(110, 78, 175), color = hillFar, yaw = 14 },
+		{ pos = Vector3.new(295, 2, 175), size = Vector3.new(110, 84, 185), color = hillMid, yaw = -10 },
+		-- South horizon behind Fiesta Boulevard & lots (Z = 295..335)
+		{ pos = Vector3.new(-135, 2, 315), size = Vector3.new(140, 52, 85), color = hillNear, yaw = 8 },
+		{ pos = Vector3.new(0, 2, 322), size = Vector3.new(165, 62, 90), color = hillMid, yaw = 0 },
+		{ pos = Vector3.new(135, 2, 315), size = Vector3.new(140, 52, 85), color = hillNear, yaw = -8 },
+		-- North horizon beyond the River & Barangay Lookout (Z = -215..-315)
+		{ pos = Vector3.new(-175, 2, -235), size = Vector3.new(130, 54, 95), color = hillNear, yaw = -10 },
+		{ pos = Vector3.new(0, 2, -255), size = Vector3.new(175, 68, 100), color = hillMid, yaw = 4 },
+		{ pos = Vector3.new(175, 2, -235), size = Vector3.new(130, 54, 95), color = hillNear, yaw = 10 },
+		{ pos = Vector3.new(-95, 2, -310), size = Vector3.new(165, 92, 105), color = hillFar, yaw = 6 },
+		{ pos = Vector3.new(110, 2, -310), size = Vector3.new(165, 88, 105), color = hillFar, yaw = -6 },
+	}
+	for i, h in ipairs(hillSpecs) do
+		buildLayeredHill(horizonFolder, "HorizonHill_" .. tostring(i), h.pos, h.size, h.color, h.yaw)
+	end
+
+	-- Distant colorful Barangay rooftops dotting the outer town ring (|X| > 110, Z > 270, Z < -180)
+	local distantHouses: { { pos: Vector3, lookAt: Vector3, wall: Color3, roof: Color3, bahay: boolean } } = {
+		-- West outer neighborhood behind LOT 01..03
+		{ pos = Vector3.new(-118, 2, 148), lookAt = Vector3.new(-74, 2, 148), wall = Color3.fromRGB(255, 224, 156), roof = C.FiestaRed, bahay = false },
+		{ pos = Vector3.new(-122, 2, 204), lookAt = Vector3.new(-74, 2, 204), wall = Color3.fromRGB(178, 228, 248), roof = C.CourtBlue, bahay = true },
+		{ pos = Vector3.new(-145, 2, 62), lookAt = Vector3.new(-100, 2, 62), wall = Color3.fromRGB(255, 202, 182), roof = Color3.fromRGB(172, 64, 52), bahay = false },
+		{ pos = Vector3.new(-142, 2, -24), lookAt = Vector3.new(-100, 2, -24), wall = Color3.fromRGB(192, 238, 192), roof = C.CourtBlue, bahay = false },
+		-- East outer neighborhood behind LOT 04..06
+		{ pos = Vector3.new(118, 2, 148), lookAt = Vector3.new(74, 2, 148), wall = Color3.fromRGB(186, 236, 196), roof = C.CourtBlue, bahay = false },
+		{ pos = Vector3.new(122, 2, 204), lookAt = Vector3.new(74, 2, 204), wall = Color3.fromRGB(255, 214, 168), roof = C.FiestaRed, bahay = true },
+		{ pos = Vector3.new(145, 2, 62), lookAt = Vector3.new(100, 2, 62), wall = Color3.fromRGB(174, 222, 250), roof = C.FiestaRed, bahay = false },
+		{ pos = Vector3.new(142, 2, -24), lookAt = Vector3.new(100, 2, -24), wall = Color3.fromRGB(255, 232, 168), roof = Color3.fromRGB(168, 66, 54), bahay = false },
+		-- South outer village past Fiesta Boulevard arch
+		{ pos = Vector3.new(-66, 2, 282), lookAt = Vector3.new(-40, 2, 240), wall = Color3.fromRGB(255, 224, 174), roof = C.FiestaRed, bahay = false },
+		{ pos = Vector3.new(66, 2, 282), lookAt = Vector3.new(40, 2, 240), wall = Color3.fromRGB(182, 232, 248), roof = C.CourtBlue, bahay = false },
+		-- North riverside hillside homes beyond the Lookout
+		{ pos = Vector3.new(-88, 2, -186), lookAt = Vector3.new(-60, 2, -145), wall = Color3.fromRGB(255, 220, 166), roof = C.FiestaRed, bahay = true },
+		{ pos = Vector3.new(88, 2, -186), lookAt = Vector3.new(60, 2, -145), wall = Color3.fromRGB(182, 236, 204), roof = C.CourtBlue, bahay = true },
+		{ pos = Vector3.new(-146, 2, -172), lookAt = Vector3.new(-110, 2, -140), wall = Color3.fromRGB(255, 206, 186), roof = C.CourtBlue, bahay = false },
+		{ pos = Vector3.new(146, 2, -172), lookAt = Vector3.new(110, 2, -140), wall = Color3.fromRGB(184, 224, 250), roof = C.FiestaRed, bahay = false },
+	}
+	for _, spec in ipairs(distantHouses) do
+		buildFilipinoHouse(horizonFolder, CFrame.lookAt(spec.pos, spec.lookAt), spec.wall, spec.roof, spec.bahay)
+	end
+
+	-- Perimeter tropical palms & banana groves framing the residential backyards & outer town
+	local perimeterTrees = {
+		-- Behind West lots (LOT 01..03)
+		{ pos = Vector3.new(-86, 2, 102), banana = true },
+		{ pos = Vector3.new(-92, 2, 142), banana = false },
+		{ pos = Vector3.new(-88, 2, 178), banana = true },
+		{ pos = Vector3.new(-94, 2, 218), banana = false },
+		{ pos = Vector3.new(-84, 2, 254), banana = true },
+		-- Behind East lots (LOT 04..06)
+		{ pos = Vector3.new(86, 2, 102), banana = true },
+		{ pos = Vector3.new(92, 2, 142), banana = false },
+		{ pos = Vector3.new(88, 2, 178), banana = true },
+		{ pos = Vector3.new(94, 2, 218), banana = false },
+		{ pos = Vector3.new(84, 2, 254), banana = true },
+		-- Outer East/West hillside fringes
+		{ pos = Vector3.new(-155, 2, 118), banana = false },
+		{ pos = Vector3.new(-158, 2, 188), banana = true },
+		{ pos = Vector3.new(-152, 2, 248), banana = false },
+		{ pos = Vector3.new(155, 2, 118), banana = false },
+		{ pos = Vector3.new(158, 2, 188), banana = true },
+		{ pos = Vector3.new(152, 2, 248), banana = false },
+		-- South & North horizon tree clusters
+		{ pos = Vector3.new(-36, 2, 282), banana = false },
+		{ pos = Vector3.new(36, 2, 282), banana = false },
+		{ pos = Vector3.new(-110, 2, 278), banana = true },
+		{ pos = Vector3.new(110, 2, 278), banana = true },
+		{ pos = Vector3.new(-58, 2, -168), banana = false },
+		{ pos = Vector3.new(58, 2, -168), banana = false },
+		{ pos = Vector3.new(-118, 2, -166), banana = true },
+		{ pos = Vector3.new(118, 2, -166), banana = true },
+	}
+	for _, t in ipairs(perimeterTrees) do
+		buildTropicalTree(horizonFolder, t.pos, t.banana)
+	end
+end
+
+-- Startup Stage 1 Bahay Kubo populated inside every lot's HouseModel so no lot EVER appears empty
+local function buildStartupBahayKubo(houseModel: Model, baseCF: CFrame)
+	local bambooColor = C.Bamboo
+	local wovenWallColor = Color3.fromRGB(204, 182, 122)
+	local nipaColor = Color3.fromRGB(156, 118, 66)
+	local stiltH = 3.4
+	local floorY = stiltH + 0.4
+
+	-- 6 Raised Bamboo Stilts
+	for sIdx, sOff in ipairs({
+		Vector3.new(-6.2, stiltH * 0.5, -5.2),
+		Vector3.new(0, stiltH * 0.5, -5.2),
+		Vector3.new(6.2, stiltH * 0.5, -5.2),
+		Vector3.new(-6.2, stiltH * 0.5, 5.2),
+		Vector3.new(0, stiltH * 0.5, 5.2),
+		Vector3.new(6.2, stiltH * 0.5, 5.2),
+	}) do
+		makePart({
+			name = "KuboStilt_" .. tostring(sIdx),
+			size = Vector3.new(stiltH, 1.0, 1.0),
+			cframe = baseCF * CFrame.new(sOff) * CFrame.Angles(0, 0, math.pi / 2),
+			color = bambooColor,
+			material = Enum.Material.Wood,
+			shape = Enum.PartType.Cylinder,
+			parent = houseModel,
+		})
+	end
+
+	-- Raised Timber Floor Deck & Front Porch
+	local floorDeck = makePart({
+		name = "KuboFloor",
+		size = Vector3.new(15.0, 0.8, 12.6),
+		cframe = baseCF * CFrame.new(0, floorY, 0),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = houseModel,
+	})
+	houseModel.PrimaryPart = floorDeck
+
+	makePart({
+		name = "KuboPorch",
+		size = Vector3.new(10.0, 0.65, 3.6),
+		cframe = baseCF * CFrame.new(0, floorY - 0.08, -7.8),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = houseModel,
+	})
+
+	-- Woven Bamboo Walls (Back, Left, Right, and Front flanking doorway)
+	local wallH = 6.8
+	local wallMidY = floorY + 0.4 + wallH * 0.5
+	makePart({
+		name = "KuboWallBack",
+		size = Vector3.new(13.8, wallH, 0.7),
+		cframe = baseCF * CFrame.new(0, wallMidY, 5.6),
+		color = wovenWallColor,
+		material = Enum.Material.WoodPlanks,
+		parent = houseModel,
+	})
+	makePart({
+		name = "KuboWallLeft",
+		size = Vector3.new(0.7, wallH, 11.4),
+		cframe = baseCF * CFrame.new(-6.6, wallMidY, 0),
+		color = wovenWallColor,
+		material = Enum.Material.WoodPlanks,
+		parent = houseModel,
+	})
+	makePart({
+		name = "KuboWallRight",
+		size = Vector3.new(0.7, wallH, 11.4),
+		cframe = baseCF * CFrame.new(6.6, wallMidY, 0),
+		color = wovenWallColor,
+		material = Enum.Material.WoodPlanks,
+		parent = houseModel,
+	})
+	makePart({
+		name = "KuboWallFrontLeft",
+		size = Vector3.new(4.9, wallH, 0.7),
+		cframe = baseCF * CFrame.new(-4.45, wallMidY, -5.6),
+		color = wovenWallColor,
+		material = Enum.Material.WoodPlanks,
+		parent = houseModel,
+	})
+	makePart({
+		name = "KuboWallFrontRight",
+		size = Vector3.new(4.9, wallH, 0.7),
+		cframe = baseCF * CFrame.new(4.45, wallMidY, -5.6),
+		color = wovenWallColor,
+		material = Enum.Material.WoodPlanks,
+		parent = houseModel,
+	})
+	makePart({
+		name = "KuboDoorHeader",
+		size = Vector3.new(4.2, 1.8, 0.7),
+		cframe = baseCF * CFrame.new(0, floorY + 0.4 + wallH - 0.9, -5.6),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = houseModel,
+	})
+
+	-- Traditional Awning Windows with Bamboo Frames
+	for _, wx in ipairs({ -4.5, 4.5 }) do
+		makePart({
+			name = if wx < 0 then "KuboWindowLeft" else "KuboWindowRight",
+			size = Vector3.new(2.8, 2.6, 0.45),
+			cframe = baseCF * CFrame.new(wx, wallMidY + 0.3, -6.05),
+			color = C.Cream,
+			material = Enum.Material.SmoothPlastic,
+			parent = houseModel,
+		})
+	end
+
+	-- 4 Bamboo Corner Posts + 2 Front Porch Posts
+	for pIdx, pOff in ipairs({
+		Vector3.new(-6.7, wallMidY, -5.7),
+		Vector3.new(6.7, wallMidY, -5.7),
+		Vector3.new(-6.7, wallMidY, 5.7),
+		Vector3.new(6.7, wallMidY, 5.7),
+		Vector3.new(-4.6, wallMidY, -9.2),
+		Vector3.new(4.6, wallMidY, -9.2),
+	}) do
+		makePart({
+			name = "KuboCornerPost_" .. tostring(pIdx),
+			size = Vector3.new(0.85, wallH + 0.6, 0.85),
+			cframe = baseCF * CFrame.new(pOff),
+			color = bambooColor,
+			material = Enum.Material.Wood,
+			parent = houseModel,
+		})
+	end
+
+	-- Steep Pitched Nipa Thatch Roof (Left, Right, Ridge Beam, and Front/Back Gables)
+	local roofBaseY = floorY + 0.4 + wallH
+	makePart({
+		name = "NipaRoofLeft",
+		size = Vector3.new(11.4, 0.85, 19.2),
+		cframe = baseCF * CFrame.new(-4.4, roofBaseY + 3.4, -1.2) * CFrame.Angles(0, 0, math.rad(38)),
+		color = nipaColor,
+		material = Enum.Material.WoodPlanks,
+		parent = houseModel,
+	})
+	makePart({
+		name = "NipaRoofRight",
+		size = Vector3.new(11.4, 0.85, 19.2),
+		cframe = baseCF * CFrame.new(4.4, roofBaseY + 3.4, -1.2) * CFrame.Angles(0, 0, math.rad(-38)),
+		color = nipaColor,
+		material = Enum.Material.WoodPlanks,
+		parent = houseModel,
+	})
+	makePart({
+		name = "NipaRoofRidge",
+		size = Vector3.new(1.5, 1.3, 19.8),
+		cframe = baseCF * CFrame.new(0, roofBaseY + 6.8, -1.2),
+		color = C.Bamboo,
+		material = Enum.Material.Wood,
+		parent = houseModel,
+	})
+
+	-- Wooden Front Steps & Bamboo Handrails leading down to the front courtyard
+	for step = 1, 3 do
+		local stepY = (step - 0.5) * (floorY / 3)
+		local stepZ = -9.8 - (3 - step) * 1.1
+		makePart({
+			name = "KuboStep_" .. tostring(step),
+			size = Vector3.new(4.4, 0.55, 1.25),
+			cframe = baseCF * CFrame.new(0, stepY, stepZ),
+			color = C.WarmWood,
+			material = Enum.Material.WoodPlanks,
+			parent = houseModel,
+		})
+	end
+	for _, rx in ipairs({ -2.4, 2.4 }) do
+		makePart({
+			name = if rx < 0 then "KuboStepRailL" else "KuboStepRailR",
+			size = Vector3.new(0.45, 0.45, 4.4),
+			cframe = baseCF * CFrame.new(rx, floorY * 0.55 + 1.2, -10.8) * CFrame.Angles(math.rad(-34), 0, 0),
+			color = bambooColor,
+			material = Enum.Material.Wood,
+			parent = houseModel,
+		})
+	end
+
+	-- Warm Glowing Porch Lantern
+	local lantern = makePart({
+		name = "KuboPorchLantern",
+		size = Vector3.new(1.4, 1.4, 1.4),
+		cframe = baseCF * CFrame.new(0, roofBaseY - 0.5, -8.6),
+		color = C.SunYellow,
+		material = Enum.Material.Neon,
+		shape = Enum.PartType.Ball,
+		canCollide = false,
+		parent = houseModel,
+	})
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 224, 148)
+	light.Brightness = 1.2
+	light.Range = 24
+	light.Parent = lantern
+end
+
 local function buildResidentialLots(root: Folder)
 	local lotsRoot = Instance.new("Folder")
 	lotsRoot.Name = "ResidentialLots"
@@ -3331,17 +4071,17 @@ local function buildResidentialLots(root: Folder)
 		lotFolder:SetAttribute("LotLabel", lot.label)
 		lotFolder:SetAttribute("OwnerUserId", 0)
 		lotFolder:SetAttribute("OwnerName", "")
-		lotFolder:SetAttribute("HouseStage", 0)
+		lotFolder:SetAttribute("HouseStage", 1)
 		lotFolder:SetAttribute("StoredPhp", 0)
 		lotFolder:SetAttribute("PhpPerMin", 0)
 		lotFolder.Parent = lotsRoot
 
-		-- lotCF Front (-Z) faces straight toward the barangay road & covered court
+		-- lotCF Front (-Z) faces straight toward Fiesta Boulevard (X = 0)
 		local lotCF = CFrame.lookAt(lot.originPos, lot.lookAtPos)
-		local lotW = lot.lotSize.X -- 34
-		local lotD = lot.lotSize.Z -- 28
+		local lotW = lot.lotSize.X -- 46 (along boulevard Z)
+		local lotD = lot.lotSize.Z -- 54 (depth away from boulevard X)
 
-		-- Lot yard turf & front concrete apron
+		-- Spacious yard turf & front concrete courtyard
 		makePart({
 			name = "LotGround",
 			size = lot.lotSize,
@@ -3353,28 +4093,28 @@ local function buildResidentialLots(root: Folder)
 		})
 		makePart({
 			name = "LotCourtyard",
-			size = Vector3.new(26, 0.25, 11),
-			cframe = lotCF * CFrame.new(0, 0.24, -7.2),
+			size = Vector3.new(34, 0.26, 22),
+			cframe = lotCF * CFrame.new(0, 0.24, -14.5),
 			color = Color3.fromRGB(224, 218, 204),
 			material = Enum.Material.Concrete,
 			parent = lotFolder,
 		})
-		-- Paved pedestrian walkway connecting front gate to barangay street
+		-- Paved walkway connecting wide front gate directly onto Fiesta Boulevard sidewalk
 		makePart({
 			name = "LotWalkway",
-			size = Vector3.new(10, 0.26, 14),
-			cframe = lotCF * CFrame.new(0, 0.14, -(lotD * 0.5 + 7)),
-			color = Color3.fromRGB(210, 206, 196),
+			size = Vector3.new(12, 0.28, 7.5),
+			cframe = lotCF * CFrame.new(0, 0.16, -(lotD * 0.5 + 2.4)),
+			color = Color3.fromRGB(214, 210, 200),
 			material = Enum.Material.Concrete,
 			parent = lotFolder,
 		})
 
-		-- Low decorative fence bordering sides, back, and front wings (leaving wide 12-stud gate opening)
+		-- Perimeter fence bordering sides, back, and front wings (wide 14-stud gate opening)
 		local fenceColor = C.Cream
 		makePart({
 			name = "FenceBack",
-			size = Vector3.new(lotW, 2.2, 0.6),
-			cframe = lotCF * CFrame.new(0, 1.3, lotD * 0.5),
+			size = Vector3.new(lotW, 2.4, 0.65),
+			cframe = lotCF * CFrame.new(0, 1.4, lotD * 0.5),
 			color = fenceColor,
 			material = Enum.Material.WoodPlanks,
 			parent = lotFolder,
@@ -3382,16 +4122,16 @@ local function buildResidentialLots(root: Folder)
 		for _, side in ipairs({ -1, 1 }) do
 			makePart({
 				name = if side < 0 then "FenceLeft" else "FenceRight",
-				size = Vector3.new(0.6, 2.2, lotD),
-				cframe = lotCF * CFrame.new(side * (lotW * 0.5), 1.3, 0),
+				size = Vector3.new(0.65, 2.4, lotD),
+				cframe = lotCF * CFrame.new(side * (lotW * 0.5), 1.4, 0),
 				color = fenceColor,
 				material = Enum.Material.WoodPlanks,
 				parent = lotFolder,
 			})
 			makePart({
 				name = if side < 0 then "FenceFrontLeft" else "FenceFrontRight",
-				size = Vector3.new(10.5, 2.2, 0.6),
-				cframe = lotCF * CFrame.new(side * 11.75, 1.3, -lotD * 0.5),
+				size = Vector3.new(15.2, 2.4, 0.65),
+				cframe = lotCF * CFrame.new(side * 15.4, 1.4, -lotD * 0.5),
 				color = fenceColor,
 				material = Enum.Material.WoodPlanks,
 				parent = lotFolder,
@@ -3399,16 +4139,16 @@ local function buildResidentialLots(root: Folder)
 			-- Front gate stone pillars + warm glowing gate lanterns
 			makePart({
 				name = if side < 0 then "GatePillarLeft" else "GatePillarRight",
-				size = Vector3.new(1.8, 5.2, 1.8),
-				cframe = lotCF * CFrame.new(side * 6.2, 2.8, -lotD * 0.5),
+				size = Vector3.new(2.0, 5.6, 2.0),
+				cframe = lotCF * CFrame.new(side * 7.6, 3.0, -lotD * 0.5),
 				color = Color3.fromRGB(238, 226, 202),
 				material = Enum.Material.Concrete,
 				parent = lotFolder,
 			})
 			makePart({
 				name = if side < 0 then "GateLanternLeft" else "GateLanternRight",
-				size = Vector3.new(1.3, 1.3, 1.3),
-				cframe = lotCF * CFrame.new(side * 6.2, 6.0, -lotD * 0.5),
+				size = Vector3.new(1.45, 1.45, 1.45),
+				cframe = lotCF * CFrame.new(side * 7.6, 6.4, -lotD * 0.5),
 				color = C.SunYellow,
 				material = Enum.Material.Neon,
 				shape = Enum.PartType.Ball,
@@ -3420,16 +4160,16 @@ local function buildResidentialLots(root: Folder)
 		-- Street-facing Owner Nameplate mounted on a wooden sign board beside the front-left gate pillar
 		makePart({
 			name = "OwnerSignPost",
-			size = Vector3.new(0.6, 5.2, 0.6),
-			cframe = lotCF * CFrame.new(-11.2, 2.8, -(lotD * 0.5 + 0.8)),
+			size = Vector3.new(0.65, 5.4, 0.65),
+			cframe = lotCF * CFrame.new(-13.6, 2.9, -(lotD * 0.5 + 0.85)),
 			color = C.WarmWood,
 			material = Enum.Material.Wood,
 			parent = lotFolder,
 		})
 		local signBoard = makePart({
 			name = "OwnerNameplate",
-			size = Vector3.new(9.6, 3.0, 0.45),
-			cframe = lotCF * CFrame.new(-11.2, 5.4, -(lotD * 0.5 + 0.8)),
+			size = Vector3.new(10.6, 3.2, 0.45),
+			cframe = lotCF * CFrame.new(-13.6, 5.6, -(lotD * 0.5 + 0.85)),
 			color = C.CourtBlue,
 			material = Enum.Material.SmoothPlastic,
 			canCollide = false,
@@ -3473,21 +4213,22 @@ local function buildResidentialLots(root: Folder)
 		signSub.Parent = signFrame
 		addTextStroke(signSub, 1.5)
 
-		-- Dynamic HouseModel container populated on claim / upgrade by MinigameServer
+		-- HouseModel container pre-populated with a visible Stage 1 Bahay Kubo at startup
 		local houseModel = Instance.new("Model")
 		houseModel.Name = "HouseModel"
 		houseModel.Parent = lotFolder
+		buildStartupBahayKubo(houseModel, lotCF * CFrame.new(0, 0.25, 12))
 
-		-- 8 Yard Trophy Pedestals (4 left, 4 right; unlocked progressively 2 -> 4 -> 6 -> 8 by house stage)
+		-- 8 Neatly Arranged Yard Trophy Pedestals in two rows of 4 (front row Z=-16.5, rear row Z=-8.5)
 		local pedOffsets = {
-			Vector3.new(-12.2, 0.25, -4.5),
-			Vector3.new(12.2, 0.25, -4.5),
-			Vector3.new(-12.2, 0.25, -9.8),
-			Vector3.new(12.2, 0.25, -9.8),
-			Vector3.new(-12.2, 0.25, 1.0),
-			Vector3.new(12.2, 0.25, 1.0),
-			Vector3.new(-12.2, 0.25, 6.5),
-			Vector3.new(12.2, 0.25, 6.5),
+			Vector3.new(-10.0, 0.25, -16.5),
+			Vector3.new(10.0, 0.25, -16.5),
+			Vector3.new(-16.5, 0.25, -16.5),
+			Vector3.new(16.5, 0.25, -16.5),
+			Vector3.new(-10.0, 0.25, -8.5),
+			Vector3.new(10.0, 0.25, -8.5),
+			Vector3.new(-16.5, 0.25, -8.5),
+			Vector3.new(16.5, 0.25, -8.5),
 		}
 		for slotIdx, offset in ipairs(pedOffsets) do
 			local pedModel = Instance.new("Model")
@@ -3567,11 +4308,11 @@ local function buildResidentialLots(root: Folder)
 			pedModel.PrimaryPart = pedBase
 		end
 
-		-- Glowing Floor UpgradePad (amber when unaffordable, green when affordable)
+		-- Glowing Side/Porch UpgradePad with progress bar (clear of spawn at Z = -24)
 		local upgradePad = makePart({
 			name = "UpgradePad",
-			size = Vector3.new(7.6, 0.45, 5.4),
-			cframe = lotCF * CFrame.new(-4.8, 0.42, -9.2),
+			size = Vector3.new(7.8, 0.45, 5.4),
+			cframe = lotCF * CFrame.new(-4.8, 0.42, -12.8),
 			color = Color3.fromRGB(245, 158, 11),
 			material = Enum.Material.Neon,
 			canCollide = false,
@@ -3622,11 +4363,11 @@ local function buildResidentialLots(root: Folder)
 		barFill.BorderSizePixel = 0
 		barFill.Parent = barBg
 
-		-- Glowing Front Gate CollectPad (capped gate storage chest)
+		-- Glowing Front-Gate CollectPad (capped gate storage chest)
 		local collectPad = makePart({
 			name = "CollectPad",
-			size = Vector3.new(7.2, 0.45, 5.4),
-			cframe = lotCF * CFrame.new(4.8, 0.42, -9.2),
+			size = Vector3.new(7.4, 0.45, 5.4),
+			cframe = lotCF * CFrame.new(4.8, 0.42, -20.6),
 			color = C.SunYellow,
 			material = Enum.Material.Neon,
 			canCollide = false,
@@ -3691,6 +4432,8 @@ local function verifyWorldAssets(root: Folder): boolean
 		{ folder = "FiestaShowcase", children = { "ShowcaseBase", "MythicSipaTrophy", "CelestialParolHalo", "Pedestal_1", "Pedestal_6" } },
 		{ folder = "GachaStation", children = { "GachaPalayokPot", "EntryPad" } },
 		{ folder = "TrainingCorner", children = { "TargetBoard", "BullseyeCore", "EntryPad" } },
+		{ folder = "FiestaBoulevard", children = { "BoulevardAsphalt", "SidewalkWest", "SidewalkEast", "SouthArchBanner" } },
+		{ folder = "BarangayHorizon", children = { "HorizonHill_1_Base", "HorizonHill_12_Base" } },
 		{ folder = "ResidentialLots", children = { "Lot_1", "Lot_2", "Lot_3", "Lot_4", "Lot_5", "Lot_6" } },
 		{ folder = "NPCs", children = { "BleacherFan_1", "StoreTindera", "StageHost", "BridgeSightseer_1" } },
 	}
@@ -3715,6 +4458,27 @@ local function verifyWorldAssets(root: Folder): boolean
 					warn(string.format("[BarangayBuilder] Startup audit: forcing visibility on %s.%s", entry.folder, childName))
 					child.Transparency = 0
 				end
+			end
+		end
+	end
+
+	-- Ensure every residential lot has a visible startup Stage 1 Bahay Kubo (>10 visible anchored BaseParts)
+	local lotsFolder = root:FindFirstChild("ResidentialLots")
+	if lotsFolder then
+		for i = 1, #GameConfig.ResidentialLots do
+			local lot = lotsFolder:FindFirstChild("Lot_" .. tostring(i))
+			local house = if lot then lot:FindFirstChild("HouseModel") else nil
+			local visibleParts = 0
+			if house then
+				for _, desc in ipairs(house:GetDescendants()) do
+					if desc:IsA("BasePart") and desc.Anchored and desc.Transparency < 1 then
+						visibleParts += 1
+					end
+				end
+			end
+			if visibleParts < 10 then
+				allCorePresent = false
+				warn(string.format("[BarangayBuilder] Startup audit: Lot_%d HouseModel has only %d visible anchored parts", i, visibleParts))
 			end
 		end
 	end
@@ -3894,6 +4658,12 @@ runBuilderStep("TrainingCorner", function()
 end)
 runBuilderStep("GachaStation", function()
 	buildGachaStation(worldRoot)
+end)
+runBuilderStep("FiestaBoulevard", function()
+	buildFiestaBoulevard(worldRoot)
+end)
+runBuilderStep("PerimeterHorizon", function()
+	buildPerimeterHorizon(worldRoot)
 end)
 runBuilderStep("ResidentialLots", function()
 	buildResidentialLots(worldRoot)

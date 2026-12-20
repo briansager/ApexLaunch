@@ -1773,10 +1773,15 @@ local function checkPlazaPads()
 	nearbyLotUpgrade = false
 	nearbyLotCollect = false
 	local foundLotPedestal: number? = nil
-	if shopState.lotId then
+	local claimedLotId: number? = if typeof(shopState.lotId) == "number"
+		then shopState.lotId
+		else (if typeof(localPlayer:GetAttribute("ClaimedLot")) == "number"
+			then (localPlayer:GetAttribute("ClaimedLot") :: number)
+			else nil)
+	if claimedLotId then
 		local world = Workspace:FindFirstChild("BarangayWorld")
 		local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
-		local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(shopState.lotId)) else nil
+		local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(claimedLotId)) else nil
 		if myLot then
 			local upPad = myLot:FindFirstChild("UpgradePad")
 			if upPad and upPad:IsA("BasePart") then
@@ -2136,21 +2141,79 @@ hud:onTrainingBonusClicked(function()
 		launchTrainingThrow(true)
 	end
 end)
+local function getClaimedLotId(): number?
+	if typeof(shopState.lotId) == "number" then
+		return shopState.lotId
+	end
+	local attr = localPlayer:GetAttribute("ClaimedLot")
+	if typeof(attr) == "number" then
+		return attr
+	end
+	return nil
+end
+
 hud:onPlazaPressed(function()
 	if inTraining then
 		exitTraining()
-		return
 	end
 	if activeGame then
 		exitMinigame()
+	end
+	local _, hum, hrp = getCharParts()
+	if hrp then
+		local entrancePos = GameConfig.Environment.CourtEntrancePos
+		local lookAtPos = GameConfig.Environment.CourtEntranceLookAt
+		local targetFlat = Vector3.new(lookAtPos.X, entrancePos.Y, lookAtPos.Z)
+		local entranceCF = CFrame.lookAt(entrancePos, targetFlat)
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.CFrame = entranceCF
+		local camera = Workspace.CurrentCamera
+		if camera and hum then
+			local forward = entranceCF.LookVector
+			local camPos = entrancePos - forward * 14 + Vector3.new(0, 5.5, 0)
+			frameInitialThirdPersonCamera(
+				camera,
+				hum,
+				Vector3.zero,
+				CFrame.lookAt(camPos, targetFlat + Vector3.new(0, 1.5, 0))
+			)
+		end
+	end
+end)
+
+hud:onHomePressed(function()
+	if inTraining then
+		exitTraining()
+	end
+	if activeGame then
+		exitMinigame()
+	end
+	local claimedLotId = getClaimedLotId()
+	local lotDef = if claimedLotId then GameConfig.getResidentialLot(claimedLotId) else nil
+	if not lotDef then
+		hud:showToast("No Bahay lot claimed yet!", GameConfig.Colors.SunYellow)
 		return
 	end
-	local _, _, hrp = getCharParts()
+	local _, hum, hrp = getCharParts()
 	if hrp then
-		local spawnPos = GameConfig.Plaza.SpawnPos
-		local heroTarget = GameConfig.ZoneGeometry.TumbangPreso.CanBasePos
+		local homeCF = lotDef.homeReturnCFrame
 		hrp.AssemblyLinearVelocity = Vector3.zero
-		hrp.CFrame = CFrame.lookAt(spawnPos, Vector3.new(heroTarget.X, spawnPos.Y, heroTarget.Z))
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.CFrame = homeCF
+		local camera = Workspace.CurrentCamera
+		if camera and hum then
+			local pos = homeCF.Position
+			local forward = homeCF.LookVector
+			local camPos = pos - forward * 14 + Vector3.new(0, 5.5, 0)
+			frameInitialThirdPersonCamera(
+				camera,
+				hum,
+				Vector3.zero,
+				CFrame.lookAt(camPos, pos + forward * 12 + Vector3.new(0, 1.5, 0))
+			)
+		end
+		hud:showToast("Returned to " .. lotDef.label .. "!", GameConfig.Colors.LeafGreen)
 	end
 end)
 local function triggerNearbyPlazaAction()
@@ -2278,8 +2341,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	end
 end)
 
-	local function alignSpawnCameraToHeroBooth(char: Model)
-		if activeGame then
+	local function alignSpawnCameraToBoulevard(char: Model)
+		if activeGame or inTraining then
 			return
 		end
 		local hrpInst = char:WaitForChild("HumanoidRootPart", 5)
@@ -2287,32 +2350,65 @@ end)
 		if not hrpInst or not hrpInst:IsA("BasePart") or not hum or not hum:IsA("Humanoid") then
 			return
 		end
-		-- Wait one frame after character load so Roblox's default camera module has initialized
+		-- Wait two frames after character load so server spawn CFrame and Roblox's camera module have initialized
 		RunService.RenderStepped:Wait()
-		if activeGame then
+		RunService.RenderStepped:Wait()
+		if activeGame or inTraining then
 			return
 		end
 		local camera = Workspace.CurrentCamera
 		if not camera then
 			return
 		end
-		local heroPad = GameConfig.Minigames.TumbangPreso.entryPadPos
-		local flatPos = hrpInst.Position
-		local lookTarget = Vector3.new(heroPad.X, flatPos.Y, heroPad.Z)
-		local dir = lookTarget - flatPos
-		local forward = if dir.Magnitude > 0.1 then dir.Unit else Vector3.new(1, 0, 0)
-		local camPos = flatPos - forward * 14 + Vector3.new(0, 5.5, 0)
-		camera.CameraType = Enum.CameraType.Custom
-		camera.CameraSubject = hum
-		camera.FieldOfView = DEFAULT_FOV
-		camera.CFrame = CFrame.lookAt(camPos, lookTarget + Vector3.new(0, 1.5, 0))
+
+		local claimedLotId = getClaimedLotId()
+		if claimedLotId then
+			local lotDef = GameConfig.getResidentialLot(claimedLotId)
+			if lotDef then
+				local waitStart = os.clock()
+				while (hrpInst.Position - lotDef.spawnCFrame.Position).Magnitude > 18 and (os.clock() - waitStart) < 0.6 do
+					RunService.RenderStepped:Wait()
+					if activeGame or inTraining or char.Parent == nil then
+						return
+					end
+				end
+			end
+			local flatPos = hrpInst.Position
+			local entrancePos = GameConfig.Environment.CourtEntrancePos
+			local lookTarget = Vector3.new(entrancePos.X, flatPos.Y, entrancePos.Z)
+			local dir = lookTarget - flatPos
+			local forward = if dir.Magnitude > 0.1 then dir.Unit else Vector3.new(0, 0, -1)
+			local camPos = flatPos - forward * 15 + Vector3.new(0, 6.2, 0)
+			camera.CameraType = Enum.CameraType.Custom
+			camera.CameraSubject = hum
+			camera.FieldOfView = DEFAULT_FOV
+			camera.CFrame = CFrame.lookAt(camPos, lookTarget + Vector3.new(0, 2.0, 0))
+			hud:setArrivalHint("Walk down Fiesta Boulevard to the Covered Court or click GAMES! [E]")
+		else
+			local flatPos = hrpInst.Position
+			local lookAtPos = GameConfig.Environment.CourtEntranceLookAt
+			local lookTarget = Vector3.new(lookAtPos.X, flatPos.Y, lookAtPos.Z)
+			local dir = lookTarget - flatPos
+			local forward = if dir.Magnitude > 0.1 then dir.Unit else Vector3.new(0, 0, -1)
+			local camPos = flatPos - forward * 14 + Vector3.new(0, 5.5, 0)
+			camera.CameraType = Enum.CameraType.Custom
+			camera.CameraSubject = hum
+			camera.FieldOfView = DEFAULT_FOV
+			camera.CFrame = CFrame.lookAt(camPos, lookTarget + Vector3.new(0, 1.5, 0))
+			hud:setArrivalHint("Walk to a glowing Entry Pad or click GAMES! [E]")
+		end
 	end
 
 	localPlayer.CharacterAdded:Connect(function(char: Model)
-		task.spawn(alignSpawnCameraToHeroBooth, char)
+		task.spawn(alignSpawnCameraToBoulevard, char)
+	end)
+	localPlayer:GetAttributeChangedSignal("ClaimedLot"):Connect(function()
+		if localPlayer.Character and not activeGame and not inTraining then
+			task.spawn(alignSpawnCameraToBoulevard, localPlayer.Character)
+		end
 	end)
 	if localPlayer.Character then
-		task.spawn(alignSpawnCameraToHeroBooth, localPlayer.Character)
+		task.spawn(alignSpawnCameraToBoulevard, localPlayer.Character)
 	end
 
 	RunService.RenderStepped:Connect(function(dt: number)

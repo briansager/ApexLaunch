@@ -4,7 +4,7 @@
 	16:9-budgeted classic Roblox HUD for the Barangay Fiesta Hub:
 	- Bottom-left: compact Php balance pill with reward pulse
 	- Left-edge stack: compact SHOP & INDEX (Collection) buttons
-	- Top-center: compact GAMES / PLAZA bar (<= 400x64 equivalent)
+	- Top-center: compact GAMES / PLAZA / MY BAHAY bar (<= 420x64 equivalent)
 	- Central 60% W x 60% H stays completely clear of fixed panels
 	- Coalesced toasts, Game Selector modal, Rarity Sari-Sari Store, & INDEX Collection modal
 	- Uses ONLY Enum.Font.FredokaOne, Enum.Font.Cartoon, and Enum.Font.SourceSansBold
@@ -67,6 +67,7 @@ export type FiestaHUDController = {
 	updateShopState: (self: FiestaHUDController, state: ShopState) -> (),
 	pulsePhpCounter: (self: FiestaHUDController) -> (),
 	setPlazaPrompt: (self: FiestaHUDController, promptText: string?, quickPlayLabel: string?) -> (),
+	setArrivalHint: (self: FiestaHUDController, text: string?) -> (),
 	enterMinigameUI: (self: FiestaHUDController, def: GameConfig.MinigameDef) -> (),
 	updateMinigameMeter: (self: FiestaHUDController, meter: MinigameMeterState) -> (),
 	exitMinigameUI: (self: FiestaHUDController) -> (),
@@ -91,6 +92,7 @@ export type FiestaHUDController = {
 	onLeaveTrainingPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onTrainingBonusClicked: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onPlazaPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
+	onHomePressed: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onQuickPlayPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
 	onGameSelected: (self: FiestaHUDController, callback: (MinigameId) -> ()) -> (),
 	onShopItemClicked: (self: FiestaHUDController, callback: (ShopItemId) -> ()) -> (),
@@ -195,13 +197,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	screenGui.Parent = parent
 
 	-- =========================================================================
-	-- 1A. TOP-CENTER: COMPACT GAMES / PLAZA BAR (<= 400x64 EQUIVALENT)
+	-- 1A. TOP-CENTER: COMPACT GAMES / PLAZA / MY BAHAY BAR (<= 420px WIDE)
 	-- =========================================================================
 	local topCenterBar = Instance.new("Frame")
 	topCenterBar.Name = "TopCenterNavBar"
 	topCenterBar.AnchorPoint = Vector2.new(0.5, 0)
 	topCenterBar.Position = UDim2.new(0.5, 0, 0, 10)
-	topCenterBar.Size = UDim2.fromOffset(290, 44)
+	topCenterBar.Size = UDim2.fromOffset(408, 44)
 	topCenterBar.BackgroundTransparency = 1
 	topCenterBar.Parent = screenGui
 
@@ -209,18 +211,18 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	tcLayout.FillDirection = Enum.FillDirection.Horizontal
 	tcLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	tcLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	tcLayout.Padding = UDim.new(0, 10)
+	tcLayout.Padding = UDim.new(0, 8)
 	tcLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	tcLayout.Parent = topCenterBar
 
 	local gamesBtn = Instance.new("TextButton")
 	gamesBtn.Name = "GamesSelectorButton"
-	gamesBtn.Size = UDim2.fromOffset(136, 42)
+	gamesBtn.Size = UDim2.fromOffset(122, 42)
 	gamesBtn.BackgroundColor3 = C.SkyBlue
 	gamesBtn.BorderSizePixel = 0
 	gamesBtn.AutoButtonColor = true
 	gamesBtn.Text = "GAMES"
-	gamesBtn.TextSize = 20
+	gamesBtn.TextSize = 19
 	gamesBtn.LayoutOrder = 1
 	styleBoldText(gamesBtn, Enum.Font.FredokaOne)
 	gamesBtn.Parent = topCenterBar
@@ -230,18 +232,33 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 	local plazaReturnBtn = Instance.new("TextButton")
 	plazaReturnBtn.Name = "PlazaReturnButton"
-	plazaReturnBtn.Size = UDim2.fromOffset(136, 42)
+	plazaReturnBtn.Size = UDim2.fromOffset(122, 42)
 	plazaReturnBtn.BackgroundColor3 = C.SunYellow
 	plazaReturnBtn.BorderSizePixel = 0
 	plazaReturnBtn.AutoButtonColor = true
 	plazaReturnBtn.Text = "PLAZA"
-	plazaReturnBtn.TextSize = 20
+	plazaReturnBtn.TextSize = 19
 	plazaReturnBtn.LayoutOrder = 2
 	styleBoldText(plazaReturnBtn, Enum.Font.FredokaOne)
 	plazaReturnBtn.Parent = topCenterBar
 	addCorner(plazaReturnBtn, 14)
 	addStroke(plazaReturnBtn, 3)
 	attachButtonBounce(plazaReturnBtn)
+
+	local homeReturnBtn = Instance.new("TextButton")
+	homeReturnBtn.Name = "HomeReturnButton"
+	homeReturnBtn.Size = UDim2.fromOffset(140, 42)
+	homeReturnBtn.BackgroundColor3 = C.LeafGreen
+	homeReturnBtn.BorderSizePixel = 0
+	homeReturnBtn.AutoButtonColor = true
+	homeReturnBtn.Text = "MY BAHAY"
+	homeReturnBtn.TextSize = 19
+	homeReturnBtn.LayoutOrder = 3
+	styleBoldText(homeReturnBtn, Enum.Font.FredokaOne)
+	homeReturnBtn.Parent = topCenterBar
+	addCorner(homeReturnBtn, 14)
+	addStroke(homeReturnBtn, 3)
+	attachButtonBounce(homeReturnBtn)
 
 	-- =========================================================================
 	-- 1B. BOTTOM-LEFT: COMPACT Php BALANCE PILL (~240x64 EQUIVALENT)
@@ -355,7 +372,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	plazaBar.Parent = screenGui
 
 	local plazaSizeLimit = Instance.new("UISizeConstraint")
-	plazaSizeLimit.MaxSize = Vector2.new(380, 56)
+	plazaSizeLimit.MaxSize = Vector2.new(440, 56)
 	plazaSizeLimit.MinSize = Vector2.new(200, 44)
 	plazaSizeLimit.Parent = plazaBar
 
@@ -392,7 +409,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	onboardingPill.BorderSizePixel = 0
 	onboardingPill.AutoButtonColor = true
 	onboardingPill.Font = Enum.Font.SourceSansBold
-	onboardingPill.Text = "Walk ahead to Tumbang Preso or click GAMES! [E]"
+	onboardingPill.Text = "Walk down Fiesta Boulevard to the Covered Court or click GAMES! [E]"
 	onboardingPill.TextColor3 = C.DarkOutline
 	onboardingPill.TextScaled = true
 	onboardingPill.Visible = true
@@ -1568,11 +1585,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local leaveTrainingCallback: (() -> ())? = nil
 	local trainingBonusCallback: (() -> ())? = nil
 	local plazaCallback: (() -> ())? = nil
+	local homeCallback: (() -> ())? = nil
 	local quickPlayCallback: (() -> ())? = nil
 	local toastSerial = 0
 	local lastToastMsg: string? = nil
 	local lastQuickPlayLabel: string? = nil
 	local onboardingDismissed = false
+	local onboardingSerial = 0
 
 	local CONTROL_REMINDERS: { [MinigameId]: string } = {
 		PaloSebo = "Tap SPACE or CLIMB to beat the grease!",
@@ -1586,6 +1605,8 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			return
 		end
 		onboardingDismissed = true
+		onboardingSerial += 1
+		local mySerial = onboardingSerial
 		if fade and onboardingPill.Visible then
 			local fadeInfo = TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 			TweenService:Create(onboardingPill, fadeInfo, { BackgroundTransparency = 1, TextTransparency = 1 }):Play()
@@ -1594,20 +1615,49 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 				TweenService:Create(pillStroke, fadeInfo, { Transparency = 1 }):Play()
 			end
 			task.delay(0.62, function()
-				onboardingPill.Visible = false
+				if onboardingSerial == mySerial then
+					onboardingPill.Visible = false
+				end
 			end)
 		else
 			onboardingPill.Visible = false
 		end
 	end
 
+	local function showOnboardingHint(text: string)
+		onboardingSerial += 1
+		local mySerial = onboardingSerial
+		onboardingDismissed = false
+		onboardingPill.Text = text
+		onboardingPill.BackgroundTransparency = 0
+		onboardingPill.TextTransparency = 0
+		local pillStroke = onboardingPill:FindFirstChildOfClass("UIStroke")
+		if pillStroke then
+			pillStroke.Transparency = 0
+		end
+		if not quickPlayBtn.Visible then
+			onboardingPill.Visible = true
+			popWidget(onboardingPill, 0.84)
+		end
+		task.delay(9.0, function()
+			if onboardingSerial == mySerial then
+				dismissOnboarding(true)
+			end
+		end)
+	end
+
 	onboardingPill.MouseButton1Click:Connect(function()
 		dismissOnboarding(false)
 	end)
 
-	task.delay(9.0, function()
-		dismissOnboarding(true)
-	end)
+	do
+		local initialSerial = onboardingSerial
+		task.delay(9.0, function()
+			if onboardingSerial == initialSerial then
+				dismissOnboarding(true)
+			end
+		end)
+	end
 
 	local function closeAllModals()
 		shopModal.Visible = false
@@ -1762,6 +1812,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		end
 	end)
 
+	homeReturnBtn.MouseButton1Click:Connect(function()
+		closeAllModals()
+		if homeCallback then
+			homeCallback()
+		end
+	end)
+
 	actionBtn.MouseButton1Click:Connect(function()
 		if actionCallback then
 			actionCallback()
@@ -1912,6 +1969,14 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			else
 				quickPlayBtn.Visible = false
 				lastQuickPlayLabel = nil
+			end
+		end,
+
+		setArrivalHint = function(_self: FiestaHUDController, text: string?)
+			if text and text ~= "" then
+				showOnboardingHint(text)
+			else
+				dismissOnboarding(false)
 			end
 		end,
 
@@ -2153,6 +2218,10 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 		onPlazaPressed = function(_self: FiestaHUDController, callback: () -> ())
 			plazaCallback = callback
+		end,
+
+		onHomePressed = function(_self: FiestaHUDController, callback: () -> ())
+			homeCallback = callback
 		end,
 
 		onQuickPlayPressed = function(_self: FiestaHUDController, callback: () -> ())

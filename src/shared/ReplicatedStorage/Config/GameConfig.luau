@@ -115,6 +115,8 @@ export type ResidentialLotDef = {
 	originPos: Vector3,
 	lookAtPos: Vector3,
 	lotSize: Vector3,
+	spawnCFrame: CFrame,
+	homeReturnCFrame: CFrame,
 }
 
 export type BahayStageDef = {
@@ -222,9 +224,16 @@ GameConfig.Plaza = {
 
 -- Scaled Living Barangay environment landmarks (shared across builder & controllers)
 GameConfig.Environment = {
+	WorldSize = Vector3.new(700, 4, 700),
+	TownFootprintSize = Vector3.new(420, 0.5, 420),
 	CourtCenter = Vector3.new(0, 2, 0),
 	CourtOuterSize = Vector3.new(92, 0.5, 92),
 	CourtPlaySize = Vector3.new(68, 0.55, 48),
+	BoulevardStartZ = 248,
+	BoulevardEndZ = 48,
+	BoulevardWidth = 34,
+	CourtEntrancePos = Vector3.new(0, 5, 50),
+	CourtEntranceLookAt = Vector3.new(0, 5, 0),
 	StagePos = Vector3.new(-62, 2, -62),
 	DykeZ = -102,
 	RiverCenterZ = -124,
@@ -730,49 +739,40 @@ GameConfig.BahayStages = {
 	},
 } :: { BahayStageDef }
 
+local DEFAULT_LOT_SIZE = Vector3.new(46, 0.4, 54)
+local BOULEVARD_COURTVIEW_TARGET = Vector3.new(0, 5.2, 50)
+
+local function buildResidentialLot(
+	id: number,
+	label: string,
+	originPos: Vector3,
+	lookAtPos: Vector3
+): ResidentialLotDef
+	local lotCF = CFrame.lookAt(originPos, lookAtPos)
+	local frontPathPos = (lotCF * CFrame.new(0, 3.2, -24)).Position
+	local spawnCFrame = CFrame.lookAt(frontPathPos, Vector3.new(BOULEVARD_COURTVIEW_TARGET.X, frontPathPos.Y, BOULEVARD_COURTVIEW_TARGET.Z))
+	local homeReturnCFrame = CFrame.lookAt(frontPathPos, Vector3.new(originPos.X, frontPathPos.Y, originPos.Z))
+
+	return {
+		id = id,
+		label = label,
+		originPos = originPos,
+		lookAtPos = lookAtPos,
+		lotSize = DEFAULT_LOT_SIZE,
+		spawnCFrame = spawnCFrame,
+		homeReturnCFrame = homeReturnCFrame,
+	}
+end
+
+-- Linear Fiesta Boulevard residential plots (3 West facing East, 3 East facing West)
+-- Local X = 46 studs along boulevard (Z), Local Z = 54 studs depth (X = +/-17..+/-71)
 GameConfig.ResidentialLots = {
-	{
-		id = 1,
-		label = "LOT 01",
-		originPos = Vector3.new(-64, 2, 116),
-		lookAtPos = Vector3.new(-64, 2, 80),
-		lotSize = Vector3.new(34, 0.4, 28),
-	},
-	{
-		id = 2,
-		label = "LOT 02",
-		originPos = Vector3.new(0, 2, 116),
-		lookAtPos = Vector3.new(0, 2, 80),
-		lotSize = Vector3.new(34, 0.4, 28),
-	},
-	{
-		id = 3,
-		label = "LOT 03",
-		originPos = Vector3.new(64, 2, 116),
-		lookAtPos = Vector3.new(64, 2, 80),
-		lotSize = Vector3.new(34, 0.4, 28),
-	},
-	{
-		id = 4,
-		label = "LOT 04",
-		originPos = Vector3.new(126, 2, -32),
-		lookAtPos = Vector3.new(90, 2, -32),
-		lotSize = Vector3.new(34, 0.4, 28),
-	},
-	{
-		id = 5,
-		label = "LOT 05",
-		originPos = Vector3.new(126, 2, 32),
-		lookAtPos = Vector3.new(90, 2, 32),
-		lotSize = Vector3.new(34, 0.4, 28),
-	},
-	{
-		id = 6,
-		label = "LOT 06",
-		originPos = Vector3.new(-126, 2, 32),
-		lookAtPos = Vector3.new(-90, 2, 32),
-		lotSize = Vector3.new(34, 0.4, 28),
-	},
+	buildResidentialLot(1, "LOT 01", Vector3.new(-44, 2, 112), Vector3.new(0, 2, 112)),
+	buildResidentialLot(2, "LOT 02", Vector3.new(-44, 2, 170), Vector3.new(0, 2, 170)),
+	buildResidentialLot(3, "LOT 03", Vector3.new(-44, 2, 228), Vector3.new(0, 2, 228)),
+	buildResidentialLot(4, "LOT 04", Vector3.new(44, 2, 112), Vector3.new(0, 2, 112)),
+	buildResidentialLot(5, "LOT 05", Vector3.new(44, 2, 170), Vector3.new(0, 2, 170)),
+	buildResidentialLot(6, "LOT 06", Vector3.new(44, 2, 228), Vector3.new(0, 2, 228)),
 } :: { ResidentialLotDef }
 
 function GameConfig.getBahayStage(stage: number): BahayStageDef?
