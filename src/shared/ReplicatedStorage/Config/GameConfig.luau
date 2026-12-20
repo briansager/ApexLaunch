@@ -117,6 +117,17 @@ export type ResidentialLotDef = {
 	lotSize: Vector3,
 	spawnCFrame: CFrame,
 	homeReturnCFrame: CFrame,
+	trainerPos: Vector3,
+}
+
+export type OpenRangeZoneDef = {
+	id: number,
+	name: string,
+	minDist: number,
+	maxDist: number,
+	phpReward: number,
+	color: Color3,
+	rarity: RarityTier,
 }
 
 export type BahayStageDef = {
@@ -208,7 +219,7 @@ GameConfig.RarityOrder = {
 	"Celestial",
 } :: { RarityTier }
 
-local shopBoothPos = Vector3.new(50, 2, -46)
+local shopBoothPos = Vector3.new(74, 2, -30)
 local shopOriginCFrame = CFrame.lookAt(shopBoothPos, Vector3.new(0, shopBoothPos.Y, 0))
 local shopPadCFrame = shopOriginCFrame * CFrame.new(0, 0.3, -9.2)
 
@@ -219,22 +230,22 @@ GameConfig.Plaza = {
 	ShopOriginCFrame = shopOriginCFrame,
 	ShopPadCFrame = shopPadCFrame,
 	ShopPadPos = shopPadCFrame.Position,
-	ShowcasePos = Vector3.new(20, 2, -26),
+	ShowcasePos = Vector3.new(-74, 2, 28),
 }
 
 -- Scaled Living Barangay environment landmarks (shared across builder & controllers)
 GameConfig.Environment = {
-	WorldSize = Vector3.new(700, 4, 700),
-	TownFootprintSize = Vector3.new(420, 0.5, 420),
+	WorldSize = Vector3.new(1000, 4, 1000),
+	TownFootprintSize = Vector3.new(620, 0.5, 620),
 	CourtCenter = Vector3.new(0, 2, 0),
 	CourtOuterSize = Vector3.new(92, 0.5, 92),
 	CourtPlaySize = Vector3.new(68, 0.55, 48),
-	BoulevardStartZ = 248,
+	BoulevardStartZ = 390,
 	BoulevardEndZ = 48,
-	BoulevardWidth = 34,
+	BoulevardWidth = 40,
 	CourtEntrancePos = Vector3.new(0, 5, 50),
 	CourtEntranceLookAt = Vector3.new(0, 5, 0),
-	StagePos = Vector3.new(-62, 2, -62),
+	StagePos = Vector3.new(-114, 2, -76),
 	DykeZ = -102,
 	RiverCenterZ = -124,
 	RiverWidth = 34,
@@ -245,46 +256,101 @@ GameConfig.Environment = {
 -- Canonical geometry constants shared by BarangayBuilder & FiestaController
 GameConfig.ZoneGeometry = {
 	PaloSebo = {
-		PoleBasePos = Vector3.new(0, 2, -66),
+		PoleBasePos = Vector3.new(-58, 2, -76),
 		PoleHeight = 32,
 		PoleRadius = 0.85,
 		MatRadius = 12,
 	},
 	TumbangPreso = {
-		ThrowLineX = 54,
-		CanBasePos = Vector3.new(78, 2, 0),
+		ThrowLineX = 114,
+		CanBasePos = Vector3.new(138, 2, 0),
 		CanHeight = 3.2,
 		CanRadius = 1.25,
 		LaneZ = 0,
 	},
 	LuksongTinik = {
-		LaneStartX = -52,
-		BarX = -68,
-		LaneEndX = -82,
-		LaneZ = 0,
+		LaneStartX = 48,
+		BarX = 64,
+		LaneEndX = 78,
+		LaneZ = -76,
 		BaseBarHeight = 2.2,
 		BarRisePerRound = 1.05,
 	},
 	HampasPalayok = {
-		ArchCenterPos = Vector3.new(0, 2, 66),
+		ArchCenterPos = Vector3.new(76, 2, 32),
 		ArchHeight = 18,
 		RopeLength = 8.5,
 		PotRadius = 2.3,
-		PlayerPos = Vector3.new(0, 5, 59),
+		PlayerPos = Vector3.new(69, 5, 32),
 	},
 	TrainingCorner = {
-		PadPos = Vector3.new(34, 2.3, 34),
-		StandPos = Vector3.new(38, 5, 35.5),
-		TargetPos = Vector3.new(53, 2, 41.5),
+		PadPos = Vector3.new(-116, 2.3, 0),
+		StandPos = Vector3.new(-120, 5, 0),
+		TargetPos = Vector3.new(-136, 2, 0),
 		AutoGainPerThrow = 5,
 		BonusTapGain = 15,
 		AutoIntervalSeconds = 1.2,
 	},
 	GachaStation = {
-		StationPos = Vector3.new(10, 2, -32),
-		PadPos = Vector3.new(10, 2.3, -22),
+		StationPos = Vector3.new(-74, 2, -30),
+		PadPos = Vector3.new(-62, 2.3, -30),
 		PedestalCount = 6,
 	},
+}
+
+-- Multi-Tier Open Fiesta Range across the North Creek Bridge
+GameConfig.OpenRange = {
+	FiringLineZ = -170,
+	EndZ = -390,
+	Width = 260,
+	BaseY = 2,
+	Zones = {
+		{
+			id = 1,
+			name = "Rookie Meadow",
+			minDist = 0,
+			maxDist = 40,
+			phpReward = 15,
+			color = GameConfig.Colors.LeafGreen,
+			rarity = "Common",
+		},
+		{
+			id = 2,
+			name = "Barangay Street",
+			minDist = 40,
+			maxDist = 80,
+			phpReward = 35,
+			color = GameConfig.Colors.SkyBlue,
+			rarity = "Rare",
+		},
+		{
+			id = 3,
+			name = "Fiesta Plaza",
+			minDist = 80,
+			maxDist = 125,
+			phpReward = 75,
+			color = GameConfig.Colors.SunYellow,
+			rarity = "Epic",
+		},
+		{
+			id = 4,
+			name = "Mythic Ridge",
+			minDist = 125,
+			maxDist = 170,
+			phpReward = 150,
+			color = GameConfig.Rarities.Mythic.color,
+			rarity = "Mythic",
+		},
+		{
+			id = 5,
+			name = "Celestial Peak",
+			minDist = 170,
+			maxDist = 220,
+			phpReward = 300,
+			color = GameConfig.Rarities.Celestial.color,
+			rarity = "Celestial",
+		},
+	} :: { OpenRangeZoneDef },
 }
 
 -- Unlockable Tumbang Preso Throwing Lines (driven by Throw Power from Training Corner)
@@ -294,7 +360,7 @@ GameConfig.ThrowLines = {
 		name = "Rookie Line",
 		requiredPower = 0,
 		multiplier = 1.0,
-		throwLineX = 54,
+		throwLineX = 114,
 		color = Color3.fromRGB(255, 255, 255),
 	},
 	{
@@ -302,7 +368,7 @@ GameConfig.ThrowLines = {
 		name = "Barangay Champion Line",
 		requiredPower = 100,
 		multiplier = 1.5,
-		throwLineX = 48,
+		throwLineX = 108,
 		color = Color3.fromRGB(255, 209, 42),
 	},
 	{
@@ -310,7 +376,7 @@ GameConfig.ThrowLines = {
 		name = "Fiesta Legend Line",
 		requiredPower = 250,
 		multiplier = 2.0,
-		throwLineX = 42,
+		throwLineX = 102,
 		color = Color3.fromRGB(56, 189, 248),
 	},
 } :: { ThrowLineDef }
@@ -324,8 +390,8 @@ GameConfig.Minigames = {
 		tag = "CLIMB",
 		rewardRangeText = "Php 55 - 220",
 		accentColor = Color3.fromRGB(239, 68, 68),
-		centerPos = Vector3.new(0, 2, -66),
-		entryPadPos = Vector3.new(0, 2.3, -44),
+		centerPos = Vector3.new(-58, 2, -76),
+		entryPadPos = Vector3.new(-46, 2.3, -64),
 		baseReward = 55,
 		maxRewardPerCall = 450,
 		cooldownSeconds = 0.7,
@@ -338,8 +404,8 @@ GameConfig.Minigames = {
 		tag = "THROW",
 		rewardRangeText = "Php 25 - 180",
 		accentColor = Color3.fromRGB(56, 189, 248),
-		centerPos = Vector3.new(66, 2, 0),
-		entryPadPos = Vector3.new(44, 2.3, 0),
+		centerPos = Vector3.new(124, 2, 0),
+		entryPadPos = Vector3.new(108, 2.3, 0),
 		baseReward = 25,
 		maxRewardPerCall = 450,
 		cooldownSeconds = 0.7,
@@ -352,8 +418,8 @@ GameConfig.Minigames = {
 		tag = "JUMP",
 		rewardRangeText = "Php 25 - 260",
 		accentColor = Color3.fromRGB(34, 197, 94),
-		centerPos = Vector3.new(-66, 2, 0),
-		entryPadPos = Vector3.new(-44, 2.3, 0),
+		centerPos = Vector3.new(64, 2, -76),
+		entryPadPos = Vector3.new(44, 2.3, -68),
 		baseReward = 25,
 		maxRewardPerCall = 450,
 		cooldownSeconds = 0.6,
@@ -366,8 +432,8 @@ GameConfig.Minigames = {
 		tag = "SMASH",
 		rewardRangeText = "Php 35 - 240",
 		accentColor = Color3.fromRGB(255, 168, 38),
-		centerPos = Vector3.new(0, 2, 66),
-		entryPadPos = Vector3.new(0, 2.3, 44),
+		centerPos = Vector3.new(76, 2, 32),
+		entryPadPos = Vector3.new(60, 2.3, 32),
 		baseReward = 35,
 		maxRewardPerCall = 450,
 		cooldownSeconds = 0.6,
@@ -739,7 +805,7 @@ GameConfig.BahayStages = {
 	},
 } :: { BahayStageDef }
 
-local DEFAULT_LOT_SIZE = Vector3.new(46, 0.4, 54)
+local DEFAULT_LOT_SIZE = Vector3.new(76, 0.4, 84)
 local BOULEVARD_COURTVIEW_TARGET = Vector3.new(0, 5.2, 50)
 
 local function buildResidentialLot(
@@ -749,9 +815,10 @@ local function buildResidentialLot(
 	lookAtPos: Vector3
 ): ResidentialLotDef
 	local lotCF = CFrame.lookAt(originPos, lookAtPos)
-	local frontPathPos = (lotCF * CFrame.new(0, 3.2, -24)).Position
-	local spawnCFrame = CFrame.lookAt(frontPathPos, Vector3.new(BOULEVARD_COURTVIEW_TARGET.X, frontPathPos.Y, BOULEVARD_COURTVIEW_TARGET.Z))
-	local homeReturnCFrame = CFrame.lookAt(frontPathPos, Vector3.new(originPos.X, frontPathPos.Y, originPos.Z))
+	local frontPathPos = (lotCF * CFrame.new(0, 3.2, -37)).Position
+	local spawnCFrame = CFrame.lookAt(frontPathPos, Vector3.new(BOULEVARD_COURTVIEW_TARGET.X, 5.2, BOULEVARD_COURTVIEW_TARGET.Z))
+	local homeReturnCFrame = CFrame.lookAt(frontPathPos, Vector3.new(originPos.X, 5.2, originPos.Z))
+	local trainerPos = (lotCF * CFrame.new(22, 2.3, -36)).Position
 
 	return {
 		id = id,
@@ -761,18 +828,19 @@ local function buildResidentialLot(
 		lotSize = DEFAULT_LOT_SIZE,
 		spawnCFrame = spawnCFrame,
 		homeReturnCFrame = homeReturnCFrame,
+		trainerPos = trainerPos,
 	}
 end
 
 -- Linear Fiesta Boulevard residential plots (3 West facing East, 3 East facing West)
--- Local X = 46 studs along boulevard (Z), Local Z = 54 studs depth (X = +/-17..+/-71)
+-- Local X = 76 studs along boulevard (Z), Local Z = 84 studs depth (X = +/-20..+/-104, 36-stud green gaps)
 GameConfig.ResidentialLots = {
-	buildResidentialLot(1, "LOT 01", Vector3.new(-44, 2, 112), Vector3.new(0, 2, 112)),
-	buildResidentialLot(2, "LOT 02", Vector3.new(-44, 2, 170), Vector3.new(0, 2, 170)),
-	buildResidentialLot(3, "LOT 03", Vector3.new(-44, 2, 228), Vector3.new(0, 2, 228)),
-	buildResidentialLot(4, "LOT 04", Vector3.new(44, 2, 112), Vector3.new(0, 2, 112)),
-	buildResidentialLot(5, "LOT 05", Vector3.new(44, 2, 170), Vector3.new(0, 2, 170)),
-	buildResidentialLot(6, "LOT 06", Vector3.new(44, 2, 228), Vector3.new(0, 2, 228)),
+	buildResidentialLot(1, "LOT 01", Vector3.new(-62, 2, 122), Vector3.new(0, 2, 122)),
+	buildResidentialLot(2, "LOT 02", Vector3.new(-62, 2, 234), Vector3.new(0, 2, 234)),
+	buildResidentialLot(3, "LOT 03", Vector3.new(-62, 2, 346), Vector3.new(0, 2, 346)),
+	buildResidentialLot(4, "LOT 04", Vector3.new(62, 2, 122), Vector3.new(0, 2, 122)),
+	buildResidentialLot(5, "LOT 05", Vector3.new(62, 2, 234), Vector3.new(0, 2, 234)),
+	buildResidentialLot(6, "LOT 06", Vector3.new(62, 2, 346), Vector3.new(0, 2, 346)),
 } :: { ResidentialLotDef }
 
 function GameConfig.getBahayStage(stage: number): BahayStageDef?
@@ -837,6 +905,21 @@ function GameConfig.rollBonusRarity(streak: number): RarityDef?
 		return GameConfig.Rarities.Rare
 	end
 	return nil
+end
+
+function GameConfig.getMaxRangeStuds(throwPower: number): number
+	return math.clamp(35 + throwPower * 0.65, 35, 225)
+end
+
+function GameConfig.getRangeZone(distStuds: number): OpenRangeZoneDef
+	local zones = GameConfig.OpenRange.Zones
+	local clamped = math.max(distStuds, 0)
+	for _, zone in ipairs(zones) do
+		if clamped >= zone.minDist and clamped < zone.maxDist then
+			return zone
+		end
+	end
+	return zones[#zones]
 end
 
 return GameConfig

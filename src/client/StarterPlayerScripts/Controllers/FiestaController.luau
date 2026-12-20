@@ -52,6 +52,7 @@ function FiestaController.start()
 	local UpgradeBahay = Remotes:WaitForChild("UpgradeBahay") :: RemoteEvent
 	local CollectLotIncome = Remotes:WaitForChild("CollectLotIncome") :: RemoteEvent
 	local PlaceLotTrophy = Remotes:WaitForChild("PlaceLotTrophy") :: RemoteEvent
+	local RangeHit = Remotes:WaitForChild("RangeHit") :: RemoteEvent
 
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 for _, oldName in ipairs({ "BarangayFiestaHUD", "ApexLaunchHUD" }) do
@@ -99,6 +100,23 @@ local trainBonusTimer = 0
 local trainBonusVisible = false
 local trainBonusHideAt = 0
 local trainThrowAnim = 0
+local activeTrainingLotId: number? = nil
+local activeTrainStandPos = GameConfig.ZoneGeometry.TrainingCorner.StandPos
+local activeTrainTargetPos = GameConfig.ZoneGeometry.TrainingCorner.TargetPos
+local activeTrainExitCF: CFrame? = nil
+
+-- Simultaneous Multi-Player Open Fiesta Range state
+local inOpenRange = false
+local rangeFireHeld = false
+local rangeLastThrowAt = 0
+local rangeThrowPoseStart = 0
+local rangeThrowPoseUntil = 0
+local rangeHitStopUntil = 0
+local rangeMaxBarPart: Part? = nil
+local rangeMaxBarLabel: TextLabel? = nil
+local lastRangeHudDist = -1
+local lastRangeHudZone = ""
+local lastRangeImpactPos = Vector3.new(0, GameConfig.OpenRange.BaseY + 3, GameConfig.OpenRange.FiringLineZ - 30)
 
 -- Saved movement & third-person camera state
 type SavedMovementState = {
@@ -158,6 +176,11 @@ end
 local vfxFolder = Instance.new("Folder")
 vfxFolder.Name = "FiestaClientVFX"
 vfxFolder.Parent = Workspace
+
+-- Persistent client folder for Open Fiesta Range personal MAX RANGE bar
+local rangeVisualsFolder = Instance.new("Folder")
+rangeVisualsFolder.Name = "FiestaRangeVisuals"
+rangeVisualsFolder.Parent = Workspace
 
 -- Per-minigame runtime state
 local paloHeight = 0
@@ -706,10 +729,393 @@ local function exitMinigame()
 	isExiting = false
 end
 
+local function getClaimedLotId(): number?
+	if typeof(shopState.lotId) == "number" then
+		return shopState.lotId
+	end
+	local attr = localPlayer:GetAttribute("ClaimedLot")
+	if typeof(attr) == "number" then
+		return attr
+	end
+	return nil
+end
+
+local function updateRangeMaxBar()
+	if not inOpenRange then
+		return
+	end
+	local maxRangeStuds = GameConfig.getMaxRangeStuds(shopState.throwPower or 0)
+	local barZ = GameConfig.OpenRange.FiringLineZ - maxRangeStuds
+	local barY = GameConfig.OpenRange.BaseY + 0.35
+	local barWidth = GameConfig.OpenRange.Width
+	local zoneDef = GameConfig.getRangeZone(math.max(0, maxRangeStuds - 1))
+
+	if not rangeMaxBarPart or not rangeMaxBarPart.Parent then
+		local bar = Instance.new("Part")
+		bar.Name = "PersonalMaxRangeBar"
+		bar.Size = Vector3.new(barWidth, 0.45, 0.9)
+		bar.Material = Enum.Material.Neon
+		bar.Transparency = 0.15
+		bar.Anchored = true
+		bar.CanCollide = false
+		bar.Parent = rangeVisualsFolder
+		rangeMaxBarPart = bar
+
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "MaxRangeBillboard"
+		bb.Size = UDim2.fromOffset(230, 34)
+		bb.StudsOffset = Vector3.new(0, 3.2, 0)
+		bb.AlwaysOnTop = true
+		bb.MaxDistance = 280
+		bb.Parent = bar
+
+		local pill = Instance.new("Frame")
+		pill.Size = UDim2.fromScale(1, 1)
+		pill.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
+		pill.BackgroundTransparency = 0.15
+		pill.BorderSizePixel = 0
+		pill.Parent = bb
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 10)
+		corner.Parent = pill
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 2
+		stroke.Color = GameConfig.Colors.SunYellow
+		stroke.Parent = pill
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "MaxRangeText"
+		lbl.BackgroundTransparency = 1
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.TextColor3 = GameConfig.Colors.SunYellow
+		lbl.TextStrokeColor3 = GameConfig.Colors.DarkOutline
+		lbl.TextStrokeTransparency = 0
+		lbl.TextSize = 18
+		lbl.Parent = pill
+		rangeMaxBarLabel = lbl
+	end
+
+	if rangeMaxBarPart then
+		rangeMaxBarPart.CFrame = CFrame.new(0, barY, barZ)
+		rangeMaxBarPart.Color = zoneDef.color
+	end
+	if rangeMaxBarLabel then
+		rangeMaxBarLabel.Text = string.format("YOUR MAX RANGE: %dm", math.floor(maxRangeStuds + 0.5))
+	end
+end
+
+local function leaveOpenRange()
+	if not inOpenRange then
+		return
+	end
+	inOpenRange = false
+	rangeFireHeld = false
+	rangeHitStopUntil = 0
+	lastRangeHudDist = -1
+	lastRangeHudZone = ""
+	if rangeMaxBarPart and rangeMaxBarPart.Parent then
+		rangeMaxBarPart:Destroy()
+	end
+	rangeMaxBarPart = nil
+	rangeMaxBarLabel = nil
+	if rangeThrowPoseUntil > 0 then
+		rangeThrowPoseUntil = 0
+	end
+	resetCharacterPose(localPlayer.Character)
+	hud:setRangeHUD(false)
+end
+
+local function findRangeTargetAncestor(inst: Instance?): Instance?
+	local cur: Instance? = inst
+	while cur and cur ~= Workspace do
+		if cur:GetAttribute("RangeTarget") == true
+			or cur:GetAttribute("IsRangeTarget") == true
+			or cur:GetAttribute("RangeTargetId") ~= nil
+			or cur:GetAttribute("TargetId") ~= nil
+		then
+			return cur
+		end
+		if cur.Name == "RangeTarget" or string.sub(cur.Name, 1, 12) == "RangeTarget_" then
+			return cur
+		end
+		local parent = cur.Parent
+		if parent and (parent.Name == "RangeTargets" or parent.Name == "Targets") then
+			local grandParent = parent.Parent
+			if grandParent and grandParent.Name == "OpenFiestaRange" then
+				return cur
+			end
+		end
+		cur = parent
+	end
+	return nil
+end
+
+local function getRangeTargetPosition(target: Instance): Vector3?
+	if target:IsA("BasePart") then
+		return target.Position
+	elseif target:IsA("Model") then
+		if target.PrimaryPart then
+			return target.PrimaryPart.Position
+		end
+		local cf, _ = target:GetBoundingBox()
+		return cf.Position
+	end
+	return nil
+end
+
+local function isAnyModalOpen(): boolean
+	return hud:isShopOpen() or hud:isGamesOpen() or hud:isIndexOpen() or hud:isGachaOpen()
+end
+
+local function triggerOpenRangeThrow()
+	if not inOpenRange or activeGame or inTraining or isExiting or isAnyModalOpen() then
+		return
+	end
+	local now = os.clock()
+	if now - rangeLastThrowAt < 0.28 then
+		return
+	end
+	local char, _, hrp = getCharParts()
+	if not char or not hrp then
+		return
+	end
+
+	rangeLastThrowAt = now
+	rangeThrowPoseStart = now
+	rangeThrowPoseUntil = now + 0.24
+
+	local maxRangeStuds = GameConfig.getMaxRangeStuds(shopState.throwPower or 0)
+	local camera = Workspace.CurrentCamera
+	local rayOrigin = hrp.Position + Vector3.new(0, 1.8, 0)
+	local rayDir = hrp.CFrame.LookVector
+
+	if camera then
+		if isShiftLockActive() then
+			local vp = camera.ViewportSize
+			local unitRay = camera:ViewportPointToRay(vp.X * 0.5, vp.Y * 0.5)
+			rayOrigin = unitRay.Origin
+			rayDir = unitRay.Direction
+		else
+			local mouseLoc = UserInputService:GetMouseLocation()
+			local unitRay = camera:ViewportPointToRay(mouseLoc.X, mouseLoc.Y)
+			rayOrigin = unitRay.Origin
+			rayDir = unitRay.Direction
+		end
+	end
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.FilterDescendantsInstances = { char, vfxFolder, rangeVisualsFolder }
+
+	local rayResult = Workspace:Raycast(rayOrigin, rayDir * 320, rayParams)
+	local hitTarget: Instance? = nil
+	local aimPoint: Vector3
+
+	if rayResult then
+		aimPoint = rayResult.Position
+		hitTarget = findRangeTargetAncestor(rayResult.Instance)
+	else
+		aimPoint = rayOrigin + rayDir * math.clamp(maxRangeStuds, 40, 180)
+	end
+
+	-- Forgiving proximity assist: snap to a nearby RangeTarget along the aimed ray if player aimed close to one
+	if not hitTarget then
+		local world = Workspace:FindFirstChild("BarangayWorld")
+		local rangeFolder = if world then world:FindFirstChild("OpenFiestaRange") else nil
+		if rangeFolder then
+			local bestScore = 5.2
+			local rayUnit = if rayDir.Magnitude > 0.001 then rayDir.Unit else Vector3.new(0, 0, -1)
+			for _, desc in ipairs(rangeFolder:GetDescendants()) do
+				if desc:IsA("BasePart") or desc:IsA("Model") then
+					local candidate = findRangeTargetAncestor(desc)
+					if candidate == desc then
+						local tPos = getRangeTargetPosition(candidate)
+						if tPos then
+							local toTarget = tPos - rayOrigin
+							local proj = toTarget:Dot(rayUnit)
+							if proj > 4 and proj < 300 then
+								local closestOnRay = rayOrigin + rayUnit * proj
+								local perpDist = (tPos - closestOnRay).Magnitude
+								if perpDist < bestScore then
+									bestScore = perpDist
+									hitTarget = candidate
+									aimPoint = tPos
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	local throwToken = sessionToken
+	local isGold = shopState.owned["GoldenTsinelas"] == true
+	local targetAtFire = hitTarget
+	local targetPosAtFire = aimPoint
+
+	-- Play snappy 0.18s windup before releasing the spinning 3D Tsinelas
+	task.delay(0.18, function()
+		if sessionToken ~= throwToken or activeGame or inTraining then
+			return
+		end
+		local curChar, _, curHrp = getCharParts()
+		if not curHrp then
+			return
+		end
+
+		local startPos = curHrp.Position + curHrp.CFrame.RightVector * 1.1 + Vector3.new(0, 1.3, 0)
+		local endPos = targetPosAtFire
+		if targetAtFire and targetAtFire.Parent then
+			local livePos = getRangeTargetPosition(targetAtFire)
+			if livePos then
+				endPos = livePos
+			end
+		end
+
+		-- Reset character pose cleanly right after release follow-through
+		task.delay(0.08, function()
+			if os.clock() >= rangeThrowPoseUntil then
+				rangeThrowPoseUntil = 0
+				resetCharacterPose(curChar)
+			end
+		end)
+
+		local slipper = Instance.new("Part")
+		slipper.Name = "RangeTsinelas"
+		slipper.Size = Vector3.new(2.8, 0.55, 1.35)
+		slipper.Color = if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue
+		slipper.Material = Enum.Material.Neon
+		slipper.Anchored = true
+		slipper.CanCollide = false
+		slipper.CFrame = CFrame.new(startPos)
+		slipper.Parent = vfxFolder
+
+		local att0 = Instance.new("Attachment")
+		att0.Position = Vector3.new(0, 0.25, -0.6)
+		att0.Parent = slipper
+		local att1 = Instance.new("Attachment")
+		att1.Position = Vector3.new(0, -0.25, 0.6)
+		att1.Parent = slipper
+		local trail = Instance.new("Trail")
+		trail.Attachment0 = att0
+		trail.Attachment1 = att1
+		trail.Lifetime = 0.42
+		trail.LightEmission = 1
+		trail.WidthScale = NumberSequence.new(1, 0.08)
+		trail.Color = ColorSequence.new(
+			if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue,
+			GameConfig.Colors.White
+		)
+		trail.Transparency = NumberSequence.new(0.05, 1)
+		trail.Parent = slipper
+
+		local flightDist = (endPos - startPos).Magnitude
+		local duration = math.clamp(flightDist / 170, 0.14, 0.42)
+		local arcHeight = math.clamp(flightDist * 0.09, 1.8, 10.5)
+		Debris:AddItem(slipper, duration + 0.5)
+
+		task.spawn(function()
+			local elapsed = 0
+			while elapsed < duration and slipper.Parent do
+				local dt = RunService.RenderStepped:Wait()
+				elapsed += dt
+				local t = math.clamp(elapsed / duration, 0, 1)
+				local arcY = math.sin(t * math.pi) * arcHeight
+				local posNow = startPos:Lerp(endPos, t) + Vector3.new(0, arcY, 0)
+				slipper.CFrame = CFrame.new(posNow) * CFrame.Angles(math.rad(12), elapsed * 18, 0)
+			end
+			if slipper.Parent then
+				slipper:Destroy()
+			end
+			if targetAtFire and targetAtFire.Parent then
+				lastRangeImpactPos = endPos
+				local distFromLine = math.max(0, GameConfig.OpenRange.FiringLineZ - endPos.Z)
+				RangeHit:FireServer(targetAtFire, distFromLine)
+			else
+				spawnBurst(
+					endPos,
+					5,
+					{
+						if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue,
+						GameConfig.Colors.White,
+					},
+					12,
+					0.55,
+					0.55
+				)
+			end
+		end)
+	end)
+end
+
+local function stepOpenRange(dt: number, char: Model?, hrp: BasePart)
+	local pos = hrp.Position
+	local insideNow = (pos.Z <= -158) and (math.abs(pos.X) <= 135)
+
+	if insideNow then
+		if not inOpenRange then
+			inOpenRange = true
+			updateRangeMaxBar()
+		end
+		local maxRangeStuds = GameConfig.getMaxRangeStuds(shopState.throwPower or 0)
+		local distPastLine = math.max(0, GameConfig.OpenRange.FiringLineZ - pos.Z)
+		local zoneDef = GameConfig.getRangeZone(distPastLine)
+		local roundedMax = math.floor(maxRangeStuds + 0.5)
+		if roundedMax ~= lastRangeHudDist or zoneDef.name ~= lastRangeHudZone then
+			lastRangeHudDist = roundedMax
+			lastRangeHudZone = zoneDef.name
+			hud:setRangeHUD(true, maxRangeStuds, zoneDef.name)
+			updateRangeMaxBar()
+		end
+
+		if rangeFireHeld and not isAnyModalOpen() and not UserInputService:GetFocusedTextBox() then
+			triggerOpenRangeThrow()
+		end
+	elseif inOpenRange then
+		leaveOpenRange()
+	end
+
+	-- Update snappy 0.18s windup + follow-through character pose while throwing
+	local now = os.clock()
+	if rangeThrowPoseUntil > 0 then
+		if now < rangeThrowPoseUntil then
+			local elapsed = now - rangeThrowPoseStart
+			if elapsed <= 0.18 then
+				local w = math.clamp(elapsed / 0.18, 0, 1)
+				applyCharacterPose(char, {
+					torsoYaw = math.rad(-38 * w),
+					rightArmPitch = math.rad(-68 * w),
+					leftArmPitch = math.rad(36 * w),
+				})
+			else
+				local f = math.clamp((elapsed - 0.18) / 0.06, 0, 1)
+				applyCharacterPose(char, {
+					torsoYaw = math.rad(30 * (1 - f)),
+					rightArmPitch = math.rad(115 * (1 - f)),
+				})
+			end
+		else
+			rangeThrowPoseUntil = 0
+			resetCharacterPose(char)
+		end
+	end
+	local _ = dt
+end
+
 local function launchTrainingThrow(isBonus: boolean)
 	local geo = GameConfig.ZoneGeometry.TrainingCorner
-	local startPos = geo.StandPos + Vector3.new(1.5, 0.4, 0)
-	local endPos = geo.TargetPos + Vector3.new(-0.5, 4.2, if isBonus then 0 else (math.random() - 0.5) * 2.2)
+	local fwdFlat = Vector3.new(activeTrainTargetPos.X - activeTrainStandPos.X, 0, activeTrainTargetPos.Z - activeTrainStandPos.Z)
+	local fwdUnit = if fwdFlat.Magnitude > 0.1 then fwdFlat.Unit else Vector3.new(-1, 0, 0)
+	local rightUnit = fwdUnit:Cross(Vector3.new(0, 1, 0))
+	local startPos = activeTrainStandPos + fwdUnit * 1.5 + Vector3.new(0, 0.4, 0)
+	local endPos = activeTrainTargetPos
+		- fwdUnit * 0.5
+		+ Vector3.new(0, 4.2, 0)
+		+ rightUnit * (if isBonus then 0 else (math.random() - 0.5) * 2.2)
 
 	trainThrowAnim = 1.0
 	TrainPower:FireServer(isBonus)
@@ -802,13 +1208,19 @@ local function exitTraining()
 		hrp.Anchored = false
 		hrp.AssemblyLinearVelocity = Vector3.zero
 		hrp.AssemblyAngularVelocity = Vector3.zero
-		local padPos = GameConfig.ZoneGeometry.TrainingCorner.PadPos
-		local courtCenter = GameConfig.Environment.CourtCenter
-		local flatDir = Vector3.new(courtCenter.X - padPos.X, 0, courtCenter.Z - padPos.Z)
-		local exitPos = padPos + (if flatDir.Magnitude > 0.1 then flatDir.Unit * 16 else Vector3.new(-16, 0, 0))
-		local safePos = Vector3.new(exitPos.X, GameConfig.Plaza.FloorTopY + 3.5, exitPos.Z)
-		hrp.CFrame = CFrame.lookAt(safePos, Vector3.new(courtCenter.X, safePos.Y, courtCenter.Z))
+		if activeTrainExitCF then
+			hrp.CFrame = activeTrainExitCF
+		else
+			local padPos = GameConfig.ZoneGeometry.TrainingCorner.PadPos
+			local courtCenter = GameConfig.Environment.CourtCenter
+			local flatDir = Vector3.new(courtCenter.X - padPos.X, 0, courtCenter.Z - padPos.Z)
+			local exitPos = padPos + (if flatDir.Magnitude > 0.1 then flatDir.Unit * 16 else Vector3.new(-16, 0, 0))
+			local safePos = Vector3.new(exitPos.X, GameConfig.Plaza.FloorTopY + 3.5, exitPos.Z)
+			hrp.CFrame = CFrame.lookAt(safePos, Vector3.new(courtCenter.X, safePos.Y, courtCenter.Z))
+		end
 	end
+	activeTrainingLotId = nil
+	activeTrainExitCF = nil
 
 	local camera = Workspace.CurrentCamera
 	if camera then
@@ -822,10 +1234,11 @@ local function exitTraining()
 	hud:exitTrainingUI()
 end
 
-local function enterTraining()
+local function enterTraining(lotId: number?)
 	if inTraining or activeGame or isExiting then
 		return
 	end
+	leaveOpenRange()
 	local _, hum, hrp = getCharParts()
 	if not hum or not hrp then
 		return
@@ -859,12 +1272,62 @@ local function enterTraining()
 	hrp.AssemblyAngularVelocity = Vector3.zero
 
 	local geo = GameConfig.ZoneGeometry.TrainingCorner
-	hrp.CFrame = CFrame.lookAt(geo.StandPos, Vector3.new(geo.TargetPos.X, geo.StandPos.Y, geo.TargetPos.Z))
+	local standPos = geo.StandPos
+	local targetPos = geo.TargetPos
+	activeTrainingLotId = lotId
+	activeTrainExitCF = nil
+
+	if lotId then
+		local lotDef = GameConfig.getResidentialLot(lotId)
+		if lotDef then
+			activeTrainExitCF = lotDef.homeReturnCFrame
+			local world = Workspace:FindFirstChild("BarangayWorld")
+			local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
+			local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(lotId)) else nil
+			local trainerModel = if myLot
+				then (myLot:FindFirstChild("PlotTrainer") or myLot:FindFirstChild("PlotTrainer_" .. tostring(lotId)))
+				else nil
+			local trainerPad = if trainerModel
+				then (trainerModel:FindFirstChild("TrainerPad") or trainerModel:FindFirstChild("EntryPad"))
+				else nil
+			local padPos = if trainerPad and trainerPad:IsA("BasePart")
+				then trainerPad.Position
+				else lotDef.trainerPos
+			standPos = Vector3.new(padPos.X, GameConfig.Plaza.FloorTopY + 3, padPos.Z)
+
+			local foundTargetPart: BasePart? = nil
+			if trainerModel then
+				for _, targetName in ipairs({ "TargetBoard", "TrainingTarget", "Bullseye", "Target", "Dummy", "TrainerTarget" }) do
+					local candidate = trainerModel:FindFirstChild(targetName, true)
+					if candidate and candidate:IsA("BasePart") then
+						foundTargetPart = candidate
+						break
+					end
+				end
+			end
+			if foundTargetPart then
+				targetPos = Vector3.new(foundTargetPart.Position.X, GameConfig.Plaza.FloorTopY, foundTargetPart.Position.Z)
+			else
+				local lotCF = CFrame.lookAt(lotDef.originPos, lotDef.lookAtPos)
+				local inwardPos = (lotCF * CFrame.new(22, GameConfig.Plaza.FloorTopY, -24)).Position
+				targetPos = Vector3.new(inwardPos.X, GameConfig.Plaza.FloorTopY, inwardPos.Z)
+			end
+		end
+	end
+
+	activeTrainStandPos = standPos
+	activeTrainTargetPos = targetPos
+
+	local lookFlat = Vector3.new(targetPos.X, standPos.Y, targetPos.Z)
+	local fwdFlat = lookFlat - standPos
+	local fwdUnit = if fwdFlat.Magnitude > 0.1 then fwdFlat.Unit else Vector3.new(-1, 0, 0)
+	local rightUnit = fwdUnit:Cross(Vector3.new(0, 1, 0))
+	hrp.CFrame = CFrame.lookAt(standPos, lookFlat)
 	frameInitialThirdPersonCamera(
 		Workspace.CurrentCamera,
 		hum,
 		Vector3.new(1.8, 1.8, 0),
-		CFrame.lookAt(geo.StandPos + Vector3.new(-11, 5.5, 5), geo.TargetPos + Vector3.new(0, 4.5, 0))
+		CFrame.lookAt(standPos - fwdUnit * 11 + rightUnit * 4.5 + Vector3.new(0, 5.5, 0), targetPos + Vector3.new(0, 4.2, 0))
 	)
 
 	hud:enterTrainingUI(shopState.throwPower or 0)
@@ -916,6 +1379,7 @@ local function enterMinigame(id: MinigameId)
 	if isExiting or activeGame then
 		return
 	end
+	leaveOpenRange()
 	if inTraining then
 		exitTraining()
 	end
@@ -1745,15 +2209,41 @@ local function checkPlazaPads()
 	local now = os.clock()
 	local pos = hrp.Position
 
-	-- Check Training Corner Pad (auto-enters practice training mode on step!)
+	-- Check Training Corner Pad & Personal PlotTrainer Pad (auto-enters practice training mode on step!)
 	if now >= trainingCooldownUntil then
 		local trainPadPart = getWorldBoothPart("TrainingCorner", "EntryPad")
 		local trainPos = if trainPadPart then trainPadPart.Position else GameConfig.ZoneGeometry.TrainingCorner.PadPos
 		local tdx = pos.X - trainPos.X
 		local tdz = pos.Z - trainPos.Z
 		if (tdx * tdx + tdz * tdz) <= 92 and math.abs(pos.Y - trainPos.Y) < 8 then
-			enterTraining()
+			enterTraining(nil)
 			return
+		end
+
+		local ownLotId = getClaimedLotId()
+		if ownLotId then
+			local lotDef = GameConfig.getResidentialLot(ownLotId)
+			local world = Workspace:FindFirstChild("BarangayWorld")
+			local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
+			local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(ownLotId)) else nil
+			local trainerModel = if myLot
+				then (myLot:FindFirstChild("PlotTrainer") or myLot:FindFirstChild("PlotTrainer_" .. tostring(ownLotId)))
+				else nil
+			local trainerPad = if trainerModel
+				then (trainerModel:FindFirstChild("TrainerPad") or trainerModel:FindFirstChild("EntryPad"))
+				else nil
+			local trainerPos: Vector3? = if trainerPad and trainerPad:IsA("BasePart")
+				then trainerPad.Position
+				elseif lotDef then lotDef.trainerPos
+				else nil
+			if trainerPos then
+				local ptdx = pos.X - trainerPos.X
+				local ptdz = pos.Z - trainerPos.Z
+				if (ptdx * ptdx + ptdz * ptdz) <= 64 and math.abs(pos.Y - trainerPos.Y) < 8 then
+					enterTraining(ownLotId)
+					return
+				end
+			end
 		end
 	end
 
@@ -1925,6 +2415,12 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 		updateThrowLineVisuals()
 		if inTraining then
 			hud:updateTrainingUI(payload.throwPower)
+		end
+		if inOpenRange then
+			updateRangeMaxBar()
+			local maxRangeStuds = GameConfig.getMaxRangeStuds(payload.throwPower)
+			lastRangeHudDist = math.floor(maxRangeStuds + 0.5)
+			hud:setRangeHUD(true, maxRangeStuds, if lastRangeHudZone ~= "" then lastRangeHudZone else "Rookie Meadow")
 		end
 	end
 	if typeof(payload.owned) == "table" then
@@ -2132,6 +2628,82 @@ CollectLotIncome.OnClientEvent:Connect(function(data: unknown)
 	hud:showToast(string.format("Collected Php %d from Gate Chest!", amount), GameConfig.Colors.LeafGreen)
 end)
 
+RangeHit.OnClientEvent:Connect(function(data: unknown)
+	if typeof(data) ~= "table" then
+		return
+	end
+	local res = data :: {
+		ok: boolean?,
+		outOfRange: boolean?,
+		reward: number?,
+		amount: number?,
+		php: number?,
+		hitPos: Vector3?,
+		targetPos: Vector3?,
+		zoneName: string?,
+		message: string?,
+	}
+	local _, _, hrp = getCharParts()
+	local fxPos = if typeof(res.hitPos) == "Vector3"
+		then res.hitPos
+		elseif typeof(res.targetPos) == "Vector3" then res.targetPos
+		elseif lastRangeImpactPos then lastRangeImpactPos
+		elseif hrp then (hrp.Position + hrp.CFrame.LookVector * 24)
+		else Vector3.new(0, GameConfig.OpenRange.BaseY + 3, GameConfig.OpenRange.FiringLineZ - 25)
+
+	if res.outOfRange then
+		spawnBurst(
+			fxPos,
+			12,
+			{
+				GameConfig.Colors.FiestaRed,
+				Color3.fromRGB(251, 146, 60),
+				GameConfig.Colors.SunYellow,
+			},
+			20,
+			0.85,
+			0.95
+		)
+		spawnAirRing(fxPos, GameConfig.Colors.FiestaRed, 1.8, 9.0, 0.32)
+		spawnFloatingTextCue(fxPos, "OUT OF RANGE! TRAIN MORE POWER", GameConfig.Colors.FiestaRed)
+		hud:showToast(
+			if typeof(res.message) == "string" and res.message ~= ""
+				then res.message
+				else "OUT OF RANGE! Train more Throw Power!",
+			GameConfig.Colors.FiestaRed
+		)
+		return
+	end
+
+	if res.ok then
+		rangeHitStopUntil = os.clock() + 0.045
+		triggerFovPop(5.5)
+		spawnAirRing(fxPos, GameConfig.Colors.SunYellow, 2.0, 12.5, 0.34)
+		spawnBurst(
+			fxPos,
+			16,
+			{
+				GameConfig.Colors.SunYellow,
+				GameConfig.Colors.FiestaRed,
+				GameConfig.Colors.SkyBlue,
+				GameConfig.Colors.LeafGreen,
+				GameConfig.Colors.White,
+			},
+			26,
+			0.9,
+			1.15
+		)
+		local reward = res.reward or res.amount or res.php or 0
+		if reward > 0 then
+			spawnFloatingPhpCue(fxPos, reward, GameConfig.Colors.SunYellow)
+		end
+		hud:pulsePhpCounter()
+		if typeof(res.message) == "string" and res.message ~= "" then
+			hud:showToast(res.message, GameConfig.Colors.LeafGreen)
+		end
+	end
+end)
+
 hud:onActionPressed(handleMinigameAction)
 hud:onExitPressed(exitMinigame)
 hud:onLeaveTrainingPressed(exitTraining)
@@ -2141,24 +2713,15 @@ hud:onTrainingBonusClicked(function()
 		launchTrainingThrow(true)
 	end
 end)
-local function getClaimedLotId(): number?
-	if typeof(shopState.lotId) == "number" then
-		return shopState.lotId
-	end
-	local attr = localPlayer:GetAttribute("ClaimedLot")
-	if typeof(attr) == "number" then
-		return attr
-	end
-	return nil
-end
-
 hud:onPlazaPressed(function()
+	leaveOpenRange()
 	if inTraining then
 		exitTraining()
 	end
 	if activeGame then
 		exitMinigame()
 	end
+	resetCharacterPose(localPlayer.Character)
 	local _, hum, hrp = getCharParts()
 	if hrp then
 		local entrancePos = GameConfig.Environment.CourtEntrancePos
@@ -2183,12 +2746,14 @@ hud:onPlazaPressed(function()
 end)
 
 hud:onHomePressed(function()
+	leaveOpenRange()
 	if inTraining then
 		exitTraining()
 	end
 	if activeGame then
 		exitMinigame()
 	end
+	resetCharacterPose(localPlayer.Character)
 	local claimedLotId = getClaimedLotId()
 	local lotDef = if claimedLotId then GameConfig.getResidentialLot(claimedLotId) else nil
 	if not lotDef then
@@ -2331,13 +2896,25 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 			exitMinigame()
 		end
 	else
-		if input.KeyCode == Enum.KeyCode.E then
+		if inOpenRange
+			and not isAnyModalOpen()
+			and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.Space)
+		then
+			rangeFireHeld = true
+			triggerOpenRangeThrow()
+		elseif input.KeyCode == Enum.KeyCode.E then
 			triggerNearbyPlazaAction()
 		elseif input.KeyCode == Enum.KeyCode.G then
 			hud:setGamesOpen(not hud:isGamesOpen())
 		elseif input.KeyCode == Enum.KeyCode.B then
 			hud:setShopOpen(not hud:isShopOpen())
 		end
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.Space then
+		rangeFireHeld = false
 	end
 end)
 
@@ -2424,13 +3001,24 @@ end)
 		end
 
 		if not activeGame then
+			if os.clock() < rangeHitStopUntil then
+				return
+			end
 			checkPlazaPads()
+			local char, _, hrp = getCharParts()
+			if hrp then
+				stepOpenRange(clampedDt, char, hrp)
+			elseif inOpenRange then
+				leaveOpenRange()
+			end
 			-- Compact two-handed Carry Pose while holding an equipped Fiesta Trophy in the plaza
 			local carryingNow = shopState.equippedTrophy ~= nil
-			if carryingNow then
-				applyCarryArmPose(localPlayer.Character)
-			elseif wasCarryingTrophy then
-				resetCharacterPose(localPlayer.Character)
+			if rangeThrowPoseUntil == 0 then
+				if carryingNow then
+					applyCarryArmPose(localPlayer.Character)
+				elseif wasCarryingTrophy then
+					resetCharacterPose(localPlayer.Character)
+				end
 			end
 			wasCarryingTrophy = carryingNow
 

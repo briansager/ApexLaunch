@@ -68,6 +68,7 @@ export type FiestaHUDController = {
 	pulsePhpCounter: (self: FiestaHUDController) -> (),
 	setPlazaPrompt: (self: FiestaHUDController, promptText: string?, quickPlayLabel: string?) -> (),
 	setArrivalHint: (self: FiestaHUDController, text: string?) -> (),
+	setRangeHUD: (self: FiestaHUDController, visible: boolean, maxRangeStuds: number?, currentZoneName: string?) -> (),
 	enterMinigameUI: (self: FiestaHUDController, def: GameConfig.MinigameDef) -> (),
 	updateMinigameMeter: (self: FiestaHUDController, meter: MinigameMeterState) -> (),
 	exitMinigameUI: (self: FiestaHUDController) -> (),
@@ -175,18 +176,33 @@ type ShopRowWidgets = {
 	button: TextButton,
 }
 
-type IndexRowWidgets = {
+type IndexCardWidgets = {
 	card: Frame,
+	cardStroke: UIStroke,
+	iconBadge: Frame,
+	iconStroke: UIStroke,
+	iconGlyph: TextLabel,
+	starBadge: TextLabel,
 	nameLbl: TextLabel,
-	subLbl: TextLabel,
+	ratePill: TextLabel,
+	lockedBadge: TextLabel,
 	carryBtn: TextButton,
 	placeBtn: TextButton,
-	lockedBadge: TextLabel,
 }
 
-type SetHeaderWidgets = {
-	label: TextLabel,
+local TROPHY_ICON_GLYPHS: { [string]: string } = {
+	Sipa = "SIPA",
+	Banga = "POT",
+	Tsinelas = "SLIP",
+	Jeepney = "JEEP",
+	Salakot = "HAT",
+	Parol = "STAR",
+	Carabao = "BULL",
+	Sarimanok = "BIRD",
+	Bakunawa = "DRGN",
 }
+
+local SILHOUETTE_DARK = Color3.fromRGB(22, 24, 30)
 
 function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local screenGui = Instance.new("ScreenGui")
@@ -197,13 +213,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	screenGui.Parent = parent
 
 	-- =========================================================================
-	-- 1A. TOP-CENTER: COMPACT GAMES / PLAZA / MY BAHAY BAR (<= 420px WIDE)
+	-- 1A. TOP-EDGE: COMPACT GAMES / PLAZA / MY BAHAY BAR (36px HEIGHT)
 	-- =========================================================================
 	local topCenterBar = Instance.new("Frame")
 	topCenterBar.Name = "TopCenterNavBar"
 	topCenterBar.AnchorPoint = Vector2.new(0.5, 0)
-	topCenterBar.Position = UDim2.new(0.5, 0, 0, 10)
-	topCenterBar.Size = UDim2.fromOffset(408, 44)
+	topCenterBar.Position = UDim2.new(0.5, 0, 0, 6)
+	topCenterBar.Size = UDim2.fromOffset(396, 36)
 	topCenterBar.BackgroundTransparency = 1
 	topCenterBar.Parent = screenGui
 
@@ -217,47 +233,47 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 	local gamesBtn = Instance.new("TextButton")
 	gamesBtn.Name = "GamesSelectorButton"
-	gamesBtn.Size = UDim2.fromOffset(122, 42)
+	gamesBtn.Size = UDim2.fromOffset(118, 34)
 	gamesBtn.BackgroundColor3 = C.SkyBlue
 	gamesBtn.BorderSizePixel = 0
 	gamesBtn.AutoButtonColor = true
 	gamesBtn.Text = "GAMES"
-	gamesBtn.TextSize = 19
+	gamesBtn.TextSize = 17
 	gamesBtn.LayoutOrder = 1
 	styleBoldText(gamesBtn, Enum.Font.FredokaOne)
 	gamesBtn.Parent = topCenterBar
-	addCorner(gamesBtn, 14)
-	addStroke(gamesBtn, 3)
+	addCorner(gamesBtn, 11)
+	addStroke(gamesBtn, 2.4)
 	attachButtonBounce(gamesBtn)
 
 	local plazaReturnBtn = Instance.new("TextButton")
 	plazaReturnBtn.Name = "PlazaReturnButton"
-	plazaReturnBtn.Size = UDim2.fromOffset(122, 42)
+	plazaReturnBtn.Size = UDim2.fromOffset(118, 34)
 	plazaReturnBtn.BackgroundColor3 = C.SunYellow
 	plazaReturnBtn.BorderSizePixel = 0
 	plazaReturnBtn.AutoButtonColor = true
 	plazaReturnBtn.Text = "PLAZA"
-	plazaReturnBtn.TextSize = 19
+	plazaReturnBtn.TextSize = 17
 	plazaReturnBtn.LayoutOrder = 2
 	styleBoldText(plazaReturnBtn, Enum.Font.FredokaOne)
 	plazaReturnBtn.Parent = topCenterBar
-	addCorner(plazaReturnBtn, 14)
-	addStroke(plazaReturnBtn, 3)
+	addCorner(plazaReturnBtn, 11)
+	addStroke(plazaReturnBtn, 2.4)
 	attachButtonBounce(plazaReturnBtn)
 
 	local homeReturnBtn = Instance.new("TextButton")
 	homeReturnBtn.Name = "HomeReturnButton"
-	homeReturnBtn.Size = UDim2.fromOffset(140, 42)
+	homeReturnBtn.Size = UDim2.fromOffset(136, 34)
 	homeReturnBtn.BackgroundColor3 = C.LeafGreen
 	homeReturnBtn.BorderSizePixel = 0
 	homeReturnBtn.AutoButtonColor = true
 	homeReturnBtn.Text = "MY BAHAY"
-	homeReturnBtn.TextSize = 19
+	homeReturnBtn.TextSize = 17
 	homeReturnBtn.LayoutOrder = 3
 	styleBoldText(homeReturnBtn, Enum.Font.FredokaOne)
 	homeReturnBtn.Parent = topCenterBar
-	addCorner(homeReturnBtn, 14)
-	addStroke(homeReturnBtn, 3)
+	addCorner(homeReturnBtn, 11)
+	addStroke(homeReturnBtn, 2.4)
 	attachButtonBounce(homeReturnBtn)
 
 	-- =========================================================================
@@ -359,6 +375,69 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addCorner(indexBtn, 14)
 	addStroke(indexBtn, 3)
 	attachButtonBounce(indexBtn)
+
+	-- =========================================================================
+	-- 1D. BOTTOM-LEFT COMPACT OPEN FIESTA RANGE HUD PILL (ZERO MODAL LOCKOUTS)
+	-- =========================================================================
+	local rangeHudPill = Instance.new("Frame")
+	rangeHudPill.Name = "OpenRangeHUDPill"
+	rangeHudPill.AnchorPoint = Vector2.new(0, 1)
+	rangeHudPill.Position = UDim2.new(0, 14, 1, -68)
+	rangeHudPill.Size = UDim2.fromOffset(0, 44)
+	rangeHudPill.AutomaticSize = Enum.AutomaticSize.X
+	rangeHudPill.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
+	rangeHudPill.BackgroundTransparency = 0.08
+	rangeHudPill.BorderSizePixel = 0
+	rangeHudPill.Visible = false
+	rangeHudPill.ZIndex = 35
+	rangeHudPill.Parent = screenGui
+	addCorner(rangeHudPill, 12)
+	addStroke(rangeHudPill, 2.6, C.SkyBlue)
+
+	local rangePad = Instance.new("UIPadding")
+	rangePad.PaddingLeft = UDim.new(0, 12)
+	rangePad.PaddingRight = UDim.new(0, 12)
+	rangePad.PaddingTop = UDim.new(0, 4)
+	rangePad.PaddingBottom = UDim.new(0, 4)
+	rangePad.Parent = rangeHudPill
+
+	local rangeStack = Instance.new("UIListLayout")
+	rangeStack.FillDirection = Enum.FillDirection.Vertical
+	rangeStack.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	rangeStack.VerticalAlignment = Enum.VerticalAlignment.Center
+	rangeStack.Padding = UDim.new(0, 1)
+	rangeStack.SortOrder = Enum.SortOrder.LayoutOrder
+	rangeStack.Parent = rangeHudPill
+
+	local rangeTitleLbl = Instance.new("TextLabel")
+	rangeTitleLbl.Name = "RangeTitleLabel"
+	rangeTitleLbl.BackgroundTransparency = 1
+	rangeTitleLbl.Size = UDim2.fromOffset(0, 19)
+	rangeTitleLbl.AutomaticSize = Enum.AutomaticSize.X
+	rangeTitleLbl.Font = Enum.Font.FredokaOne
+	rangeTitleLbl.Text = "OPEN RANGE · MAX 45m"
+	rangeTitleLbl.TextColor3 = C.SunYellow
+	rangeTitleLbl.TextStrokeColor3 = C.DarkOutline
+	rangeTitleLbl.TextStrokeTransparency = 0.15
+	rangeTitleLbl.TextSize = 15
+	rangeTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	rangeTitleLbl.LayoutOrder = 1
+	rangeTitleLbl.Parent = rangeHudPill
+
+	local rangeHintLbl = Instance.new("TextLabel")
+	rangeHintLbl.Name = "RangeHintLabel"
+	rangeHintLbl.BackgroundTransparency = 1
+	rangeHintLbl.Size = UDim2.fromOffset(0, 15)
+	rangeHintLbl.AutomaticSize = Enum.AutomaticSize.X
+	rangeHintLbl.Font = Enum.Font.SourceSansBold
+	rangeHintLbl.Text = "CLICK / SPACE TO THROW"
+	rangeHintLbl.TextColor3 = C.White
+	rangeHintLbl.TextStrokeColor3 = C.DarkOutline
+	rangeHintLbl.TextStrokeTransparency = 0.25
+	rangeHintLbl.TextSize = 12
+	rangeHintLbl.TextXAlignment = Enum.TextXAlignment.Left
+	rangeHintLbl.LayoutOrder = 2
+	rangeHintLbl.Parent = rangeHudPill
 
 	-- =========================================================================
 	-- 2. BOTTOM-CENTER PAD PROMPT & AUTO-FADING ARRIVAL HINT (CLAMPED TO 16:9)
@@ -596,8 +675,8 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local toastLabel = Instance.new("TextLabel")
 	toastLabel.Name = "RewardToast"
 	toastLabel.AnchorPoint = Vector2.new(0.5, 0)
-	toastLabel.Position = UDim2.new(0.5, 0, 0, 62)
-	toastLabel.Size = UDim2.fromOffset(350, 42)
+	toastLabel.Position = UDim2.new(0.5, 0, 0, 50)
+	toastLabel.Size = UDim2.fromOffset(350, 40)
 	toastLabel.BackgroundColor3 = C.SunYellow
 	toastLabel.BorderSizePixel = 0
 	toastLabel.Text = "+Php 25"
@@ -929,13 +1008,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	end
 
 	-- =========================================================================
-	-- 7. UPGRADED RARITY COLLECTION INDEX MODAL (SETS + SILHOUETTES + 1-CLICK)
+	-- 7. ZERO-PARAGRAPH SILHOUETTE CARD-GRID INDEX MODAL (3 CARDS PER ROW)
 	-- =========================================================================
 	local indexModal = Instance.new("Frame")
 	indexModal.Name = "RarityIndexModal"
 	indexModal.AnchorPoint = Vector2.new(0.5, 0.5)
 	indexModal.Position = UDim2.fromScale(0.5, 0.5)
-	indexModal.Size = UDim2.fromScale(0.8, 0.82)
+	indexModal.Size = UDim2.fromScale(0.84, 0.82)
 	indexModal.BackgroundColor3 = C.Cream
 	indexModal.BorderSizePixel = 0
 	indexModal.Visible = false
@@ -945,46 +1024,101 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addStroke(indexModal, 3.2)
 
 	local indexConstraint = Instance.new("UISizeConstraint")
-	indexConstraint.MaxSize = Vector2.new(520, 446)
-	indexConstraint.MinSize = Vector2.new(310, 220)
+	indexConstraint.MaxSize = Vector2.new(560, 470)
+	indexConstraint.MinSize = Vector2.new(330, 260)
 	indexConstraint.Parent = indexModal
 
 	local indexBanner = Instance.new("Frame")
-	indexBanner.Size = UDim2.new(1, 0, 0, 54)
+	indexBanner.Size = UDim2.new(1, 0, 0, 52)
 	indexBanner.BackgroundColor3 = GameConfig.Rarities.Epic.color
 	indexBanner.BorderSizePixel = 0
 	indexBanner.Parent = indexModal
 	addCorner(indexBanner, 18)
 	addStroke(indexBanner, 3)
 
+	local indexHeaderCluster = Instance.new("Frame")
+	indexHeaderCluster.BackgroundTransparency = 1
+	indexHeaderCluster.Position = UDim2.fromOffset(14, 0)
+	indexHeaderCluster.Size = UDim2.new(1, -66, 1, 0)
+	indexHeaderCluster.Parent = indexBanner
+
+	local indexHeaderLayout = Instance.new("UIListLayout")
+	indexHeaderLayout.FillDirection = Enum.FillDirection.Horizontal
+	indexHeaderLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	indexHeaderLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	indexHeaderLayout.Padding = UDim.new(0, 8)
+	indexHeaderLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	indexHeaderLayout.Parent = indexHeaderCluster
+
 	local indexTitle = Instance.new("TextLabel")
+	indexTitle.Name = "IndexTitlePill"
 	indexTitle.BackgroundTransparency = 1
-	indexTitle.Position = UDim2.fromOffset(16, 0)
-	indexTitle.Size = UDim2.new(1, -72, 1, 0)
-	indexTitle.Text = "TROPHY INDEX (0/" .. tostring(#GameConfig.TrophyOrder) .. ") • +0% SET"
-	indexTitle.TextSize = 20
+	indexTitle.Size = UDim2.fromOffset(0, 32)
+	indexTitle.AutomaticSize = Enum.AutomaticSize.X
+	indexTitle.Text = "INDEX"
+	indexTitle.TextSize = 24
 	indexTitle.TextXAlignment = Enum.TextXAlignment.Left
+	indexTitle.LayoutOrder = 1
 	styleBoldText(indexTitle, Enum.Font.FredokaOne)
-	indexTitle.Parent = indexBanner
+	indexTitle.Parent = indexHeaderCluster
+
+	local indexFoundPill = Instance.new("TextLabel")
+	indexFoundPill.Name = "IndexFoundPill"
+	indexFoundPill.Size = UDim2.fromOffset(0, 26)
+	indexFoundPill.AutomaticSize = Enum.AutomaticSize.X
+	indexFoundPill.BackgroundColor3 = SILHOUETTE_DARK
+	indexFoundPill.BorderSizePixel = 0
+	indexFoundPill.Text = "0/" .. tostring(#GameConfig.TrophyOrder) .. " FOUND"
+	indexFoundPill.TextSize = 13
+	indexFoundPill.LayoutOrder = 2
+	styleBoldText(indexFoundPill, Enum.Font.SourceSansBold)
+	indexFoundPill.Parent = indexHeaderCluster
+	addCorner(indexFoundPill, 9)
+	addStroke(indexFoundPill, 2, C.SunYellow)
+
+	local foundPillPad = Instance.new("UIPadding")
+	foundPillPad.PaddingLeft = UDim.new(0, 9)
+	foundPillPad.PaddingRight = UDim.new(0, 9)
+	foundPillPad.Parent = indexFoundPill
+
+	local indexBonusPill = Instance.new("TextLabel")
+	indexBonusPill.Name = "IndexBonusPill"
+	indexBonusPill.Size = UDim2.fromOffset(0, 26)
+	indexBonusPill.AutomaticSize = Enum.AutomaticSize.X
+	indexBonusPill.BackgroundColor3 = C.LeafGreen
+	indexBonusPill.BorderSizePixel = 0
+	indexBonusPill.Text = "+0% Php/min"
+	indexBonusPill.TextSize = 13
+	indexBonusPill.LayoutOrder = 3
+	styleBoldText(indexBonusPill, Enum.Font.SourceSansBold)
+	indexBonusPill.Parent = indexHeaderCluster
+	addCorner(indexBonusPill, 9)
+	addStroke(indexBonusPill, 2)
+
+	local bonusPillPad = Instance.new("UIPadding")
+	bonusPillPad.PaddingLeft = UDim.new(0, 9)
+	bonusPillPad.PaddingRight = UDim.new(0, 9)
+	bonusPillPad.Parent = indexBonusPill
 
 	local closeIndexBtn = Instance.new("TextButton")
 	closeIndexBtn.AnchorPoint = Vector2.new(1, 0.5)
 	closeIndexBtn.Position = UDim2.new(1, -10, 0.5, 0)
-	closeIndexBtn.Size = UDim2.fromOffset(38, 38)
+	closeIndexBtn.Size = UDim2.fromOffset(36, 36)
 	closeIndexBtn.BackgroundColor3 = C.FiestaRed
 	closeIndexBtn.BorderSizePixel = 0
 	closeIndexBtn.Text = "X"
-	closeIndexBtn.TextSize = 21
+	closeIndexBtn.TextSize = 20
 	styleBoldText(closeIndexBtn, Enum.Font.FredokaOne)
 	closeIndexBtn.Parent = indexBanner
-	addCorner(closeIndexBtn, 12)
-	addStroke(closeIndexBtn, 2.5)
+	addCorner(closeIndexBtn, 11)
+	addStroke(closeIndexBtn, 2.4)
 	attachButtonBounce(closeIndexBtn)
 
 	local indexList = Instance.new("ScrollingFrame")
+	indexList.Name = "IndexCardGrid"
 	indexList.BackgroundTransparency = 1
-	indexList.Position = UDim2.fromOffset(12, 64)
-	indexList.Size = UDim2.new(1, -24, 1, -74)
+	indexList.Position = UDim2.fromOffset(10, 60)
+	indexList.Size = UDim2.new(1, -20, 1, -68)
 	indexList.CanvasSize = UDim2.fromOffset(0, 0)
 	indexList.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	indexList.ScrollingDirection = Enum.ScrollingDirection.Y
@@ -993,156 +1127,190 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	indexList.Parent = indexModal
 
 	local indexPad = Instance.new("UIPadding")
-	indexPad.PaddingRight = UDim.new(0, 10)
-	indexPad.PaddingBottom = UDim.new(0, 8)
+	indexPad.PaddingLeft = UDim.new(0, 4)
+	indexPad.PaddingRight = UDim.new(0, 12)
+	indexPad.PaddingTop = UDim.new(0, 4)
+	indexPad.PaddingBottom = UDim.new(0, 10)
 	indexPad.Parent = indexList
 
-	local indexLayout = Instance.new("UIListLayout")
-	indexLayout.Padding = UDim.new(0, 8)
-	indexLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	indexLayout.Parent = indexList
+	local indexGridLayout = Instance.new("UIGridLayout")
+	indexGridLayout.CellSize = UDim2.new(0.333, -6, 0, 156)
+	indexGridLayout.CellPadding = UDim2.fromOffset(8, 8)
+	indexGridLayout.FillDirection = Enum.FillDirection.Horizontal
+	indexGridLayout.FillDirectionMaxCells = 3
+	indexGridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	indexGridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	indexGridLayout.Parent = indexList
 
 	local trophyCarryCallback: ((TrophyId) -> ())? = nil
 	local trophyPlaceCallback: ((TrophyId) -> ())? = nil
-	local indexRows: { [string]: IndexRowWidgets } = {}
-	local setHeaders: { [string]: SetHeaderWidgets } = {}
+	local indexCards: { [string]: IndexCardWidgets } = {}
 
-	local orderCounter = 0
-	for _, setId in ipairs(GameConfig.TrophySetOrder) do
-		local setDef = GameConfig.TrophySets[setId]
-		orderCounter += 1
+	for orderIdx, tid in ipairs(GameConfig.TrophyOrder) do
+		local trophy = GameConfig.Trophies[tid]
+		local rarityDef = GameConfig.Rarities[trophy.rarity]
+		local rarityColor = if rarityDef then rarityDef.color else trophy.primaryColor
+		local rarityLabel = if rarityDef then rarityDef.label else "COMMON"
 
-		local setHdr = Instance.new("TextLabel")
-		setHdr.Size = UDim2.new(1, -4, 0, 26)
-		setHdr.BackgroundColor3 = C.DarkOutline
-		setHdr.BorderSizePixel = 0
-		setHdr.Font = Enum.Font.SourceSansBold
-		setHdr.Text = string.format("  %s (0/%d)  •  SET BONUS +%d%% Php/min", setDef.name, #setDef.trophyIds, math.floor(setDef.bonusMultiplier * 100 + 0.5))
-		setHdr.TextColor3 = C.SunYellow
-		setHdr.TextSize = 14
-		setHdr.TextXAlignment = Enum.TextXAlignment.Left
-		setHdr.LayoutOrder = orderCounter
-		setHdr.Parent = indexList
-		addCorner(setHdr, 8)
-		setHeaders[setId] = { label = setHdr }
+		local card = Instance.new("Frame")
+		card.Name = "TrophyCard_" .. tid
+		card.BackgroundColor3 = Color3.fromRGB(232, 226, 216)
+		card.BorderSizePixel = 0
+		card.LayoutOrder = orderIdx
+		card.Parent = indexList
+		addCorner(card, 14)
 
-		for _, tid in ipairs(setDef.trophyIds) do
-			local trophy = GameConfig.Trophies[tid]
-			local rarityDef = GameConfig.Rarities[trophy.rarity]
-			local rarityColor = if rarityDef then rarityDef.color else trophy.primaryColor
-			local rarityLabel = if rarityDef then rarityDef.label else "COMMON"
-			orderCounter += 1
+		local cardStroke = Instance.new("UIStroke")
+		cardStroke.Color = rarityColor
+		cardStroke.Thickness = 3.2
+		cardStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		cardStroke.Parent = card
 
-			local card = Instance.new("Frame")
-			card.Size = UDim2.new(1, -4, 0, 68)
-			card.BackgroundColor3 = Color3.fromRGB(224, 218, 208)
-			card.BorderSizePixel = 0
-			card.LayoutOrder = orderCounter
-			card.Parent = indexList
-			addCorner(card, 12)
-			addStroke(card, 2.4)
+		local rarityPill = Instance.new("TextLabel")
+		rarityPill.Position = UDim2.fromOffset(6, 6)
+		rarityPill.Size = UDim2.fromOffset(74, 18)
+		rarityPill.BackgroundColor3 = rarityColor
+		rarityPill.BorderSizePixel = 0
+		rarityPill.Text = rarityLabel
+		rarityPill.TextSize = 10
+		styleBoldText(rarityPill, Enum.Font.SourceSansBold)
+		rarityPill.Parent = card
+		addCorner(rarityPill, 6)
+		addStroke(rarityPill, 1.5)
 
-			local tierPill = Instance.new("TextLabel")
-			tierPill.AnchorPoint = Vector2.new(0, 0.5)
-			tierPill.Position = UDim2.new(0, 8, 0.5, 0)
-			tierPill.Size = UDim2.fromOffset(82, 34)
-			tierPill.BackgroundColor3 = rarityColor
-			tierPill.BorderSizePixel = 0
-			tierPill.Text = rarityLabel
-			tierPill.TextSize = 12
-			styleBoldText(tierPill, Enum.Font.SourceSansBold)
-			tierPill.Parent = card
-			addCorner(tierPill, 9)
-			addStroke(tierPill, 1.8)
+		local starBadge = Instance.new("TextLabel")
+		starBadge.AnchorPoint = Vector2.new(1, 0)
+		starBadge.Position = UDim2.new(1, -6, 0, 6)
+		starBadge.Size = UDim2.fromOffset(36, 18)
+		starBadge.BackgroundColor3 = C.SunYellow
+		starBadge.BorderSizePixel = 0
+		starBadge.Text = "★1"
+		starBadge.TextSize = 11
+		starBadge.Visible = false
+		styleBoldText(starBadge, Enum.Font.FredokaOne)
+		starBadge.Parent = card
+		addCorner(starBadge, 6)
+		addStroke(starBadge, 1.5)
 
-			local itemLbl = Instance.new("TextLabel")
-			itemLbl.BackgroundTransparency = 1
-			itemLbl.Position = UDim2.fromOffset(98, 8)
-			itemLbl.Size = UDim2.new(1, -244, 0, 24)
-			itemLbl.Font = Enum.Font.FredokaOne
-			itemLbl.Text = "???"
-			itemLbl.TextColor3 = Color3.fromRGB(108, 100, 94)
-			itemLbl.TextSize = 17
-			itemLbl.TextXAlignment = Enum.TextXAlignment.Left
-			itemLbl.Parent = card
+		local iconBadge = Instance.new("Frame")
+		iconBadge.Name = "SilhouetteBadge"
+		iconBadge.AnchorPoint = Vector2.new(0.5, 0)
+		iconBadge.Position = UDim2.new(0.5, 0, 0, 28)
+		iconBadge.Size = UDim2.fromOffset(54, 54)
+		iconBadge.BackgroundColor3 = SILHOUETTE_DARK
+		iconBadge.BorderSizePixel = 0
+		iconBadge.Parent = card
+		addCorner(iconBadge, 16)
 
-			local subLbl = Instance.new("TextLabel")
-			subLbl.BackgroundTransparency = 1
-			subLbl.Position = UDim2.fromOffset(98, 34)
-			subLbl.Size = UDim2.new(1, -244, 0, 22)
-			subLbl.Font = Enum.Font.Cartoon
-			subLbl.Text = "Smash a Gacha Palayok to discover!"
-			subLbl.TextColor3 = Color3.fromRGB(110, 102, 96)
-			subLbl.TextSize = 12
-			subLbl.TextTruncate = Enum.TextTruncate.AtEnd
-			subLbl.TextXAlignment = Enum.TextXAlignment.Left
-			subLbl.Parent = card
+		local iconStroke = Instance.new("UIStroke")
+		iconStroke.Color = rarityColor
+		iconStroke.Thickness = 2.4
+		iconStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		iconStroke.Parent = iconBadge
 
-			local lockedBadge = Instance.new("TextLabel")
-			lockedBadge.AnchorPoint = Vector2.new(1, 0.5)
-			lockedBadge.Position = UDim2.new(1, -10, 0.5, 0)
-			lockedBadge.Size = UDim2.fromOffset(90, 34)
-			lockedBadge.BackgroundColor3 = Color3.fromRGB(148, 140, 134)
-			lockedBadge.BorderSizePixel = 0
-			lockedBadge.Text = "LOCKED"
-			lockedBadge.TextSize = 14
-			styleBoldText(lockedBadge, Enum.Font.FredokaOne)
-			lockedBadge.Parent = card
-			addCorner(lockedBadge, 10)
-			addStroke(lockedBadge, 1.8)
+		local iconGlyph = Instance.new("TextLabel")
+		iconGlyph.BackgroundTransparency = 1
+		iconGlyph.Size = UDim2.fromScale(1, 1)
+		iconGlyph.Text = "???"
+		iconGlyph.TextSize = 18
+		styleBoldText(iconGlyph, Enum.Font.FredokaOne)
+		iconGlyph.Parent = iconBadge
 
-			local carryBtn = Instance.new("TextButton")
-			carryBtn.AnchorPoint = Vector2.new(1, 0.5)
-			carryBtn.Position = UDim2.new(1, -78, 0.5, 0)
-			carryBtn.Size = UDim2.fromOffset(64, 36)
-			carryBtn.BackgroundColor3 = C.SkyBlue
-			carryBtn.BorderSizePixel = 0
-			carryBtn.AutoButtonColor = true
-			carryBtn.Text = "CARRY"
-			carryBtn.TextSize = 13
-			carryBtn.Visible = false
-			styleBoldText(carryBtn, Enum.Font.FredokaOne)
-			carryBtn.Parent = card
-			addCorner(carryBtn, 10)
-			addStroke(carryBtn, 2.0)
-			attachButtonBounce(carryBtn)
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Position = UDim2.fromOffset(6, 84)
+		nameLbl.Size = UDim2.new(1, -12, 0, 18)
+		nameLbl.Font = Enum.Font.FredokaOne
+		nameLbl.Text = "???"
+		nameLbl.TextColor3 = Color3.fromRGB(96, 90, 86)
+		nameLbl.TextSize = 13
+		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		nameLbl.Parent = card
 
-			local placeBtn = Instance.new("TextButton")
-			placeBtn.AnchorPoint = Vector2.new(1, 0.5)
-			placeBtn.Position = UDim2.new(1, -8, 0.5, 0)
-			placeBtn.Size = UDim2.fromOffset(64, 36)
-			placeBtn.BackgroundColor3 = C.LeafGreen
-			placeBtn.BorderSizePixel = 0
-			placeBtn.AutoButtonColor = true
-			placeBtn.Text = "PLACE"
-			placeBtn.TextSize = 13
-			placeBtn.Visible = false
-			styleBoldText(placeBtn, Enum.Font.FredokaOne)
-			placeBtn.Parent = card
-			addCorner(placeBtn, 10)
-			addStroke(placeBtn, 2.0)
-			attachButtonBounce(placeBtn)
+		local ratePill = Instance.new("TextLabel")
+		ratePill.AnchorPoint = Vector2.new(0.5, 0)
+		ratePill.Position = UDim2.new(0.5, 0, 0, 103)
+		ratePill.Size = UDim2.new(1, -14, 0, 17)
+		ratePill.BackgroundColor3 = C.Cream
+		ratePill.BorderSizePixel = 0
+		ratePill.Font = Enum.Font.SourceSansBold
+		ratePill.Text = "+Php 0/min"
+		ratePill.TextColor3 = C.DarkOutline
+		ratePill.TextSize = 11
+		ratePill.Visible = false
+		ratePill.Parent = card
+		addCorner(ratePill, 6)
+		addStroke(ratePill, 1.4, C.LeafGreen)
 
-			carryBtn.MouseButton1Click:Connect(function()
-				if trophyCarryCallback then
-					trophyCarryCallback(tid)
-				end
-			end)
-			placeBtn.MouseButton1Click:Connect(function()
-				if trophyPlaceCallback then
-					trophyPlaceCallback(tid)
-				end
-			end)
+		local lockedBadge = Instance.new("TextLabel")
+		lockedBadge.AnchorPoint = Vector2.new(0.5, 1)
+		lockedBadge.Position = UDim2.new(0.5, 0, 1, -6)
+		lockedBadge.Size = UDim2.new(1, -14, 0, 24)
+		lockedBadge.BackgroundColor3 = SILHOUETTE_DARK
+		lockedBadge.BorderSizePixel = 0
+		lockedBadge.Text = "LOCKED"
+		lockedBadge.TextSize = 12
+		styleBoldText(lockedBadge, Enum.Font.FredokaOne)
+		lockedBadge.Parent = card
+		addCorner(lockedBadge, 8)
+		addStroke(lockedBadge, 1.6)
 
-			indexRows[tid] = {
-				card = card,
-				nameLbl = itemLbl,
-				subLbl = subLbl,
-				carryBtn = carryBtn,
-				placeBtn = placeBtn,
-				lockedBadge = lockedBadge,
-			}
-		end
+		local carryBtn = Instance.new("TextButton")
+		carryBtn.AnchorPoint = Vector2.new(0, 1)
+		carryBtn.Position = UDim2.new(0, 6, 1, -6)
+		carryBtn.Size = UDim2.new(0.5, -8, 0, 26)
+		carryBtn.BackgroundColor3 = C.SkyBlue
+		carryBtn.BorderSizePixel = 0
+		carryBtn.AutoButtonColor = true
+		carryBtn.Text = "CARRY"
+		carryBtn.TextSize = 11
+		carryBtn.Visible = false
+		styleBoldText(carryBtn, Enum.Font.FredokaOne)
+		carryBtn.Parent = card
+		addCorner(carryBtn, 8)
+		addStroke(carryBtn, 1.8)
+		attachButtonBounce(carryBtn)
+
+		local placeBtn = Instance.new("TextButton")
+		placeBtn.AnchorPoint = Vector2.new(1, 1)
+		placeBtn.Position = UDim2.new(1, -6, 1, -6)
+		placeBtn.Size = UDim2.new(0.5, -8, 0, 26)
+		placeBtn.BackgroundColor3 = C.LeafGreen
+		placeBtn.BorderSizePixel = 0
+		placeBtn.AutoButtonColor = true
+		placeBtn.Text = "PLACE"
+		placeBtn.TextSize = 11
+		placeBtn.Visible = false
+		styleBoldText(placeBtn, Enum.Font.FredokaOne)
+		placeBtn.Parent = card
+		addCorner(placeBtn, 8)
+		addStroke(placeBtn, 1.8)
+		attachButtonBounce(placeBtn)
+
+		carryBtn.MouseButton1Click:Connect(function()
+			if trophyCarryCallback then
+				trophyCarryCallback(tid)
+			end
+		end)
+		placeBtn.MouseButton1Click:Connect(function()
+			if trophyPlaceCallback then
+				trophyPlaceCallback(tid)
+			end
+		end)
+
+		indexCards[tid] = {
+			card = card,
+			cardStroke = cardStroke,
+			iconBadge = iconBadge,
+			iconStroke = iconStroke,
+			iconGlyph = iconGlyph,
+			starBadge = starBadge,
+			nameLbl = nameLbl,
+			ratePill = ratePill,
+			lockedBadge = lockedBadge,
+			carryBtn = carryBtn,
+			placeBtn = placeBtn,
+		}
 	end
 
 	-- =========================================================================
@@ -1460,8 +1628,8 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local serverBanner = Instance.new("TextLabel")
 	serverBanner.Name = "ServerAnnouncementBanner"
 	serverBanner.AnchorPoint = Vector2.new(0.5, 0)
-	serverBanner.Position = UDim2.new(0.5, 0, 0, 60)
-	serverBanner.Size = UDim2.new(0.72, 0, 0, 44)
+	serverBanner.Position = UDim2.new(0.5, 0, 0, 50)
+	serverBanner.Size = UDim2.new(0.72, 0, 0, 42)
 	serverBanner.BackgroundColor3 = GameConfig.Rarities.Celestial.color
 	serverBanner.BorderSizePixel = 0
 	serverBanner.Text = "SERVER ANNOUNCEMENT!"
@@ -1897,58 +2065,57 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 				end
 			end
 
-			-- Update Upgraded Rarity Trophy INDEX grouped by Collection Set
+			-- Update Zero-Paragraph Silhouette Card-Grid INDEX
 			local trophies = state.trophies or {}
 			local discoveredTotal = 0
-			for _, setId in ipairs(GameConfig.TrophySetOrder) do
-				local setDef = GameConfig.TrophySets[setId]
-				local setOwned = 0
-				for _, tid in ipairs(setDef.trophyIds) do
-					local entry = trophies[tid]
-					local trophyDef = GameConfig.Trophies[tid]
-					local row = indexRows[tid]
-					if entry then
-						setOwned += 1
-						discoveredTotal += 1
-						if row then
-							local rate = GameConfig.computeTrophyRate(tid, entry.bestVariant, entry.level)
-							local isCarried = (state.equippedTrophy == tid)
-							row.card.BackgroundColor3 = C.White
-							row.nameLbl.Text = string.format("%s  ★%d", trophyDef.name, entry.level)
-							row.nameLbl.TextColor3 = C.DarkOutline
-							row.subLbl.Text = string.format("%s • +Php %d/min", string.upper(entry.bestVariant), rate)
-							row.lockedBadge.Visible = false
-							row.carryBtn.Visible = true
-							row.placeBtn.Visible = true
-							row.carryBtn.Text = if isCarried then "STOW" else "CARRY"
-							row.carryBtn.BackgroundColor3 = if isCarried then C.SunYellow else C.SkyBlue
-						end
-					elseif row then
-						row.card.BackgroundColor3 = Color3.fromRGB(224, 218, 208)
-						row.nameLbl.Text = "???"
-						row.nameLbl.TextColor3 = Color3.fromRGB(108, 100, 94)
-						row.subLbl.Text = "Smash a Gacha Palayok to discover!"
-						row.lockedBadge.Visible = true
-						row.carryBtn.Visible = false
-						row.placeBtn.Visible = false
+			for _, tid in ipairs(GameConfig.TrophyOrder) do
+				local entry = trophies[tid]
+				local trophyDef = GameConfig.Trophies[tid]
+				local widgets = indexCards[tid]
+				local rarityDef = GameConfig.Rarities[trophyDef.rarity]
+				local rarityColor = if rarityDef then rarityDef.color else trophyDef.primaryColor
+				if entry then
+					discoveredTotal += 1
+					if widgets then
+						local rate = GameConfig.computeTrophyRate(tid, entry.bestVariant, entry.level)
+						local isCarried = (state.equippedTrophy == tid)
+						local clampedStars = math.clamp(entry.level, 1, 5)
+						widgets.card.BackgroundColor3 = C.White
+						widgets.cardStroke.Color = rarityColor
+						widgets.iconBadge.BackgroundColor3 = trophyDef.primaryColor
+						widgets.iconStroke.Color = trophyDef.accentColor
+						widgets.iconGlyph.Text = TROPHY_ICON_GLYPHS[trophyDef.silhouette] or string.upper(string.sub(trophyDef.silhouette, 1, 4))
+						widgets.starBadge.Text = "★" .. tostring(clampedStars)
+						widgets.starBadge.Visible = true
+						widgets.nameLbl.Text = trophyDef.name
+						widgets.nameLbl.TextColor3 = C.DarkOutline
+						widgets.ratePill.Text = string.format("+Php %s/min", formatNumber(rate))
+						widgets.ratePill.Visible = true
+						widgets.lockedBadge.Visible = false
+						widgets.carryBtn.Visible = true
+						widgets.placeBtn.Visible = true
+						widgets.carryBtn.Text = if isCarried then "STOW" else "CARRY"
+						widgets.carryBtn.BackgroundColor3 = if isCarried then C.SunYellow else C.SkyBlue
 					end
-				end
-				local hdr = setHeaders[setId]
-				if hdr then
-					local pct = math.floor(setDef.bonusMultiplier * 100 + 0.5)
-					local statusTag = if setOwned >= #setDef.trophyIds then "ACTIVE!" else string.format("+%d%% Php/min", pct)
-					hdr.label.Text = string.format("  %s (%d/%d)  •  %s", setDef.name, setOwned, #setDef.trophyIds, statusTag)
-					hdr.label.TextColor3 = if setOwned >= #setDef.trophyIds then C.LeafGreen else C.SunYellow
+				elseif widgets then
+					widgets.card.BackgroundColor3 = Color3.fromRGB(232, 226, 216)
+					widgets.cardStroke.Color = rarityColor
+					widgets.iconBadge.BackgroundColor3 = SILHOUETTE_DARK
+					widgets.iconStroke.Color = rarityColor
+					widgets.iconGlyph.Text = "???"
+					widgets.starBadge.Visible = false
+					widgets.nameLbl.Text = "???"
+					widgets.nameLbl.TextColor3 = Color3.fromRGB(96, 90, 86)
+					widgets.ratePill.Visible = false
+					widgets.lockedBadge.Visible = true
+					widgets.carryBtn.Visible = false
+					widgets.placeBtn.Visible = false
 				end
 			end
 
 			local totalBonusPct = math.floor(GameConfig.computeSetBonus(trophies) * 100 + 0.5)
-			indexTitle.Text = string.format(
-				"TROPHY INDEX (%d/%d) • +%d%% SET",
-				discoveredTotal,
-				#GameConfig.TrophyOrder,
-				totalBonusPct
-			)
+			indexFoundPill.Text = string.format("%d/%d FOUND", discoveredTotal, #GameConfig.TrophyOrder)
+			indexBonusPill.Text = string.format("+%d%% Php/min", totalBonusPct)
 		end,
 
 		pulsePhpCounter = function(_self: FiestaHUDController)
@@ -1980,9 +2147,27 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			end
 		end,
 
+		setRangeHUD = function(_self: FiestaHUDController, visible: boolean, maxRangeStuds: number?, currentZoneName: string?)
+			if visible then
+				local zonePrefix = if currentZoneName and currentZoneName ~= ""
+					then string.upper(currentZoneName)
+					else "OPEN RANGE"
+				local rangeMeters = math.floor((maxRangeStuds or 45) + 0.5)
+				rangeTitleLbl.Text = string.format("%s · MAX %dm", zonePrefix, rangeMeters)
+				rangeHintLbl.Text = "CLICK / SPACE TO THROW"
+				if not rangeHudPill.Visible then
+					rangeHudPill.Visible = true
+					popWidget(rangeHudPill, 0.86)
+				end
+			else
+				rangeHudPill.Visible = false
+			end
+		end,
+
 		enterMinigameUI = function(_self: FiestaHUDController, def: GameConfig.MinigameDef)
 			dismissOnboarding(false)
 			closeAllModals()
+			rangeHudPill.Visible = false
 			topCenterBar.Visible = false
 			plazaBar.Visible = false
 			minigameLayer.Visible = true
@@ -2033,6 +2218,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		enterTrainingUI = function(_self: FiestaHUDController, throwPower: number)
 			dismissOnboarding(false)
 			closeAllModals()
+			rangeHudPill.Visible = false
 			topCenterBar.Visible = false
 			plazaBar.Visible = false
 			minigameLayer.Visible = false
