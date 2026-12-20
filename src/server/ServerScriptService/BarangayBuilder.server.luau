@@ -407,7 +407,8 @@ local function createEntryPad(
 	color: Color3,
 	labelTitle: string,
 	labelSub: string,
-	padCFrame: CFrame?
+	padCFrame: CFrame?,
+	skipBillboard: boolean?
 ): Part
 	local baseCF = padCFrame or CFrame.new(pos)
 	local pad = makePart({
@@ -430,7 +431,9 @@ local function createEntryPad(
 		parent = parent,
 	})
 
-	createSignBillboard(pad, labelTitle, labelSub, color, 4.6, 180, 46, 85)
+	if not skipBillboard then
+		createSignBillboard(pad, labelTitle, labelSub, color, 4.6, 180, 46, 85)
+	end
 	return pad
 end
 
@@ -3200,12 +3203,16 @@ local function buildTrainingCorner(root: Folder)
 
 	local geo = GameConfig.ZoneGeometry.TrainingCorner
 	local targetPos = geo.TargetPos
+	local padFlat = Vector3.new(geo.PadPos.X, targetPos.Y, geo.PadPos.Z)
+	-- Station CFrame positioned at TargetPos with Front (-Z) facing directly toward PadPos & court center
+	local stationCF = CFrame.lookAt(targetPos, padFlat)
+	local laneLen = (padFlat - targetPos).Magnitude
 
-	-- Compact practice mat & wooden bench/throwing line
+	-- Compact practice mat & wooden bench/throwing line aligned along the angled station
 	makePart({
 		name = "TrainingDeck",
-		size = Vector3.new(24, 0.4, 12),
-		cframe = CFrame.new((geo.PadPos.X + targetPos.X) * 0.5, 2.05, geo.PadPos.Z),
+		size = Vector3.new(12, 0.4, laneLen + 5),
+		cframe = stationCF * CFrame.new(0, 0.05, -laneLen * 0.5),
 		color = Color3.fromRGB(228, 222, 206),
 		material = Enum.Material.Plastic,
 		topStuds = true,
@@ -3213,19 +3220,19 @@ local function buildTrainingCorner(root: Folder)
 	})
 	makePart({
 		name = "ThrowBench",
-		size = Vector3.new(1.4, 1.1, 7.6),
-		cframe = CFrame.new(geo.StandPos.X + 1.8, 2.6, geo.StandPos.Z),
+		size = Vector3.new(7.6, 1.1, 1.4),
+		cframe = stationCF * CFrame.new(0, 0.6, -(laneLen - 5.5)),
 		color = C.WarmWood,
 		material = Enum.Material.WoodPlanks,
 		parent = folder,
 	})
 
-	-- Wooden frame & painted Bullseye Target Dummy facing west (-X) toward the player
-	for _, zOff in ipairs({ -3.2, 3.2 }) do
+	-- Wooden frame & painted Bullseye Target Dummy facing court center (-Z in stationCF)
+	for _, xOff in ipairs({ -3.2, 3.2 }) do
 		makePart({
 			name = "TargetPost",
 			size = Vector3.new(0.9, 9.5, 0.9),
-			cframe = CFrame.new(targetPos.X, 6.75, targetPos.Z + zOff),
+			cframe = stationCF * CFrame.new(xOff, 4.75, 0),
 			color = C.WarmWood,
 			material = Enum.Material.Wood,
 			parent = folder,
@@ -3233,17 +3240,18 @@ local function buildTrainingCorner(root: Folder)
 	end
 	makePart({
 		name = "TargetBoard",
-		size = Vector3.new(0.7, 6.2, 6.4),
-		cframe = CFrame.new(targetPos.X, 6.2, targetPos.Z),
+		size = Vector3.new(6.4, 6.2, 0.7),
+		cframe = stationCF * CFrame.new(0, 4.2, 0),
 		color = C.Cream,
 		material = Enum.Material.WoodPlanks,
 		parent = folder,
 	})
-	-- Bullseye concentric rings facing -X
+	-- Bullseye concentric rings facing -Z (rotated so cylinder X-axis points along local Z)
+	local ringRot = CFrame.Angles(0, math.pi / 2, 0)
 	makePart({
 		name = "BullseyeOuter",
 		size = Vector3.new(0.25, 5.2, 5.2),
-		cframe = CFrame.new(targetPos.X - 0.4, 6.2, targetPos.Z),
+		cframe = stationCF * CFrame.new(0, 4.2, -0.4) * ringRot,
 		color = C.FiestaRed,
 		material = Enum.Material.SmoothPlastic,
 		shape = Enum.PartType.Cylinder,
@@ -3253,7 +3261,7 @@ local function buildTrainingCorner(root: Folder)
 	makePart({
 		name = "BullseyeMid",
 		size = Vector3.new(0.3, 3.4, 3.4),
-		cframe = CFrame.new(targetPos.X - 0.44, 6.2, targetPos.Z),
+		cframe = stationCF * CFrame.new(0, 4.2, -0.44) * ringRot,
 		color = C.White,
 		material = Enum.Material.SmoothPlastic,
 		shape = Enum.PartType.Cylinder,
@@ -3263,7 +3271,7 @@ local function buildTrainingCorner(root: Folder)
 	makePart({
 		name = "BullseyeCore",
 		size = Vector3.new(0.35, 1.7, 1.7),
-		cframe = CFrame.new(targetPos.X - 0.48, 6.2, targetPos.Z),
+		cframe = stationCF * CFrame.new(0, 4.2, -0.48) * ringRot,
 		color = C.SunYellow,
 		material = Enum.Material.Neon,
 		shape = Enum.PartType.Cylinder,
@@ -3273,7 +3281,7 @@ local function buildTrainingCorner(root: Folder)
 	trainingTargetRing = makePart({
 		name = "AnimatedTargetRing",
 		size = Vector3.new(0.18, 5.8, 5.8),
-		cframe = CFrame.new(targetPos.X - 0.52, 6.2, targetPos.Z),
+		cframe = stationCF * CFrame.new(0, 4.2, -0.52) * ringRot,
 		color = C.SkyBlue,
 		material = Enum.Material.Neon,
 		transparency = 0.3,
@@ -3282,25 +3290,28 @@ local function buildTrainingCorner(root: Folder)
 		parent = folder,
 	})
 
-	-- Crisp SurfaceGui sign mounted above the target board
+	-- Compact SurfaceGui sign mounted directly above the target board (no tall floating BillboardGui)
 	local signBoard = makePart({
 		name = "TrainingSignBoard",
-		size = Vector3.new(0.4, 2.0, 8.2),
-		cframe = CFrame.new(targetPos.X, 10.6, targetPos.Z),
+		size = Vector3.new(8.2, 2.0, 0.4),
+		cframe = stationCF * CFrame.new(0, 8.6, 0),
 		color = C.SkyBlue,
 		material = Enum.Material.SmoothPlastic,
 		canCollide = false,
 		parent = folder,
 	})
-	createFasciaSurfaceGui(signBoard, Enum.NormalId.Left, "TSINELAS TARGET BOARD", "+THROW POWER!", C.SkyBlue)
+	createFasciaSurfaceGui(signBoard, Enum.NormalId.Front, "TRAINING CORNER", "+THROW POWER! STEP ON PAD", C.SkyBlue)
 
+	local padCF = stationCF * CFrame.new(0, 0.3, -laneLen)
 	local pad = createEntryPad(
 		folder,
 		"EntryPad",
 		geo.PadPos,
 		C.SkyBlue,
 		"TRAINING CORNER",
-		"STEP TO TRAIN POWER!"
+		"STEP TO TRAIN POWER!",
+		padCF,
+		true
 	)
 	pad:SetAttribute("PadType", "Training")
 end

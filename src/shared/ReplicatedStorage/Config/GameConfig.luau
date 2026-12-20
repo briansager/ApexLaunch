@@ -246,9 +246,9 @@ GameConfig.ZoneGeometry = {
 		PlayerPos = Vector3.new(0, 5, 59),
 	},
 	TrainingCorner = {
-		PadPos = Vector3.new(34, 2.3, 18),
-		StandPos = Vector3.new(38, 5, 18),
-		TargetPos = Vector3.new(54, 2, 18),
+		PadPos = Vector3.new(34, 2.3, 34),
+		StandPos = Vector3.new(38, 5, 35.5),
+		TargetPos = Vector3.new(53, 2, 41.5),
 		AutoGainPerThrow = 5,
 		BonusTapGain = 15,
 		AutoIntervalSeconds = 1.2,
