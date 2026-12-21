@@ -15,6 +15,8 @@ local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -2987,6 +2989,205 @@ end)
 	if localPlayer.Character then
 		task.spawn(alignSpawnCameraToBoulevard, localPlayer.Character)
 	end
+
+	-- =========================================================================
+	-- GATE TELEPORTER PAD WIRING & GOLDEN TELEPORT FLASH OVERLAY
+	-- =========================================================================
+	local oldFlash = playerGui:FindFirstChild("FiestaTeleportFlash")
+	if oldFlash then
+		oldFlash:Destroy()
+	end
+	local teleportFlashGui = Instance.new("ScreenGui")
+	teleportFlashGui.Name = "FiestaTeleportFlash"
+	teleportFlashGui.ResetOnSpawn = false
+	teleportFlashGui.IgnoreGuiInset = true
+	teleportFlashGui.DisplayOrder = 50
+	teleportFlashGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	teleportFlashGui.Parent = playerGui
+
+	local teleportFlashFrame = Instance.new("Frame")
+	teleportFlashFrame.Name = "GoldFlashOverlay"
+	teleportFlashFrame.Size = UDim2.fromScale(1, 1)
+	teleportFlashFrame.BackgroundColor3 = GameConfig.Colors.SunYellow
+	teleportFlashFrame.BackgroundTransparency = 1
+	teleportFlashFrame.BorderSizePixel = 0
+	teleportFlashFrame.Visible = false
+	teleportFlashFrame.Parent = teleportFlashGui
+
+	local activeFlashTween: Tween? = nil
+	local function playGoldenTeleportFlash()
+		if activeFlashTween then
+			activeFlashTween:Cancel()
+			activeFlashTween = nil
+		end
+		teleportFlashFrame.Visible = true
+		teleportFlashFrame.BackgroundTransparency = 0.2
+		local tween = TweenService:Create(
+			teleportFlashFrame,
+			TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ BackgroundTransparency = 1 }
+		)
+		activeFlashTween = tween
+		tween.Completed:Connect(function(playbackState: Enum.PlaybackState)
+			if playbackState == Enum.PlaybackState.Completed and activeFlashTween == tween then
+				teleportFlashFrame.Visible = false
+				activeFlashTween = nil
+			end
+		end)
+		tween:Play()
+	end
+
+	local TELEPORT_DEBOUNCE_SEC = 1.5
+	local lastTeleporterWarpAt = 0
+
+	local function warpToArena()
+		local now = os.clock()
+		if (now - lastTeleporterWarpAt) < TELEPORT_DEBOUNCE_SEC then
+			return
+		end
+		lastTeleporterWarpAt = now
+
+		leaveOpenRange()
+		if inTraining then
+			exitTraining()
+		end
+		if activeGame then
+			exitMinigame()
+		end
+		resetCharacterPose(localPlayer.Character)
+
+		local _, hum, hrp = getCharParts()
+		if not hrp then
+			return
+		end
+
+		local warpCF = GameConfig.Environment.ArenaWarpCFrame
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.CFrame = warpCF
+
+		local camera = Workspace.CurrentCamera
+		if camera and hum then
+			local pos = warpCF.Position
+			local forward = warpCF.LookVector
+			local camPos = pos - forward * 14 + Vector3.new(0, 5.5, 0)
+			frameInitialThirdPersonCamera(
+				camera,
+				hum,
+				Vector3.zero,
+				CFrame.lookAt(camPos, pos + forward * 12 + Vector3.new(0, 1.5, 0))
+			)
+		end
+
+		playGoldenTeleportFlash()
+		spawnAirRing(warpCF.Position, GameConfig.Colors.SunYellow, 2.5, 14, 0.42)
+		hud:showToast("Warped to Fiesta Arena!", GameConfig.Colors.SunYellow)
+	end
+
+	local wiredTeleporterPads: { [BasePart]: boolean } = {}
+	local wiredTeleporterPrompts: { [ProximityPrompt]: boolean } = {}
+
+	local function isLotTeleporterModel(inst: Instance): boolean
+		if inst:GetAttribute("IsLotTeleporter") == true then
+			return true
+		end
+		if inst:IsA("Model") and string.match(inst.Name, "^LotTeleporter_%d+$") ~= nil then
+			return true
+		end
+		return false
+	end
+
+	local function isDescendantOfLotTeleporter(inst: Instance): boolean
+		local current: Instance? = inst.Parent
+		while current and current ~= Workspace do
+			if isLotTeleporterModel(current) then
+				return true
+			end
+			current = current.Parent
+		end
+		return false
+	end
+
+	local function wireTeleporterPad(pad: BasePart)
+		if wiredTeleporterPads[pad] then
+			return
+		end
+		wiredTeleporterPads[pad] = true
+		pad.Touched:Connect(function(hit: BasePart)
+			local char = localPlayer.Character
+			if not char or not hit:IsDescendantOf(char) then
+				return
+			end
+			warpToArena()
+		end)
+		pad.Destroying:Connect(function()
+			wiredTeleporterPads[pad] = nil
+		end)
+	end
+
+	local function wireTeleporterPrompt(prompt: ProximityPrompt)
+		if wiredTeleporterPrompts[prompt] then
+			return
+		end
+		wiredTeleporterPrompts[prompt] = true
+		prompt.Triggered:Connect(function(triggeringPlayer: Player)
+			if triggeringPlayer ~= localPlayer then
+				return
+			end
+			warpToArena()
+		end)
+		prompt.Destroying:Connect(function()
+			wiredTeleporterPrompts[prompt] = nil
+		end)
+	end
+
+	local function tryWireTeleporterInstance(inst: Instance)
+		if isLotTeleporterModel(inst) then
+			for _, desc in ipairs(inst:GetDescendants()) do
+				if desc:IsA("BasePart") and desc.Name == "TeleporterPad" then
+					wireTeleporterPad(desc)
+				elseif desc:IsA("ProximityPrompt") and desc.Name == "TeleporterPrompt" then
+					wireTeleporterPrompt(desc)
+				end
+			end
+		elseif inst:IsA("BasePart") and inst.Name == "TeleporterPad" and isDescendantOfLotTeleporter(inst) then
+			wireTeleporterPad(inst)
+		elseif inst:IsA("ProximityPrompt") and inst.Name == "TeleporterPrompt" and isDescendantOfLotTeleporter(inst) then
+			wireTeleporterPrompt(inst)
+		end
+	end
+
+	for _, desc in ipairs(Workspace:GetDescendants()) do
+		tryWireTeleporterInstance(desc)
+	end
+	Workspace.DescendantAdded:Connect(tryWireTeleporterInstance)
+
+	-- =========================================================================
+	-- LOOPED FIESTA BACKGROUND MUSIC & MUTE TOGGLE WIRING
+	-- =========================================================================
+	local existingMusic = SoundService:FindFirstChild("FiestaBgMusic")
+	local bgMusic: Sound
+	if existingMusic and existingMusic:IsA("Sound") then
+		bgMusic = existingMusic
+	else
+		if existingMusic then
+			existingMusic:Destroy()
+		end
+		bgMusic = Instance.new("Sound")
+		bgMusic.Name = "FiestaBgMusic"
+		bgMusic.Parent = SoundService
+	end
+	bgMusic.Looped = true
+	bgMusic.SoundId = GameConfig.Audio.DefaultMusicId
+	bgMusic.Volume = GameConfig.Audio.DefaultVolume
+	if not bgMusic.IsPlaying then
+		bgMusic:Play()
+	end
+
+	FiestaHUD.setMusicToggleHandler(function(muted: boolean)
+		bgMusic.Volume = if muted then 0 else GameConfig.Audio.DefaultVolume
+	end)
+	FiestaHUD.setMusicMuted(false)
 
 	RunService.RenderStepped:Connect(function(dt: number)
 		local clampedDt = math.min(dt, 0.05)

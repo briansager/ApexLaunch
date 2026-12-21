@@ -450,6 +450,61 @@ local function createEntryPad(
 	return pad
 end
 
+local function buildOverheadSignArch(
+	parent: Instance,
+	archName: string,
+	archCF: CFrame,
+	spanWidth: number,
+	signHeightAboveFloor: number,
+	titleText: string,
+	subText: string,
+	accentColor: Color3
+): Part
+	local halfSpan = spanWidth * 0.5
+	local postHeight = signHeightAboveFloor + 0.6
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({
+			name = archName .. (if side < 0 then "_PostL" else "_PostR"),
+			size = Vector3.new(1.1, postHeight, 1.1),
+			cframe = archCF * CFrame.new(side * halfSpan, postHeight * 0.5, 0),
+			color = C.WarmWood,
+			material = Enum.Material.Wood,
+			parent = parent,
+		})
+		makePart({
+			name = archName .. (if side < 0 then "_LanternL" else "_LanternR"),
+			size = Vector3.new(1.6, 1.6, 1.6),
+			cframe = archCF * CFrame.new(side * halfSpan, postHeight + 0.8, 0),
+			color = C.SunYellow,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			canCollide = false,
+			parent = parent,
+		})
+	end
+	makePart({
+		name = archName .. "_Crossbeam",
+		size = Vector3.new(spanWidth + 1.8, 1.1, 1.1),
+		cframe = archCF * CFrame.new(0, signHeightAboveFloor - 1.5, 0),
+		color = C.WarmWood,
+		material = Enum.Material.Wood,
+		canCollide = false,
+		parent = parent,
+	})
+	local signBoard = makePart({
+		name = archName .. "_SignBoard",
+		size = Vector3.new(math.min(spanWidth - 0.8, 16.0), 2.8, 0.5),
+		cframe = archCF * CFrame.new(0, signHeightAboveFloor, 0),
+		color = accentColor,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = parent,
+	})
+	createFasciaSurfaceGui(signBoard, Enum.NormalId.Front, titleText, subText, accentColor)
+	createFasciaSurfaceGui(signBoard, Enum.NormalId.Back, titleText, subText, accentColor)
+	return signBoard
+end
+
 -- ============================================================================
 -- 1. SPACIOUS CENTRAL COVERED BASKETBALL COURT (MAIN ARENA) & STREETS
 -- ============================================================================
@@ -780,39 +835,6 @@ local function buildCoveredCourtAndGround(root: Folder)
 		parent = plazaFolder,
 	})
 	heroPulseRing = pulseRing
-
-	local walkCue = Instance.new("BillboardGui")
-	walkCue.Name = "HeroWalkCue"
-	walkCue.Size = UDim2.fromOffset(162, 34)
-	walkCue.StudsOffset = Vector3.new(0, 2.3, 0)
-	walkCue.AlwaysOnTop = false
-	walkCue.MaxDistance = 42
-	walkCue.Parent = pulseRing
-
-	local walkCard = Instance.new("Frame")
-	walkCard.Size = UDim2.fromScale(1, 1)
-	walkCard.BackgroundColor3 = C.SunYellow
-	walkCard.BorderSizePixel = 0
-	walkCard.Parent = walkCue
-
-	local walkCorner = Instance.new("UICorner")
-	walkCorner.CornerRadius = UDim.new(0, 10)
-	walkCorner.Parent = walkCard
-
-	local walkStroke = Instance.new("UIStroke")
-	walkStroke.Color = C.DarkOutline
-	walkStroke.Thickness = 2.5
-	walkStroke.Parent = walkCard
-
-	local walkLbl = Instance.new("TextLabel")
-	walkLbl.BackgroundTransparency = 1
-	walkLbl.Position = UDim2.fromOffset(6, 3)
-	walkLbl.Size = UDim2.new(1, -12, 1, -6)
-	walkLbl.Font = Enum.Font.FredokaOne
-	walkLbl.Text = "Walk here to play!"
-	walkLbl.TextColor3 = C.DarkOutline
-	walkLbl.TextScaled = true
-	walkLbl.Parent = walkCard
 
 	-- 8 Steel Truss Roof Pillars & High Open-Air Striped Canopy Roof
 	local pillarXs = { -38, -14, 14, 38 }
@@ -2116,17 +2138,29 @@ local function buildSariSariStore(root: Folder)
 			parent = shopFolder,
 		})
 	end
-	-- Crisp SurfaceGui sign mounted flush on the front lip of the awning (never floating)
+	-- High overhead SurfaceGui sign mounted on twin roof-post extensions (Y = FloorTopY + 16.0 = 18.0)
+	for _, xOff in ipairs({ -6.8, 6.8 }) do
+		makePart({
+			name = "StoreSignPost",
+			size = Vector3.new(0.85, 6.2, 0.85),
+			cframe = shopCF * CFrame.new(xOff, 13.4, -5.2),
+			color = C.WarmWood,
+			material = Enum.Material.Wood,
+			canCollide = false,
+			parent = shopFolder,
+		})
+	end
 	local storeSign = makePart({
 		name = "StoreAwningSign",
-		size = Vector3.new(14.6, 2.1, 0.4),
-		cframe = shopCF * CFrame.new(0, 10.2, -5.35),
+		size = Vector3.new(15.2, 2.8, 0.5),
+		cframe = shopCF * CFrame.new(0, 16.0, -5.35),
 		color = C.FiestaRed,
 		material = Enum.Material.SmoothPlastic,
 		canCollide = false,
 		parent = shopFolder,
 	})
 	createFasciaSurfaceGui(storeSign, Enum.NormalId.Front, "SARI-SARI STORE", "AURAS, HATS & BOOSTS!", C.FiestaRed)
+	createFasciaSurfaceGui(storeSign, Enum.NormalId.Back, "SARI-SARI STORE", "AURAS, HATS & BOOSTS!", C.FiestaRed)
 	for i, jarColor in ipairs({ C.FiestaRed, C.SkyBlue, C.LeafGreen, C.SunYellow }) do
 		makePart({
 			name = "Garapon_" .. tostring(i),
@@ -2148,7 +2182,7 @@ local function buildSariSariStore(root: Folder)
 		0.8
 	)
 
-	-- Glowing Shop Pad aligned directly with ShopOriginCFrame right in front of the counter
+	-- Glowing Shop Pad aligned directly with ShopOriginCFrame right in front of the counter (overhead sign only)
 	local pad = createEntryPad(
 		shopFolder,
 		"ShopPad",
@@ -2156,7 +2190,8 @@ local function buildSariSariStore(root: Folder)
 		C.SunYellow,
 		"SARI-SARI STORE",
 		"RARITY AURAS, HATS & BOOSTS!",
-		padCF
+		padCF,
+		true
 	)
 	pad:SetAttribute("PadType", "Shop")
 end
@@ -2238,7 +2273,15 @@ local function buildPaloSeboBooth(root: Folder)
 
 	buildBoothBeacon(folder, base, def.accentColor, geo.PoleHeight + 3)
 
-	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
+	-- Overhead entrance arch sign at Y = FloorTopY + 16.0 = 18.0 (unobstructed ground sightlines)
+	local floorY = GameConfig.Plaza.FloorTopY
+	local paloArchCF = CFrame.lookAt(
+		Vector3.new(def.entryPadPos.X, floorY, def.entryPadPos.Z),
+		Vector3.new(0, floorY, 0)
+	)
+	buildOverheadSignArch(folder, "PaloSeboArch", paloArchCF, 14.5, 16.0, def.title, "PRESS [E] TO CLIMB!", def.accentColor)
+
+	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!", nil, true)
 	pad:SetAttribute("MinigameId", def.id)
 end
 
@@ -2332,7 +2375,15 @@ local function buildTumbangPresoBooth(root: Folder)
 
 	buildBoothBeacon(folder, geo.CanBasePos, def.accentColor, 6)
 
-	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
+	-- Overhead lane entrance arch sign at Y = FloorTopY + 16.0 = 18.0 (posts outside the 19-stud throw line)
+	local floorY = GameConfig.Plaza.FloorTopY
+	local tumbangArchCF = CFrame.lookAt(
+		Vector3.new(def.entryPadPos.X, floorY, laneZ),
+		Vector3.new(0, floorY, 0)
+	)
+	buildOverheadSignArch(folder, "TumbangPresoArch", tumbangArchCF, 22.0, 16.0, def.title, "PRESS [E] TO THROW!", def.accentColor)
+
+	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!", nil, true)
 	pad:SetAttribute("MinigameId", def.id)
 end
 
@@ -2470,7 +2521,15 @@ local function buildLuksongTinikBooth(root: Folder)
 
 	buildBoothBeacon(folder, Vector3.new(geo.BarX, 2, lz), def.accentColor, 14)
 
-	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
+	-- Overhead entrance arch sign at Y = FloorTopY + 16.0 = 18.0 (clear of jump lane & hurdle bar)
+	local floorY = GameConfig.Plaza.FloorTopY
+	local luksongArchCF = CFrame.lookAt(
+		Vector3.new(def.entryPadPos.X, floorY, def.entryPadPos.Z),
+		Vector3.new(0, floorY, 0)
+	)
+	buildOverheadSignArch(folder, "LuksongTinikArch", luksongArchCF, 14.5, 16.0, def.title, "PRESS [E] TO JUMP!", def.accentColor)
+
+	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!", nil, true)
 	pad:SetAttribute("MinigameId", def.id)
 end
 
@@ -2513,6 +2572,18 @@ local function buildHampasPalayokBooth(root: Folder)
 		material = Enum.Material.Wood,
 		parent = folder,
 	})
+	-- High overhead SurfaceGui sign mounted on ArchCrossbar (Y = FloorTopY + 17.8 = 19.8)
+	local palayokSign = makePart({
+		name = "HampasPalayokOverheadSign",
+		size = Vector3.new(16.0, 2.8, 0.5),
+		cframe = archCF * CFrame.new(0, geo.ArchHeight - 0.2, -0.85),
+		color = def.accentColor,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = folder,
+	})
+	createFasciaSurfaceGui(palayokSign, Enum.NormalId.Front, def.title, "PRESS [E] TO SWING!", def.accentColor)
+	createFasciaSurfaceGui(palayokSign, Enum.NormalId.Back, def.title, "PRESS [E] TO SWING!", def.accentColor)
 
 	-- Clear glowing target zone behind the swinging clay pot
 	makePart({
@@ -2559,7 +2630,7 @@ local function buildHampasPalayokBooth(root: Folder)
 
 	buildBoothBeacon(folder, center, def.accentColor, geo.ArchHeight + 2)
 
-	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!")
+	local pad = createEntryPad(folder, "EntryPad", def.entryPadPos, def.accentColor, def.title, "PRESS [E] TO PLAY!", nil, true)
 	pad:SetAttribute("MinigameId", def.id)
 end
 
@@ -3112,7 +3183,7 @@ local function buildGachaStation(root: Folder)
 		parent = folder,
 	})
 
-	-- Crisp SurfaceGui sign mounted on the arch crossbar facing EntryPad (-Z)
+	-- Crisp overhead SurfaceGui sign mounted on the arch crossbar facing EntryPad (-Z) at Y = FloorTopY + 16.6 = 18.6
 	local signBoard = makePart({
 		name = "GachaSignBoard",
 		size = Vector3.new(13.2, 2.5, 0.45),
@@ -3123,6 +3194,7 @@ local function buildGachaStation(root: Folder)
 		parent = folder,
 	})
 	createFasciaSurfaceGui(signBoard, Enum.NormalId.Front, "GACHA PALAYOK", "SMASH FOR RARITY TROPHIES!", GameConfig.Rarities.Epic.color)
+	createFasciaSurfaceGui(signBoard, Enum.NormalId.Back, "GACHA PALAYOK", "SMASH FOR RARITY TROPHIES!", GameConfig.Rarities.Epic.color)
 
 	-- Hanging oversized colorful Gacha Palayok crate
 	makePart({
@@ -3172,7 +3244,9 @@ local function buildGachaStation(root: Folder)
 		geo.PadPos,
 		GameConfig.Rarities.Epic.color,
 		"GACHA PALAYOK",
-		"PRESS [E] TO SMASH!"
+		"PRESS [E] TO SMASH!",
+		nil,
+		true
 	)
 	pad:SetAttribute("PadType", "Gacha")
 end
@@ -4130,61 +4204,196 @@ local function buildResidentialLots(root: Folder)
 			})
 		end
 
-		-- Street-facing Owner Nameplate mounted on a wooden sign board beside the front-left gate pillar
+		-- Floating Avatar Portrait Pillar beside the front-left gate pillar (replaces wooden lot signboard)
+		local avatarStand = Instance.new("Model")
+		avatarStand.Name = "AvatarBustStand"
+		avatarStand:SetAttribute("LotId", lot.id)
+		avatarStand:SetAttribute("OwnerUserId", 0)
+		avatarStand.Parent = lotFolder
+
+		local standCF = lotCF * CFrame.new(-16.5, 0, -(lotD * 0.5 + 0.6))
 		makePart({
-			name = "OwnerSignPost",
-			size = Vector3.new(0.65, 5.4, 0.65),
-			cframe = lotCF * CFrame.new(-16.5, 2.9, -(lotD * 0.5 + 0.85)),
-			color = C.WarmWood,
-			material = Enum.Material.Wood,
-			parent = lotFolder,
+			name = "StandBase",
+			size = Vector3.new(4.6, 0.7, 2.2),
+			cframe = standCF * CFrame.new(0, 0.55, 0),
+			color = Color3.fromRGB(238, 226, 202),
+			material = Enum.Material.Concrete,
+			parent = avatarStand,
 		})
-		local signBoard = makePart({
-			name = "OwnerNameplate",
-			size = Vector3.new(10.6, 3.2, 0.45),
-			cframe = lotCF * CFrame.new(-16.5, 5.6, -(lotD * 0.5 + 0.85)),
+		makePart({
+			name = "StandPillar",
+			size = Vector3.new(2.2, 4.4, 1.4),
+			cframe = standCF * CFrame.new(0, 3.0, 0),
 			color = C.CourtBlue,
+			material = Enum.Material.Concrete,
+			parent = avatarStand,
+		})
+		makePart({
+			name = "PortraitFrame",
+			size = Vector3.new(5.6, 5.6, 0.65),
+			cframe = standCF * CFrame.new(0, 8.0, 0),
+			color = C.SunYellow,
+			material = Enum.Material.SmoothPlastic,
+			parent = avatarStand,
+		})
+		local portraitScreen = makePart({
+			name = "PortraitScreen",
+			size = Vector3.new(5.0, 5.0, 0.35),
+			cframe = standCF * CFrame.new(0, 8.0, -0.25),
+			color = Color3.fromRGB(28, 38, 66),
 			material = Enum.Material.SmoothPlastic,
 			canCollide = false,
-			parent = lotFolder,
+			parent = avatarStand,
 		})
-		local signGui = Instance.new("SurfaceGui")
-		signGui.Name = "OwnerSignGui"
-		signGui.Face = Enum.NormalId.Front
-		signGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		signGui.PixelsPerStud = 36
-		signGui.LightInfluence = 0
-		signGui.Parent = signBoard
+		avatarStand.PrimaryPart = portraitScreen
 
-		local signFrame = Instance.new("Frame")
-		signFrame.Size = UDim2.fromScale(1, 1)
-		signFrame.BackgroundColor3 = Color3.fromRGB(28, 38, 66)
-		signFrame.BorderSizePixel = 0
-		signFrame.Parent = signGui
+		local avatarGui = Instance.new("SurfaceGui")
+		avatarGui.Name = "AvatarSurfaceGui"
+		avatarGui.Face = Enum.NormalId.Front
+		avatarGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		avatarGui.PixelsPerStud = 40
+		avatarGui.LightInfluence = 0
+		avatarGui.Parent = portraitScreen
 
-		local signName = Instance.new("TextLabel")
-		signName.Name = "NameLabel"
-		signName.BackgroundTransparency = 1
-		signName.Size = UDim2.new(1, -12, 0.56, 0)
-		signName.Position = UDim2.fromOffset(6, 4)
-		signName.Font = Enum.Font.FredokaOne
-		signName.TextScaled = true
-		signName.TextColor3 = C.SunYellow
-		signName.Text = lot.label .. " · Unclaimed"
-		signName.Parent = signFrame
-		addTextStroke(signName, 2)
+		local avatarImage = Instance.new("ImageLabel")
+		avatarImage.Name = "AvatarImage"
+		avatarImage.BackgroundTransparency = 1
+		avatarImage.Size = UDim2.fromScale(0.92, 0.92)
+		avatarImage.Position = UDim2.fromScale(0.04, 0.04)
+		avatarImage.Image = ""
+		avatarImage.ScaleType = Enum.ScaleType.Fit
+		avatarImage.Visible = false
+		avatarImage.ZIndex = 2
+		avatarImage.Parent = avatarGui
 
-		local signSub = Instance.new("TextLabel")
-		signSub.Name = "SubLabel"
-		signSub.BackgroundTransparency = 1
-		signSub.Size = UDim2.new(1, -12, 0.36, 0)
-		signSub.Position = UDim2.new(0, 6, 0.58, 0)
-		signSub.Font = Enum.Font.Cartoon
-		signSub.TextScaled = true
-		signSub.TextColor3 = C.White
-		signSub.Text = "Auto-claimed on join · Php 0/min"
-		signSub.Parent = signFrame
-		addTextStroke(signSub, 1.5)
+		local avatarCorner = Instance.new("UICorner")
+		avatarCorner.CornerRadius = UDim.new(0, 14)
+		avatarCorner.Parent = avatarImage
+
+		local lotBadge = Instance.new("TextLabel")
+		lotBadge.Name = "LotBadgeLabel"
+		lotBadge.BackgroundColor3 = C.CourtBlue
+		lotBadge.BackgroundTransparency = 0.12
+		lotBadge.BorderSizePixel = 0
+		lotBadge.Size = UDim2.fromScale(0.86, 0.36)
+		lotBadge.Position = UDim2.fromScale(0.07, 0.32)
+		lotBadge.Font = Enum.Font.FredokaOne
+		lotBadge.TextScaled = true
+		lotBadge.TextColor3 = C.SunYellow
+		lotBadge.Text = lot.label
+		lotBadge.Visible = true
+		lotBadge.ZIndex = 3
+		lotBadge.Parent = avatarGui
+		addTextStroke(lotBadge, 2)
+
+		local badgeCorner = Instance.new("UICorner")
+		badgeCorner.CornerRadius = UDim.new(0, 10)
+		badgeCorner.Parent = lotBadge
+
+		-- Glowing Gate Teleporter Pad (LotTeleporter_1..6) right outside the front gate on the sidewalk edge
+		local tpModel = Instance.new("Model")
+		tpModel.Name = string.format("LotTeleporter_%d", lot.id)
+		tpModel:SetAttribute("IsLotTeleporter", true)
+		tpModel:SetAttribute("LotId", lot.id)
+		tpModel.Parent = lotFolder
+
+		local tpPos = lot.teleporterPos
+		local tpCF = CFrame.new(tpPos) * lotCF.Rotation
+		local tpPad = makePart({
+			name = "TeleporterPad",
+			size = Vector3.new(0.45, 7.2, 7.2),
+			cframe = tpCF * CFrame.Angles(0, 0, math.pi / 2),
+			color = Color3.fromRGB(45, 226, 255),
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = tpModel,
+		})
+		tpModel.PrimaryPart = tpPad
+
+		makePart({
+			name = "TeleporterInnerDisc",
+			size = Vector3.new(0.48, 5.2, 5.2),
+			cframe = tpCF * CFrame.new(0, 0.04, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			color = C.SunYellow,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = tpModel,
+		})
+		makePart({
+			name = "TeleporterRing",
+			size = Vector3.new(0.22, 7.6, 7.6),
+			cframe = tpCF * CFrame.new(0, 1.15, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			color = C.SkyBlue,
+			material = Enum.Material.Neon,
+			transparency = 0.35,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = tpModel,
+		})
+		makePart({
+			name = "TeleporterChevronL",
+			size = Vector3.new(0.28, 1.35, 0.28),
+			cframe = tpCF * CFrame.new(-0.42, 2.3, 0) * CFrame.Angles(0, 0, math.rad(-35)),
+			color = C.SunYellow,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			parent = tpModel,
+		})
+		makePart({
+			name = "TeleporterChevronR",
+			size = Vector3.new(0.28, 1.35, 0.28),
+			cframe = tpCF * CFrame.new(0.42, 2.3, 0) * CFrame.Angles(0, 0, math.rad(35)),
+			color = C.SunYellow,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			parent = tpModel,
+		})
+
+		local tpBillboard = Instance.new("BillboardGui")
+		tpBillboard.Name = "TeleporterBillboard"
+		tpBillboard.Size = UDim2.fromOffset(128, 32)
+		tpBillboard.StudsOffset = Vector3.new(0, 4.0, 0)
+		tpBillboard.AlwaysOnTop = false
+		tpBillboard.MaxDistance = 65
+		tpBillboard.Parent = tpPad
+
+		local tpCard = Instance.new("Frame")
+		tpCard.Size = UDim2.fromScale(1, 1)
+		tpCard.BackgroundColor3 = Color3.fromRGB(16, 148, 196)
+		tpCard.BorderSizePixel = 0
+		tpCard.Parent = tpBillboard
+
+		local tpCorner = Instance.new("UICorner")
+		tpCorner.CornerRadius = UDim.new(0, 10)
+		tpCorner.Parent = tpCard
+
+		local tpStroke = Instance.new("UIStroke")
+		tpStroke.Color = C.SunYellow
+		tpStroke.Thickness = 2
+		tpStroke.Parent = tpCard
+
+		local tpLbl = Instance.new("TextLabel")
+		tpLbl.BackgroundTransparency = 1
+		tpLbl.Size = UDim2.new(1, -8, 1, -4)
+		tpLbl.Position = UDim2.fromOffset(4, 2)
+		tpLbl.Font = Enum.Font.FredokaOne
+		tpLbl.Text = "TO ARENA"
+		tpLbl.TextColor3 = C.White
+		tpLbl.TextScaled = true
+		tpLbl.Parent = tpCard
+		addTextStroke(tpLbl, 1.5)
+
+		local tpPrompt = Instance.new("ProximityPrompt")
+		tpPrompt.Name = "TeleporterPrompt"
+		tpPrompt.ActionText = "TELEPORT TO ARENA! [E]"
+		tpPrompt.ObjectText = "Covered Court & Range"
+		tpPrompt.KeyboardKeyCode = Enum.KeyCode.E
+		tpPrompt.MaxActivationDistance = 12
+		tpPrompt.HoldDuration = 0
+		tpPrompt.RequiresLineOfSight = false
+		tpPrompt.Parent = tpPad
 
 		-- HouseModel container pre-populated with a visible Stage 1 Bahay Kubo at startup (deep in 76x84 lot)
 		local houseModel = Instance.new("Model")
@@ -4653,15 +4862,15 @@ local function buildOpenFiestaRange(root: Folder)
 			parent = rangeFolder,
 		})
 
-		-- Bilateral distance marker signs (40m, 80m, 125m, 170m, 220m)
+		-- Bilateral distance marker signs (40m, 80m, 125m, 170m, 220m) mounted high overhead (Y = baseY + 14.5 = 16.5)
 		local distText = tostring(zone.maxDist) .. "m"
 		local subText = string.upper(zone.name) .. " · Php " .. tostring(zone.phpReward)
 		for _, side in ipairs({ -1, 1 }) do
 			local mx = side * (width * 0.5 + 3.5)
 			makePart({
 				name = string.format("DistPost_%d_%s", zone.id, if side < 0 then "W" else "E"),
-				size = Vector3.new(0.8, 10, 0.8),
-				cframe = CFrame.new(mx, baseY + 5, zEnd),
+				size = Vector3.new(0.8, 15, 0.8),
+				cframe = CFrame.new(mx, baseY + 7.5, zEnd),
 				color = C.WarmWood,
 				material = Enum.Material.Wood,
 				parent = rangeFolder,
@@ -4669,7 +4878,7 @@ local function buildOpenFiestaRange(root: Folder)
 			local markerSign = makePart({
 				name = string.format("DistMarker_%dm_%s", zone.maxDist, if side < 0 then "W" else "E"),
 				size = Vector3.new(12, 4.2, 0.5),
-				cframe = CFrame.new(mx, baseY + 9.2, zEnd),
+				cframe = CFrame.new(mx, baseY + 14.5, zEnd),
 				color = zone.color,
 				material = Enum.Material.SmoothPlastic,
 				canCollide = false,
@@ -4834,6 +5043,16 @@ local function verifyWorldAssets(root: Folder): boolean
 				allCorePresent = false
 				warn(string.format("[BarangayBuilder] Startup audit: Lot_%d HouseModel has only %d visible anchored parts", i, visibleParts))
 			end
+			if lot then
+				if not lot:FindFirstChild("AvatarBustStand") then
+					allCorePresent = false
+					warn(string.format("[BarangayBuilder] Startup audit: Lot_%d missing AvatarBustStand", i))
+				end
+				if not lot:FindFirstChild(string.format("LotTeleporter_%d", i)) then
+					allCorePresent = false
+					warn(string.format("[BarangayBuilder] Startup audit: Lot_%d missing LotTeleporter_%d", i, i))
+				end
+			end
 		end
 	end
 
@@ -4888,6 +5107,21 @@ local function verifyWorldAssets(root: Folder): boolean
 		)
 	)
 	return allCorePresent
+end
+
+local function ensureAssetsFolders()
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	if not assets then
+		assets = Instance.new("Folder")
+		assets.Name = "Assets"
+		assets.Parent = ReplicatedStorage
+	end
+	local trophies = assets:FindFirstChild("Trophies")
+	if not trophies then
+		trophies = Instance.new("Folder")
+		trophies.Name = "Trophies"
+		trophies.Parent = assets
+	end
 end
 
 local function ensureRemotes()
@@ -4962,6 +5196,7 @@ for _, oldName in ipairs({ "BarangayWorld", "ApexLaunchWorld" }) do
 end
 
 ensureRemotes()
+ensureAssetsFolders()
 
 local worldRoot = Instance.new("Folder")
 worldRoot.Name = "BarangayWorld"

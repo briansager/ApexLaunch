@@ -6,6 +6,8 @@
 	Sari-Sari Store items, and the 4 traditional Filipino minigame zones.
 ]=]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 export type MinigameId = "PaloSebo" | "TumbangPreso" | "LuksongTinik" | "HampasPalayok"
 
 export type RarityTier = "Common" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Celestial"
@@ -91,6 +93,17 @@ export type TrophyVariantDef = {
 	color: Color3,
 }
 
+export type TrophyPartSpec = {
+	name: string,
+	shape: "Block" | "Ball" | "Cylinder" | "Wedge",
+	size: Vector3,
+	offset: CFrame,
+	color: Color3,
+	material: Enum.Material,
+	transparency: number?,
+	neon: boolean?,
+}
+
 export type TrophyDef = {
 	id: TrophyId,
 	name: string,
@@ -100,6 +113,7 @@ export type TrophyDef = {
 	silhouette: string,
 	primaryColor: Color3,
 	accentColor: Color3,
+	modelParts: { TrophyPartSpec },
 }
 
 export type TrophySetDef = {
@@ -118,6 +132,8 @@ export type ResidentialLotDef = {
 	spawnCFrame: CFrame,
 	homeReturnCFrame: CFrame,
 	trainerPos: Vector3,
+	teleporterPos: Vector3,
+	arenaWarpCFrame: CFrame,
 }
 
 export type OpenRangeZoneDef = {
@@ -251,6 +267,18 @@ GameConfig.Environment = {
 	RiverWidth = 34,
 	BridgeCenterX = 0,
 	LookoutPos = Vector3.new(0, 2, -156),
+	ArenaWarpCFrame = CFrame.lookAt(Vector3.new(0, 5.2, 54), Vector3.new(0, 5.2, 0)),
+}
+
+-- Fiesta background music catalog
+GameConfig.Audio = {
+	DefaultMusicId = "rbxassetid://9046863253",
+	MusicTracks = {
+		"rbxassetid://9046863253",
+		"rbxassetid://1837324500",
+		"rbxassetid://1843404009",
+	},
+	DefaultVolume = 0.22,
 }
 
 -- Canonical geometry constants shared by BarangayBuilder & FiestaController
@@ -598,6 +626,72 @@ GameConfig.Trophies = {
 		silhouette = "Sipa",
 		primaryColor = Color3.fromRGB(163, 190, 76),
 		accentColor = Color3.fromRGB(239, 68, 68),
+		modelParts = {
+			{
+				name = "LeadWasher",
+				shape = "Cylinder",
+				size = Vector3.new(0.28, 1.1, 1.1),
+				offset = CFrame.new(0, 0.14, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(175, 182, 190),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "BambooRing",
+				shape = "Cylinder",
+				size = Vector3.new(0.22, 0.85, 0.85),
+				offset = CFrame.new(0, 0.36, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(163, 190, 76),
+				material = Enum.Material.Wood,
+			},
+			{
+				name = "Stem",
+				shape = "Cylinder",
+				size = Vector3.new(1.1, 0.28, 0.28),
+				offset = CFrame.new(0, 0.95, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(186, 206, 92),
+				material = Enum.Material.Wood,
+			},
+			{
+				name = "PlumeCenter",
+				shape = "Block",
+				size = Vector3.new(0.25, 1.2, 0.25),
+				offset = CFrame.new(0, 1.95, 0),
+				color = Color3.fromRGB(239, 68, 68),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "PlumeLeft",
+				shape = "Block",
+				size = Vector3.new(0.22, 1.15, 0.45),
+				offset = CFrame.new(-0.45, 1.85, 0) * CFrame.Angles(0, 0, math.rad(28)),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "PlumeRight",
+				shape = "Block",
+				size = Vector3.new(0.22, 1.15, 0.45),
+				offset = CFrame.new(0.45, 1.85, 0) * CFrame.Angles(0, 0, math.rad(-28)),
+				color = Color3.fromRGB(56, 189, 248),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "PlumeFront",
+				shape = "Block",
+				size = Vector3.new(0.45, 1.15, 0.22),
+				offset = CFrame.new(0, 1.85, 0.45) * CFrame.Angles(math.rad(28), 0, 0),
+				color = Color3.fromRGB(34, 197, 94),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "PlumeBack",
+				shape = "Block",
+				size = Vector3.new(0.45, 1.15, 0.22),
+				offset = CFrame.new(0, 1.85, -0.45) * CFrame.Angles(math.rad(-28), 0, 0),
+				color = Color3.fromRGB(239, 68, 68),
+				material = Enum.Material.SmoothPlastic,
+			},
+		},
 	},
 	ClayBanga = {
 		id = "ClayBanga",
@@ -608,6 +702,56 @@ GameConfig.Trophies = {
 		silhouette = "Banga",
 		primaryColor = Color3.fromRGB(194, 96, 46),
 		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = {
+			{
+				name = "BaseRing",
+				shape = "Cylinder",
+				size = Vector3.new(0.32, 1.25, 1.25),
+				offset = CFrame.new(0, 0.16, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(142, 68, 34),
+				material = Enum.Material.Slate,
+			},
+			{
+				name = "Belly",
+				shape = "Ball",
+				size = Vector3.new(2.1, 1.95, 2.1),
+				offset = CFrame.new(0, 1.15, 0),
+				color = Color3.fromRGB(194, 96, 46),
+				material = Enum.Material.Sandstone,
+			},
+			{
+				name = "GoldBand",
+				shape = "Cylinder",
+				size = Vector3.new(0.22, 2.08, 2.08),
+				offset = CFrame.new(0, 1.35, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "Neck",
+				shape = "Cylinder",
+				size = Vector3.new(0.55, 1.05, 1.05),
+				offset = CFrame.new(0, 2.15, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(182, 86, 40),
+				material = Enum.Material.Sandstone,
+			},
+			{
+				name = "LipRim",
+				shape = "Cylinder",
+				size = Vector3.new(0.22, 1.4, 1.4),
+				offset = CFrame.new(0, 2.48, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "InnerVoid",
+				shape = "Cylinder",
+				size = Vector3.new(0.18, 0.92, 0.92),
+				offset = CFrame.new(0, 2.52, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(48, 28, 18),
+				material = Enum.Material.SmoothPlastic,
+			},
+		},
 	},
 	TsinelasTrophy = {
 		id = "TsinelasTrophy",
@@ -618,6 +762,64 @@ GameConfig.Trophies = {
 		silhouette = "Tsinelas",
 		primaryColor = Color3.fromRGB(56, 189, 248),
 		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = {
+			{
+				name = "StandBase",
+				shape = "Cylinder",
+				size = Vector3.new(0.3, 1.8, 1.8),
+				offset = CFrame.new(0, 0.15, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "StandPost",
+				shape = "Cylinder",
+				size = Vector3.new(0.55, 0.42, 0.42),
+				offset = CFrame.new(0, 0.55, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(232, 184, 34),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "Sole",
+				shape = "Block",
+				size = Vector3.new(1.15, 0.34, 2.55),
+				offset = CFrame.new(0, 1.55, 0) * CFrame.Angles(math.rad(-18), 0, 0),
+				color = Color3.fromRGB(56, 189, 248),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "SoleTrim",
+				shape = "Block",
+				size = Vector3.new(1.2, 0.12, 2.6),
+				offset = CFrame.new(0, 1.38, -0.05) * CFrame.Angles(math.rad(-18), 0, 0),
+				color = Color3.fromRGB(248, 250, 252),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "StrapLeft",
+				shape = "Block",
+				size = Vector3.new(0.2, 0.22, 1.15),
+				offset = CFrame.new(-0.28, 1.85, -0.22) * CFrame.Angles(math.rad(-18), math.rad(28), math.rad(-16)),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "StrapRight",
+				shape = "Block",
+				size = Vector3.new(0.2, 0.22, 1.15),
+				offset = CFrame.new(0.28, 1.85, -0.22) * CFrame.Angles(math.rad(-18), math.rad(-28), math.rad(16)),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "ToePost",
+				shape = "Cylinder",
+				size = Vector3.new(0.42, 0.2, 0.2),
+				offset = CFrame.new(0, 1.72, -0.78) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.Metal,
+			},
+		},
 	},
 	MiniJeepney = {
 		id = "MiniJeepney",
@@ -628,6 +830,82 @@ GameConfig.Trophies = {
 		silhouette = "Jeepney",
 		primaryColor = Color3.fromRGB(239, 68, 68),
 		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = {
+			{
+				name = "WheelFL",
+				shape = "Cylinder",
+				size = Vector3.new(0.26, 0.68, 0.68),
+				offset = CFrame.new(-0.92, 0.34, -0.82),
+				color = Color3.fromRGB(38, 38, 42),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "WheelFR",
+				shape = "Cylinder",
+				size = Vector3.new(0.26, 0.68, 0.68),
+				offset = CFrame.new(0.92, 0.34, -0.82),
+				color = Color3.fromRGB(38, 38, 42),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "WheelRL",
+				shape = "Cylinder",
+				size = Vector3.new(0.26, 0.68, 0.68),
+				offset = CFrame.new(-0.92, 0.34, 0.85),
+				color = Color3.fromRGB(38, 38, 42),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "WheelRR",
+				shape = "Cylinder",
+				size = Vector3.new(0.26, 0.68, 0.68),
+				offset = CFrame.new(0.92, 0.34, 0.85),
+				color = Color3.fromRGB(38, 38, 42),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "Chassis",
+				shape = "Block",
+				size = Vector3.new(1.7, 0.95, 2.55),
+				offset = CFrame.new(0, 0.85, 0.15),
+				color = Color3.fromRGB(239, 68, 68),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "ChromeHood",
+				shape = "Block",
+				size = Vector3.new(1.45, 0.72, 0.85),
+				offset = CFrame.new(0, 0.78, -1.35),
+				color = Color3.fromRGB(225, 232, 240),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "Windshield",
+				shape = "Block",
+				size = Vector3.new(1.55, 0.55, 0.16),
+				offset = CFrame.new(0, 1.48, -0.88) * CFrame.Angles(math.rad(-14), 0, 0),
+				color = Color3.fromRGB(140, 215, 250),
+				material = Enum.Material.Glass,
+				transparency = 0.25,
+			},
+			{
+				name = "Roof",
+				shape = "Block",
+				size = Vector3.new(1.78, 0.22, 2.45),
+				offset = CFrame.new(0, 1.78, 0.22),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "Headlights",
+				shape = "Block",
+				size = Vector3.new(1.3, 0.24, 0.12),
+				offset = CFrame.new(0, 0.72, -1.8),
+				color = Color3.fromRGB(255, 246, 180),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+		},
 	},
 	GoldenSalakot = {
 		id = "GoldenSalakot",
@@ -638,6 +916,65 @@ GameConfig.Trophies = {
 		silhouette = "Salakot",
 		primaryColor = Color3.fromRGB(255, 209, 42),
 		accentColor = Color3.fromRGB(239, 68, 68),
+		modelParts = {
+			{
+				name = "StandBase",
+				shape = "Cylinder",
+				size = Vector3.new(0.28, 1.35, 1.35),
+				offset = CFrame.new(0, 0.14, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(130, 84, 44),
+				material = Enum.Material.Wood,
+			},
+			{
+				name = "StandPost",
+				shape = "Cylinder",
+				size = Vector3.new(0.85, 0.34, 0.34),
+				offset = CFrame.new(0, 0.68, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(150, 98, 52),
+				material = Enum.Material.Wood,
+			},
+			{
+				name = "BrimLower",
+				shape = "Cylinder",
+				size = Vector3.new(0.26, 2.9, 2.9),
+				offset = CFrame.new(0, 1.18, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "CrownMid",
+				shape = "Cylinder",
+				size = Vector3.new(0.42, 2.05, 2.05),
+				offset = CFrame.new(0, 1.52, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(245, 192, 32),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "RedRibbon",
+				shape = "Cylinder",
+				size = Vector3.new(0.2, 1.38, 1.38),
+				offset = CFrame.new(0, 1.82, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(239, 68, 68),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "CrownTop",
+				shape = "Ball",
+				size = Vector3.new(1.1, 0.85, 1.1),
+				offset = CFrame.new(0, 2.05, 0),
+				color = Color3.fromRGB(255, 218, 64),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "SpireFinial",
+				shape = "Cylinder",
+				size = Vector3.new(0.58, 0.24, 0.24),
+				offset = CFrame.new(0, 2.55, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(255, 238, 130),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+		},
 	},
 	GlowingParol = {
 		id = "GlowingParol",
@@ -648,6 +985,76 @@ GameConfig.Trophies = {
 		silhouette = "Parol",
 		primaryColor = Color3.fromRGB(255, 224, 90),
 		accentColor = Color3.fromRGB(56, 189, 248),
+		modelParts = {
+			{
+				name = "StandBase",
+				shape = "Cylinder",
+				size = Vector3.new(0.3, 1.4, 1.4),
+				offset = CFrame.new(0, 0.15, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(140, 92, 46),
+				material = Enum.Material.Wood,
+			},
+			{
+				name = "StandPost",
+				shape = "Cylinder",
+				size = Vector3.new(0.65, 0.24, 0.24),
+				offset = CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(163, 190, 76),
+				material = Enum.Material.Wood,
+			},
+			{
+				name = "StarCore",
+				shape = "Ball",
+				size = Vector3.new(1.15, 1.15, 0.55),
+				offset = CFrame.new(0, 1.95, 0),
+				color = Color3.fromRGB(255, 232, 110),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+			{
+				name = "StarRayVertical",
+				shape = "Block",
+				size = Vector3.new(0.52, 2.35, 0.36),
+				offset = CFrame.new(0, 1.95, 0),
+				color = Color3.fromRGB(255, 215, 65),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+			{
+				name = "StarRayDiag1",
+				shape = "Block",
+				size = Vector3.new(0.48, 2.25, 0.34),
+				offset = CFrame.new(0, 1.95, 0) * CFrame.Angles(0, 0, math.rad(60)),
+				color = Color3.fromRGB(56, 189, 248),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+			{
+				name = "StarRayDiag2",
+				shape = "Block",
+				size = Vector3.new(0.48, 2.25, 0.34),
+				offset = CFrame.new(0, 1.95, 0) * CFrame.Angles(0, 0, math.rad(-60)),
+				color = Color3.fromRGB(239, 68, 68),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+			{
+				name = "TasselLeft",
+				shape = "Block",
+				size = Vector3.new(0.22, 0.9, 0.14),
+				offset = CFrame.new(-0.55, 0.72, 0) * CFrame.Angles(0, 0, math.rad(12)),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "TasselRight",
+				shape = "Block",
+				size = Vector3.new(0.22, 0.9, 0.14),
+				offset = CFrame.new(0.55, 0.72, 0) * CFrame.Angles(0, 0, math.rad(-12)),
+				color = Color3.fromRGB(56, 189, 248),
+				material = Enum.Material.SmoothPlastic,
+			},
+		},
 	},
 	SilverCarabao = {
 		id = "SilverCarabao",
@@ -658,6 +1065,82 @@ GameConfig.Trophies = {
 		silhouette = "Carabao",
 		primaryColor = Color3.fromRGB(198, 208, 218),
 		accentColor = Color3.fromRGB(168, 85, 247),
+		modelParts = {
+			{
+				name = "Plinth",
+				shape = "Block",
+				size = Vector3.new(1.7, 0.32, 2.5),
+				offset = CFrame.new(0, 0.16, 0),
+				color = Color3.fromRGB(74, 58, 98),
+				material = Enum.Material.Marble,
+			},
+			{
+				name = "LegFL",
+				shape = "Block",
+				size = Vector3.new(0.28, 0.7, 0.28),
+				offset = CFrame.new(-0.42, 0.66, -0.68),
+				color = Color3.fromRGB(184, 194, 206),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "LegFR",
+				shape = "Block",
+				size = Vector3.new(0.28, 0.7, 0.28),
+				offset = CFrame.new(0.42, 0.66, -0.68),
+				color = Color3.fromRGB(184, 194, 206),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "LegRL",
+				shape = "Block",
+				size = Vector3.new(0.28, 0.7, 0.28),
+				offset = CFrame.new(-0.42, 0.66, 0.68),
+				color = Color3.fromRGB(184, 194, 206),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "LegRR",
+				shape = "Block",
+				size = Vector3.new(0.28, 0.7, 0.28),
+				offset = CFrame.new(0.42, 0.66, 0.68),
+				color = Color3.fromRGB(184, 194, 206),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "Body",
+				shape = "Block",
+				size = Vector3.new(1.18, 0.92, 1.92),
+				offset = CFrame.new(0, 1.32, 0),
+				color = Color3.fromRGB(208, 218, 228),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "Head",
+				shape = "Block",
+				size = Vector3.new(0.76, 0.68, 0.82),
+				offset = CFrame.new(0, 1.62, -1.18) * CFrame.Angles(math.rad(-12), 0, 0),
+				color = Color3.fromRGB(218, 226, 236),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "HornLeft",
+				shape = "Wedge",
+				size = Vector3.new(0.22, 0.85, 0.28),
+				offset = CFrame.new(-0.68, 2.02, -1.05) * CFrame.Angles(math.rad(15), math.rad(35), math.rad(42)),
+				color = Color3.fromRGB(168, 85, 247),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+			{
+				name = "HornRight",
+				shape = "Wedge",
+				size = Vector3.new(0.22, 0.85, 0.28),
+				offset = CFrame.new(0.68, 2.02, -1.05) * CFrame.Angles(math.rad(15), math.rad(-35), math.rad(-42)),
+				color = Color3.fromRGB(168, 85, 247),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+		},
 	},
 	MythicSarimanok = {
 		id = "MythicSarimanok",
@@ -668,6 +1151,82 @@ GameConfig.Trophies = {
 		silhouette = "Sarimanok",
 		primaryColor = Color3.fromRGB(244, 63, 94),
 		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = {
+			{
+				name = "Pedestal",
+				shape = "Cylinder",
+				size = Vector3.new(0.36, 1.6, 1.6),
+				offset = CFrame.new(0, 0.18, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "Legs",
+				shape = "Block",
+				size = Vector3.new(0.48, 0.62, 0.28),
+				offset = CFrame.new(0, 0.65, 0),
+				color = Color3.fromRGB(240, 190, 32),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "Body",
+				shape = "Ball",
+				size = Vector3.new(1.15, 1.05, 1.68),
+				offset = CFrame.new(0, 1.38, 0),
+				color = Color3.fromRGB(244, 63, 94),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "NeckHead",
+				shape = "Block",
+				size = Vector3.new(0.5, 0.95, 0.56),
+				offset = CFrame.new(0, 2.1, -0.68) * CFrame.Angles(math.rad(14), 0, 0),
+				color = Color3.fromRGB(244, 63, 94),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "Beak",
+				shape = "Wedge",
+				size = Vector3.new(0.24, 0.45, 0.26),
+				offset = CFrame.new(0, 2.38, -1.12) * CFrame.Angles(math.rad(-90), 0, 0),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "CrownCrest",
+				shape = "Wedge",
+				size = Vector3.new(0.2, 0.58, 0.72),
+				offset = CFrame.new(0, 2.74, -0.58),
+				color = Color3.fromRGB(255, 224, 80),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+			{
+				name = "WingLeft",
+				shape = "Wedge",
+				size = Vector3.new(0.24, 1.25, 1.35),
+				offset = CFrame.new(-0.92, 1.68, 0.08) * CFrame.Angles(0, 0, math.rad(34)),
+				color = Color3.fromRGB(56, 189, 248),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "WingRight",
+				shape = "Wedge",
+				size = Vector3.new(0.24, 1.25, 1.35),
+				offset = CFrame.new(0.92, 1.68, 0.08) * CFrame.Angles(0, 0, math.rad(-34)),
+				color = Color3.fromRGB(255, 209, 42),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "TailFan",
+				shape = "Block",
+				size = Vector3.new(1.35, 1.45, 0.22),
+				offset = CFrame.new(0, 2.05, 1.05) * CFrame.Angles(math.rad(-38), 0, 0),
+				color = Color3.fromRGB(255, 110, 130),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+		},
 	},
 	CelestialBakunawa = {
 		id = "CelestialBakunawa",
@@ -678,6 +1237,84 @@ GameConfig.Trophies = {
 		silhouette = "Bakunawa",
 		primaryColor = Color3.fromRGB(45, 245, 216),
 		accentColor = Color3.fromRGB(255, 255, 255),
+		modelParts = {
+			{
+				name = "MoonBase",
+				shape = "Cylinder",
+				size = Vector3.new(0.36, 2.1, 2.1),
+				offset = CFrame.new(0, 0.18, 0) * CFrame.Angles(0, 0, math.rad(90)),
+				color = Color3.fromRGB(24, 34, 64),
+				material = Enum.Material.Marble,
+			},
+			{
+				name = "CoilLower",
+				shape = "Block",
+				size = Vector3.new(1.65, 0.52, 0.62),
+				offset = CFrame.new(0, 0.62, 0.35) * CFrame.Angles(0, math.rad(22), 0),
+				color = Color3.fromRGB(45, 245, 216),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "CoilMid",
+				shape = "Block",
+				size = Vector3.new(1.55, 0.48, 0.56),
+				offset = CFrame.new(-0.45, 1.18, -0.25) * CFrame.Angles(math.rad(16), math.rad(-35), math.rad(18)),
+				color = Color3.fromRGB(32, 210, 200),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "CoilUpper",
+				shape = "Block",
+				size = Vector3.new(1.4, 0.46, 0.52),
+				offset = CFrame.new(0.38, 1.78, -0.15) * CFrame.Angles(math.rad(-14), math.rad(32), math.rad(-18)),
+				color = Color3.fromRGB(45, 245, 216),
+				material = Enum.Material.SmoothPlastic,
+			},
+			{
+				name = "DragonHead",
+				shape = "Block",
+				size = Vector3.new(0.76, 0.64, 1.05),
+				offset = CFrame.new(0, 2.48, -0.55) * CFrame.Angles(math.rad(12), 0, 0),
+				color = Color3.fromRGB(75, 255, 232),
+				material = Enum.Material.Metal,
+			},
+			{
+				name = "CrestFin",
+				shape = "Wedge",
+				size = Vector3.new(0.22, 0.58, 0.85),
+				offset = CFrame.new(0, 2.95, -0.32),
+				color = Color3.fromRGB(235, 255, 255),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+			{
+				name = "LunarOrb",
+				shape = "Ball",
+				size = Vector3.new(0.88, 0.88, 0.88),
+				offset = CFrame.new(0, 1.75, 0.42),
+				color = Color3.fromRGB(255, 255, 240),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+			{
+				name = "WingLeft",
+				shape = "Wedge",
+				size = Vector3.new(0.2, 1.15, 0.95),
+				offset = CFrame.new(-1.05, 2.05, -0.25) * CFrame.Angles(0, 0, math.rad(40)),
+				color = Color3.fromRGB(45, 245, 216),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+			{
+				name = "WingRight",
+				shape = "Wedge",
+				size = Vector3.new(0.2, 1.15, 0.95),
+				offset = CFrame.new(1.05, 2.05, -0.25) * CFrame.Angles(0, 0, math.rad(-40)),
+				color = Color3.fromRGB(45, 245, 216),
+				material = Enum.Material.Neon,
+				neon = true,
+			},
+		},
 	},
 } :: { [TrophyId]: TrophyDef }
 
@@ -761,6 +1398,151 @@ function GameConfig.computeSetBonus(ownedTrophies: { [string]: unknown }): numbe
 	return math.min(totalBonus, 0.30)
 end
 
+local GOLDEN_TINT = Color3.fromRGB(255, 209, 42)
+local GOLDEN_NEON_TINT = Color3.fromRGB(255, 224, 96)
+
+function GameConfig.buildTrophyModel(trophyId: string, variantId: string?, scale: number?): Model
+	local variantDef = GameConfig.getTrophyVariant(variantId or "Normal")
+	local totalScale = variantDef.scale * (scale or 1)
+	local isGolden = (variantId == "Golden")
+
+	-- (a) Prefer custom artist asset in ReplicatedStorage.Assets.Trophies[trophyId] if present
+	local assetsFolder = ReplicatedStorage:FindFirstChild("Assets")
+	local trophiesFolder = if assetsFolder then assetsFolder:FindFirstChild("Trophies") else nil
+	local customAsset = if trophiesFolder then trophiesFolder:FindFirstChild(trophyId) else nil
+	if customAsset then
+		local model: Model? = nil
+		if customAsset:IsA("Model") then
+			model = customAsset:Clone()
+		elseif customAsset:IsA("BasePart") then
+			local wrapper = Instance.new("Model")
+			local clonedPart = customAsset:Clone()
+			clonedPart.Parent = wrapper
+			wrapper.PrimaryPart = clonedPart
+			model = wrapper
+		end
+
+		if model then
+			model.Name = trophyId
+
+			if not model.PrimaryPart then
+				local firstPart = model:FindFirstChildWhichIsA("BasePart", true)
+				if firstPart then
+					model.PrimaryPart = firstPart
+				else
+					local fallbackRoot = Instance.new("Part")
+					fallbackRoot.Name = "Root"
+					fallbackRoot.Size = Vector3.new(0.2, 0.2, 0.2)
+					fallbackRoot.CFrame = CFrame.new(0, 0, 0)
+					fallbackRoot.Transparency = 1
+					fallbackRoot.Anchored = true
+					fallbackRoot.CanCollide = false
+					fallbackRoot.CanTouch = false
+					fallbackRoot.CanQuery = false
+					fallbackRoot.Parent = model
+					model.PrimaryPart = fallbackRoot
+				end
+			end
+
+			if math.abs(totalScale - 1) > 0.001 then
+				model:ScaleTo(totalScale)
+			end
+
+			for _, desc in ipairs(model:GetDescendants()) do
+				if desc:IsA("BasePart") then
+					desc.Anchored = true
+					desc.CanCollide = false
+					desc.CanTouch = false
+					desc.CanQuery = false
+					if isGolden then
+						if desc.Material == Enum.Material.Neon then
+							desc.Color = desc.Color:Lerp(GOLDEN_NEON_TINT, 0.65)
+						else
+							desc.Material = Enum.Material.Metal
+							desc.Reflectance = 0.2
+							desc.Color = desc.Color:Lerp(GOLDEN_TINT, 0.72)
+						end
+					end
+				end
+			end
+
+			return model
+		end
+	end
+
+	-- (b) Procedural multi-part fallback built from TrophyDef.modelParts
+	local model = Instance.new("Model")
+	model.Name = trophyId
+
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(0.2, 0.2, 0.2)
+	root.CFrame = CFrame.new(0, 0, 0)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.CanTouch = false
+	root.CanQuery = false
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local trophyDef = GameConfig.getTrophy(trophyId)
+	if not trophyDef then
+		return model
+	end
+
+	for _, spec in ipairs(trophyDef.modelParts) do
+		local part: BasePart
+		if spec.shape == "Wedge" then
+			part = Instance.new("WedgePart")
+		else
+			local stdPart = Instance.new("Part")
+			if spec.shape == "Ball" then
+				stdPart.Shape = Enum.PartType.Ball
+			elseif spec.shape == "Cylinder" then
+				stdPart.Shape = Enum.PartType.Cylinder
+			else
+				stdPart.Shape = Enum.PartType.Block
+			end
+			stdPart.TopSurface = Enum.SurfaceType.Smooth
+			stdPart.BottomSurface = Enum.SurfaceType.Smooth
+			part = stdPart
+		end
+
+		part.Name = spec.name
+		part.Size = spec.size * totalScale
+		local scaledPos = spec.offset.Position * totalScale
+		local rotOnly = spec.offset - spec.offset.Position
+		part.CFrame = CFrame.new(scaledPos) * rotOnly
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanTouch = false
+		part.CanQuery = false
+
+		if isGolden then
+			if spec.neon then
+				part.Material = Enum.Material.Neon
+				part.Color = spec.color:Lerp(GOLDEN_NEON_TINT, 0.65)
+			else
+				part.Material = Enum.Material.Metal
+				part.Reflectance = 0.2
+				part.Color = spec.color:Lerp(GOLDEN_TINT, 0.72)
+			end
+		else
+			part.Material = if spec.neon then Enum.Material.Neon else spec.material
+			part.Color = spec.color
+		end
+
+		if spec.transparency ~= nil then
+			part.Transparency = spec.transparency
+		end
+
+		part.Parent = model
+	end
+
+	return model
+end
+
 -- ============================================================================
 -- MILESTONE 6: PERSONAL RESIDENTIAL BAHAY LOTS & 4-STAGE HOUSE CONSTRUCTION
 -- ============================================================================
@@ -819,6 +1601,7 @@ local function buildResidentialLot(
 	local spawnCFrame = CFrame.lookAt(frontPathPos, Vector3.new(BOULEVARD_COURTVIEW_TARGET.X, 5.2, BOULEVARD_COURTVIEW_TARGET.Z))
 	local homeReturnCFrame = CFrame.lookAt(frontPathPos, Vector3.new(originPos.X, 5.2, originPos.Z))
 	local trainerPos = (lotCF * CFrame.new(22, 2.3, -36)).Position
+	local teleporterPos = (lotCF * CFrame.new(-10, 0.3, -44)).Position
 
 	return {
 		id = id,
@@ -829,6 +1612,8 @@ local function buildResidentialLot(
 		spawnCFrame = spawnCFrame,
 		homeReturnCFrame = homeReturnCFrame,
 		trainerPos = trainerPos,
+		teleporterPos = teleporterPos,
+		arenaWarpCFrame = GameConfig.Environment.ArenaWarpCFrame,
 	}
 end
 

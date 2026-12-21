@@ -11,6 +11,7 @@
 ]=]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Config"):WaitForChild("GameConfig"))
@@ -100,10 +101,27 @@ export type FiestaHUDController = {
 	onGachaCrateClicked: (self: FiestaHUDController, callback: (GachaCrateId) -> ()) -> (),
 	onTrophyCarryClicked: (self: FiestaHUDController, callback: (TrophyId) -> ()) -> (),
 	onTrophyPlaceClicked: (self: FiestaHUDController, callback: (TrophyId) -> ()) -> (),
+	setMusicToggleHandler: (self: FiestaHUDController, callback: (muted: boolean) -> ()) -> (),
+	setMusicMuted: (self: FiestaHUDController, muted: boolean) -> (),
 	destroy: (self: FiestaHUDController) -> (),
 }
 
 local FiestaHUD = {}
+
+local musicMutedState = false
+local musicToggleHandler: ((muted: boolean) -> ())? = nil
+local activeMusicVisualUpdater: ((boolean) -> ())? = nil
+
+function FiestaHUD.setMusicToggleHandler(callback: (muted: boolean) -> ())
+	musicToggleHandler = callback
+end
+
+function FiestaHUD.setMusicMuted(muted: boolean)
+	musicMutedState = muted
+	if activeMusicVisualUpdater then
+		activeMusicVisualUpdater(muted)
+	end
+end
 
 local C = GameConfig.Colors
 
@@ -181,7 +199,14 @@ type IndexCardWidgets = {
 	cardStroke: UIStroke,
 	iconBadge: Frame,
 	iconStroke: UIStroke,
-	iconGlyph: TextLabel,
+	viewport: ViewportFrame,
+	worldModel: WorldModel,
+	camera: Camera,
+	orbitCenter: Vector3,
+	orbitDistance: number,
+	orbitHeight: number,
+	phaseOffset: number,
+	renderedVariant: string?,
 	starBadge: TextLabel,
 	nameLbl: TextLabel,
 	ratePill: TextLabel,
@@ -190,42 +215,36 @@ type IndexCardWidgets = {
 	placeBtn: TextButton,
 }
 
-local TROPHY_ICON_GLYPHS: { [string]: string } = {
-	Sipa = "SIPA",
-	Banga = "POT",
-	Tsinelas = "SLIP",
-	Jeepney = "JEEP",
-	Salakot = "HAT",
-	Parol = "STAR",
-	Carabao = "BULL",
-	Sarimanok = "BIRD",
-	Bakunawa = "DRGN",
-}
-
 local SILHOUETTE_DARK = Color3.fromRGB(22, 24, 30)
+local SILHOUETTE_WELL_BG = Color3.fromRGB(206, 198, 186)
+local UNLOCKED_AMBIENT = Color3.fromRGB(195, 195, 205)
+local UNLOCKED_LIGHT = Color3.fromRGB(255, 250, 240)
+local MUSIC_ACTIVE_COLOR = Color3.fromRGB(255, 148, 46)
+local MUSIC_MUTED_COLOR = Color3.fromRGB(108, 56, 62)
 
 function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local screenGui = Instance.new("ScreenGui")
 	screenGui.Name = "BarangayFiestaHUD"
 	screenGui.ResetOnSpawn = false
-	screenGui.IgnoreGuiInset = false -- Cleanly below Roblox top-left CoreGui icons
+	screenGui.IgnoreGuiInset = true
 	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screenGui.Parent = parent
 
 	-- =========================================================================
-	-- 1A. TOP-EDGE: COMPACT GAMES / PLAZA / MY BAHAY BAR (36px HEIGHT)
+	-- 1A. TOP-RIGHT CORNER: COMPACT GAMES / PLAZA / MY BAHAY + MUSIC MUTE (34px)
 	-- =========================================================================
 	local topCenterBar = Instance.new("Frame")
 	topCenterBar.Name = "TopCenterNavBar"
-	topCenterBar.AnchorPoint = Vector2.new(0.5, 0)
-	topCenterBar.Position = UDim2.new(0.5, 0, 0, 6)
-	topCenterBar.Size = UDim2.fromOffset(396, 36)
+	topCenterBar.AnchorPoint = Vector2.new(1, 0)
+	topCenterBar.Position = UDim2.new(1, -12, 0, 6)
+	topCenterBar.Size = UDim2.fromOffset(0, 34)
+	topCenterBar.AutomaticSize = Enum.AutomaticSize.X
 	topCenterBar.BackgroundTransparency = 1
 	topCenterBar.Parent = screenGui
 
 	local tcLayout = Instance.new("UIListLayout")
 	tcLayout.FillDirection = Enum.FillDirection.Horizontal
-	tcLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	tcLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	tcLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	tcLayout.Padding = UDim.new(0, 8)
 	tcLayout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -233,7 +252,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 	local gamesBtn = Instance.new("TextButton")
 	gamesBtn.Name = "GamesSelectorButton"
-	gamesBtn.Size = UDim2.fromOffset(118, 34)
+	gamesBtn.Size = UDim2.fromOffset(108, 34)
 	gamesBtn.BackgroundColor3 = C.SkyBlue
 	gamesBtn.BorderSizePixel = 0
 	gamesBtn.AutoButtonColor = true
@@ -248,7 +267,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 	local plazaReturnBtn = Instance.new("TextButton")
 	plazaReturnBtn.Name = "PlazaReturnButton"
-	plazaReturnBtn.Size = UDim2.fromOffset(118, 34)
+	plazaReturnBtn.Size = UDim2.fromOffset(104, 34)
 	plazaReturnBtn.BackgroundColor3 = C.SunYellow
 	plazaReturnBtn.BorderSizePixel = 0
 	plazaReturnBtn.AutoButtonColor = true
@@ -263,7 +282,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 	local homeReturnBtn = Instance.new("TextButton")
 	homeReturnBtn.Name = "HomeReturnButton"
-	homeReturnBtn.Size = UDim2.fromOffset(136, 34)
+	homeReturnBtn.Size = UDim2.fromOffset(124, 34)
 	homeReturnBtn.BackgroundColor3 = C.LeafGreen
 	homeReturnBtn.BorderSizePixel = 0
 	homeReturnBtn.AutoButtonColor = true
@@ -275,6 +294,56 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addCorner(homeReturnBtn, 11)
 	addStroke(homeReturnBtn, 2.4)
 	attachButtonBounce(homeReturnBtn)
+
+	local musicMuteBtn = Instance.new("TextButton")
+	musicMuteBtn.Name = "MusicMuteButton"
+	musicMuteBtn.Size = UDim2.fromOffset(34, 34)
+	musicMuteBtn.BackgroundColor3 = MUSIC_ACTIVE_COLOR
+	musicMuteBtn.BorderSizePixel = 0
+	musicMuteBtn.AutoButtonColor = true
+	musicMuteBtn.Text = "♪"
+	musicMuteBtn.TextSize = 19
+	musicMuteBtn.LayoutOrder = 4
+	styleBoldText(musicMuteBtn, Enum.Font.FredokaOne)
+	musicMuteBtn.Parent = topCenterBar
+	do
+		local musicCorner = Instance.new("UICorner")
+		musicCorner.CornerRadius = UDim.new(0.5, 0)
+		musicCorner.Parent = musicMuteBtn
+	end
+	addStroke(musicMuteBtn, 2.4)
+	attachButtonBounce(musicMuteBtn)
+
+	local muteSlash = Instance.new("Frame")
+	muteSlash.Name = "MuteSlash"
+	muteSlash.AnchorPoint = Vector2.new(0.5, 0.5)
+	muteSlash.Position = UDim2.fromScale(0.5, 0.5)
+	muteSlash.Size = UDim2.fromOffset(24, 3)
+	muteSlash.Rotation = -45
+	muteSlash.BackgroundColor3 = C.FiestaRed
+	muteSlash.BorderSizePixel = 0
+	muteSlash.Visible = false
+	muteSlash.ZIndex = 3
+	muteSlash.Parent = musicMuteBtn
+	addCorner(muteSlash, 2)
+	addStroke(muteSlash, 1, C.White)
+
+	local function updateMusicButtonVisual(muted: boolean)
+		musicMuteBtn.BackgroundColor3 = if muted then MUSIC_MUTED_COLOR else MUSIC_ACTIVE_COLOR
+		musicMuteBtn.TextTransparency = if muted then 0.35 else 0
+		muteSlash.Visible = muted
+	end
+
+	activeMusicVisualUpdater = updateMusicButtonVisual
+	updateMusicButtonVisual(musicMutedState)
+
+	musicMuteBtn.MouseButton1Click:Connect(function()
+		musicMutedState = not musicMutedState
+		updateMusicButtonVisual(musicMutedState)
+		if musicToggleHandler then
+			musicToggleHandler(musicMutedState)
+		end
+	end)
 
 	-- =========================================================================
 	-- 1B. BOTTOM-LEFT: COMPACT Php BALANCE PILL (~240x64 EQUIVALENT)
@@ -328,12 +397,12 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	baryaValueLabel.Parent = phpPill
 
 	-- =========================================================================
-	-- 1C. LEFT-EDGE STACK: COMPACT SHOP & INDEX (COLLECTION) BUTTONS (~96x72)
+	-- 1C. LEFT-EDGE STACK: COMPACT SHOP & INDEX (BELOW TOP-LEFT COREGUI Y >= 64)
 	-- =========================================================================
 	local leftEdgeStack = Instance.new("Frame")
 	leftEdgeStack.Name = "LeftEdgeStack"
-	leftEdgeStack.AnchorPoint = Vector2.new(0, 0.5)
-	leftEdgeStack.Position = UDim2.new(0, 14, 0.5, 0)
+	leftEdgeStack.AnchorPoint = Vector2.new(0, 0)
+	leftEdgeStack.Position = UDim2.new(0, 14, 0, 76)
 	leftEdgeStack.Size = UDim2.fromOffset(88, 122)
 	leftEdgeStack.BackgroundTransparency = 1
 	leftEdgeStack.Parent = screenGui
@@ -1024,7 +1093,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	addStroke(indexModal, 3.2)
 
 	local indexConstraint = Instance.new("UISizeConstraint")
-	indexConstraint.MaxSize = Vector2.new(560, 470)
+	indexConstraint.MaxSize = Vector2.new(560, 480)
 	indexConstraint.MinSize = Vector2.new(330, 260)
 	indexConstraint.Parent = indexModal
 
@@ -1134,7 +1203,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	indexPad.Parent = indexList
 
 	local indexGridLayout = Instance.new("UIGridLayout")
-	indexGridLayout.CellSize = UDim2.new(0.333, -6, 0, 156)
+	indexGridLayout.CellSize = UDim2.new(0.333, -6, 0, 166)
 	indexGridLayout.CellPadding = UDim2.fromOffset(8, 8)
 	indexGridLayout.FillDirection = Enum.FillDirection.Horizontal
 	indexGridLayout.FillDirectionMaxCells = 3
@@ -1145,6 +1214,67 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local trophyCarryCallback: ((TrophyId) -> ())? = nil
 	local trophyPlaceCallback: ((TrophyId) -> ())? = nil
 	local indexCards: { [string]: IndexCardWidgets } = {}
+	local indexSpinConn: RBXScriptConnection? = nil
+	local indexSpinAngle = 0
+
+	local function stopIndexSpin()
+		if indexSpinConn then
+			indexSpinConn:Disconnect()
+			indexSpinConn = nil
+		end
+	end
+
+	local function updateCardViewportCamera(widgets: IndexCardWidgets, baseAngle: number)
+		local angle = baseAngle + widgets.phaseOffset
+		local dist = widgets.orbitDistance
+		local center = widgets.orbitCenter
+		local camPos = center + Vector3.new(math.cos(angle) * dist, widgets.orbitHeight, math.sin(angle) * dist)
+		widgets.camera.CFrame = CFrame.lookAt(camPos, center)
+	end
+
+	local function startIndexSpin()
+		if indexSpinConn or not indexModal.Visible then
+			return
+		end
+		indexSpinConn = RunService.RenderStepped:Connect(function(dt: number)
+			if not indexModal.Visible then
+				stopIndexSpin()
+				return
+			end
+			indexSpinAngle = (indexSpinAngle + dt * 0.85) % (math.pi * 2)
+			for _, tid in ipairs(GameConfig.TrophyOrder) do
+				local widgets = indexCards[tid]
+				if widgets then
+					updateCardViewportCamera(widgets, indexSpinAngle)
+				end
+			end
+		end)
+	end
+
+	local function populateCardViewport(tid: TrophyId, widgets: IndexCardWidgets, variantId: string, unlocked: boolean)
+		if widgets.renderedVariant ~= variantId then
+			widgets.worldModel:ClearAllChildren()
+			local model = GameConfig.buildTrophyModel(tid, variantId, 1)
+			model.Parent = widgets.worldModel
+			local bboxCF, bboxSize = model:GetBoundingBox()
+			local maxDim = math.max(bboxSize.X, bboxSize.Y, bboxSize.Z, 1.4)
+			widgets.orbitCenter = bboxCF.Position
+			widgets.orbitDistance = maxDim * 1.65
+			widgets.orbitHeight = maxDim * 0.34
+			widgets.renderedVariant = variantId
+			updateCardViewportCamera(widgets, indexSpinAngle)
+		end
+
+		if unlocked then
+			widgets.viewport.ImageColor3 = Color3.new(1, 1, 1)
+			widgets.viewport.Ambient = UNLOCKED_AMBIENT
+			widgets.viewport.LightColor = UNLOCKED_LIGHT
+		else
+			widgets.viewport.ImageColor3 = Color3.new(0, 0, 0)
+			widgets.viewport.Ambient = Color3.new(0, 0, 0)
+			widgets.viewport.LightColor = Color3.new(0, 0, 0)
+		end
+	end
 
 	for orderIdx, tid in ipairs(GameConfig.TrophyOrder) do
 		local trophy = GameConfig.Trophies[tid]
@@ -1195,30 +1325,45 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		local iconBadge = Instance.new("Frame")
 		iconBadge.Name = "SilhouetteBadge"
 		iconBadge.AnchorPoint = Vector2.new(0.5, 0)
-		iconBadge.Position = UDim2.new(0.5, 0, 0, 28)
-		iconBadge.Size = UDim2.fromOffset(54, 54)
-		iconBadge.BackgroundColor3 = SILHOUETTE_DARK
+		iconBadge.Position = UDim2.new(0.5, 0, 0, 26)
+		iconBadge.Size = UDim2.new(1, -24, 0, 64)
+		iconBadge.BackgroundColor3 = SILHOUETTE_WELL_BG
 		iconBadge.BorderSizePixel = 0
+		iconBadge.ClipsDescendants = true
 		iconBadge.Parent = card
-		addCorner(iconBadge, 16)
+		addCorner(iconBadge, 12)
 
 		local iconStroke = Instance.new("UIStroke")
 		iconStroke.Color = rarityColor
-		iconStroke.Thickness = 2.4
+		iconStroke.Thickness = 2.2
 		iconStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		iconStroke.Parent = iconBadge
 
-		local iconGlyph = Instance.new("TextLabel")
-		iconGlyph.BackgroundTransparency = 1
-		iconGlyph.Size = UDim2.fromScale(1, 1)
-		iconGlyph.Text = "???"
-		iconGlyph.TextSize = 18
-		styleBoldText(iconGlyph, Enum.Font.FredokaOne)
-		iconGlyph.Parent = iconBadge
+		local viewport = Instance.new("ViewportFrame")
+		viewport.Name = "TrophyViewport"
+		viewport.Size = UDim2.fromScale(1, 1)
+		viewport.BackgroundTransparency = 1
+		viewport.BorderSizePixel = 0
+		viewport.LightDirection = Vector3.new(-1, -1.2, -1).Unit
+		viewport.ImageColor3 = Color3.new(0, 0, 0)
+		viewport.Ambient = Color3.new(0, 0, 0)
+		viewport.LightColor = Color3.new(0, 0, 0)
+		viewport.Parent = iconBadge
+		addCorner(viewport, 12)
+
+		local worldModel = Instance.new("WorldModel")
+		worldModel.Name = "TrophyWorld"
+		worldModel.Parent = viewport
+
+		local camera = Instance.new("Camera")
+		camera.Name = "TrophyCamera"
+		camera.FieldOfView = 38
+		camera.Parent = viewport
+		viewport.CurrentCamera = camera
 
 		local nameLbl = Instance.new("TextLabel")
 		nameLbl.BackgroundTransparency = 1
-		nameLbl.Position = UDim2.fromOffset(6, 84)
+		nameLbl.Position = UDim2.fromOffset(6, 92)
 		nameLbl.Size = UDim2.new(1, -12, 0, 18)
 		nameLbl.Font = Enum.Font.FredokaOne
 		nameLbl.Text = "???"
@@ -1229,7 +1374,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 		local ratePill = Instance.new("TextLabel")
 		ratePill.AnchorPoint = Vector2.new(0.5, 0)
-		ratePill.Position = UDim2.new(0.5, 0, 0, 103)
+		ratePill.Position = UDim2.new(0.5, 0, 0, 111)
 		ratePill.Size = UDim2.new(1, -14, 0, 17)
 		ratePill.BackgroundColor3 = C.Cream
 		ratePill.BorderSizePixel = 0
@@ -1298,12 +1443,19 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			end
 		end)
 
-		indexCards[tid] = {
+		local cardWidgets: IndexCardWidgets = {
 			card = card,
 			cardStroke = cardStroke,
 			iconBadge = iconBadge,
 			iconStroke = iconStroke,
-			iconGlyph = iconGlyph,
+			viewport = viewport,
+			worldModel = worldModel,
+			camera = camera,
+			orbitCenter = Vector3.zero,
+			orbitDistance = 4.5,
+			orbitHeight = 1.2,
+			phaseOffset = (orderIdx - 1) * 0.55,
+			renderedVariant = nil,
 			starBadge = starBadge,
 			nameLbl = nameLbl,
 			ratePill = ratePill,
@@ -1311,6 +1463,8 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			carryBtn = carryBtn,
 			placeBtn = placeBtn,
 		}
+		indexCards[tid] = cardWidgets
+		populateCardViewport(tid, cardWidgets, "Normal", false)
 	end
 
 	-- =========================================================================
@@ -1832,6 +1986,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		gamesModal.Visible = false
 		indexModal.Visible = false
 		gachaModal.Visible = false
+		stopIndexSpin()
 	end
 
 	local function openGacha(isOpen: boolean)
@@ -1947,8 +2102,10 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			closeAllModals()
 			indexModal.Visible = true
 			popWidget(indexModal, 0.78)
+			startIndexSpin()
 		else
 			indexModal.Visible = false
+			stopIndexSpin()
 		end
 	end
 
@@ -2077,14 +2234,15 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 				if entry then
 					discoveredTotal += 1
 					if widgets then
-						local rate = GameConfig.computeTrophyRate(tid, entry.bestVariant, entry.level)
+						local bestVariant = entry.bestVariant or "Normal"
+						local rate = GameConfig.computeTrophyRate(tid, bestVariant, entry.level)
 						local isCarried = (state.equippedTrophy == tid)
 						local clampedStars = math.clamp(entry.level, 1, 5)
 						widgets.card.BackgroundColor3 = C.White
 						widgets.cardStroke.Color = rarityColor
-						widgets.iconBadge.BackgroundColor3 = trophyDef.primaryColor
+						widgets.iconBadge.BackgroundColor3 = trophyDef.primaryColor:Lerp(Color3.fromRGB(246, 242, 234), 0.72)
 						widgets.iconStroke.Color = trophyDef.accentColor
-						widgets.iconGlyph.Text = TROPHY_ICON_GLYPHS[trophyDef.silhouette] or string.upper(string.sub(trophyDef.silhouette, 1, 4))
+						populateCardViewport(tid, widgets, bestVariant, true)
 						widgets.starBadge.Text = "★" .. tostring(clampedStars)
 						widgets.starBadge.Visible = true
 						widgets.nameLbl.Text = trophyDef.name
@@ -2100,9 +2258,9 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 				elseif widgets then
 					widgets.card.BackgroundColor3 = Color3.fromRGB(232, 226, 216)
 					widgets.cardStroke.Color = rarityColor
-					widgets.iconBadge.BackgroundColor3 = SILHOUETTE_DARK
+					widgets.iconBadge.BackgroundColor3 = SILHOUETTE_WELL_BG
 					widgets.iconStroke.Color = rarityColor
-					widgets.iconGlyph.Text = "???"
+					populateCardViewport(tid, widgets, "Normal", false)
 					widgets.starBadge.Visible = false
 					widgets.nameLbl.Text = "???"
 					widgets.nameLbl.TextColor3 = Color3.fromRGB(96, 90, 86)
@@ -2434,7 +2592,19 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			trophyPlaceCallback = callback
 		end,
 
+		setMusicToggleHandler = function(_self: FiestaHUDController, callback: (muted: boolean) -> ())
+			FiestaHUD.setMusicToggleHandler(callback)
+		end,
+
+		setMusicMuted = function(_self: FiestaHUDController, muted: boolean)
+			FiestaHUD.setMusicMuted(muted)
+		end,
+
 		destroy = function(_self: FiestaHUDController)
+			stopIndexSpin()
+			if activeMusicVisualUpdater == updateMusicButtonVisual then
+				activeMusicVisualUpdater = nil
+			end
 			screenGui:Destroy()
 		end,
 	}

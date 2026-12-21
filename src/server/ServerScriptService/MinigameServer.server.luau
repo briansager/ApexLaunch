@@ -125,110 +125,104 @@ local function pushSync(player: Player)
 end
 
 -- ============================================================================
--- 3D FILIPINO FIESTA TROPHY SILHOUETTE BUILDER (CARRY & PEDESTAL STATUES)
+-- 3D FILIPINO FIESTA TROPHY BUILDER (CARRY & PEDESTAL STATUES)
 -- ============================================================================
-local function buildTrophyModel(
-	trophyDef: GameConfig.TrophyDef,
-	variantDef: GameConfig.TrophyVariantDef,
-	scaleMult: number,
-	anchored: boolean,
-	parent: Instance
+local function createTrophyVisualModel(
+	trophyId: string,
+	variant: string?,
+	scale: number?,
+	anchored: boolean?,
+	parent: Instance?
 ): (Model, BasePart)
-	local model = Instance.new("Model")
-	model.Name = "Trophy_" .. trophyDef.id
-	model.Parent = parent
+	local variantId = variant or "Normal"
+	local scaleMult = scale or 1
+	local isAnchored = if anchored == nil then true else anchored
 
-	local s = scaleMult * variantDef.scale
-	local isGolden = (variantDef.id == "Golden")
-	local mainColor = if isGolden then GameConfig.Colors.SunYellow else trophyDef.primaryColor
-	local subColor = if isGolden then GameConfig.Colors.White else trophyDef.accentColor
-	local rarityDef = GameConfig.Rarities[trophyDef.rarity]
-	local rarityColor = if rarityDef then rarityDef.color else mainColor
-	local mainMat = if isGolden or trophyDef.rarity == "Mythic" or trophyDef.rarity == "Celestial"
-		then Enum.Material.Neon
-		else Enum.Material.SmoothPlastic
+	local model = GameConfig.buildTrophyModel(trophyId, variantId, scaleMult)
+	if parent then
+		model.Parent = parent
+	end
 
-	local function addPiece(name: string, size: Vector3, offset: CFrame, color: Color3, shape: Enum.PartType?, mat: Enum.Material?): Part
-		local p = Instance.new("Part")
-		p.Name = name
-		p.Size = size * s
-		p.Color = color
-		p.Material = mat or mainMat
-		p.Anchored = anchored
-		p.CanCollide = false
-		p.Massless = true
-		if shape then
-			p.Shape = shape
+	local root: BasePart? = model.PrimaryPart
+	if not root then
+		local firstPart = model:FindFirstChildWhichIsA("BasePart", true)
+		if firstPart then
+			root = firstPart
+			model.PrimaryPart = firstPart
+		else
+			local fallback = Instance.new("Part")
+			fallback.Name = "Root"
+			fallback.Size = Vector3.new(0.4, 0.4, 0.4)
+			fallback.Transparency = 1
+			fallback.Anchored = isAnchored
+			fallback.CanCollide = false
+			fallback.Massless = true
+			fallback.CFrame = CFrame.identity
+			fallback.Parent = model
+			model.PrimaryPart = fallback
+			root = fallback
 		end
-		p.CFrame = offset
-		p.Parent = model
-		return p
 	end
+	local resolvedRoot = root :: BasePart
 
-	local root = addPiece("TrophyRoot", Vector3.new(1.5, 0.35, 1.5), CFrame.identity, rarityColor, Enum.PartType.Cylinder, Enum.Material.SmoothPlastic)
-	root.CFrame = CFrame.Angles(0, 0, math.pi / 2)
-
-	local sil = trophyDef.silhouette
-	if sil == "Sipa" then
-		addPiece("Washer", Vector3.new(0.25, 1.1, 1.1), CFrame.new(0, 0.4 * s, 0) * CFrame.Angles(0, 0, math.pi / 2), subColor, Enum.PartType.Cylinder)
-		addPiece("PlumeA", Vector3.new(0.2, 1.6, 0.65), CFrame.new(0, 1.25 * s, 0) * CFrame.Angles(0, 0, math.rad(15)), mainColor)
-		addPiece("PlumeB", Vector3.new(0.2, 1.6, 0.65), CFrame.new(0, 1.25 * s, 0) * CFrame.Angles(0, math.pi / 2, math.rad(-15)), subColor)
-	elseif sil == "Banga" then
-		addPiece("JarBody", Vector3.new(1.5, 1.5, 1.5), CFrame.new(0, 1.0 * s, 0), mainColor, Enum.PartType.Ball)
-		addPiece("JarNeck", Vector3.new(0.6, 0.9, 0.9), CFrame.new(0, 1.8 * s, 0) * CFrame.Angles(0, 0, math.pi / 2), subColor, Enum.PartType.Cylinder)
-	elseif sil == "Tsinelas" then
-		addPiece("Sole", Vector3.new(2.0, 0.3, 0.95), CFrame.new(0, 0.85 * s, 0) * CFrame.Angles(0, 0, math.rad(28)), mainColor)
-		addPiece("Strap", Vector3.new(0.9, 0.25, 0.75), CFrame.new(0.1 * s, 1.1 * s, 0) * CFrame.Angles(0, 0, math.rad(28)), subColor)
-	elseif sil == "Jeepney" then
-		addPiece("Cab", Vector3.new(1.3, 1.1, 2.2), CFrame.new(0, 0.95 * s, 0), mainColor)
-		addPiece("Roof", Vector3.new(1.4, 0.22, 2.3), CFrame.new(0, 1.6 * s, 0), subColor)
-		addPiece("Hood", Vector3.new(1.1, 0.7, 0.8), CFrame.new(0, 0.75 * s, -1.35 * s), subColor)
-	elseif sil == "Salakot" then
-		addPiece("Brim", Vector3.new(0.25, 2.2, 2.2), CFrame.new(0, 0.9 * s, 0) * CFrame.Angles(0, 0, math.pi / 2), mainColor, Enum.PartType.Cylinder)
-		addPiece("Crown", Vector3.new(1.1, 0.9, 1.1), CFrame.new(0, 1.3 * s, 0), subColor, Enum.PartType.Ball)
-	elseif sil == "Parol" then
-		addPiece("StarA", Vector3.new(1.7, 1.7, 0.45), CFrame.new(0, 1.4 * s, 0) * CFrame.Angles(0, 0, math.rad(45)), mainColor, nil, Enum.Material.Neon)
-		addPiece("StarB", Vector3.new(1.7, 1.7, 0.45), CFrame.new(0, 1.4 * s, 0), subColor, nil, Enum.Material.Neon)
-	elseif sil == "Carabao" then
-		addPiece("Body", Vector3.new(1.2, 1.0, 2.0), CFrame.new(0, 0.95 * s, 0), mainColor)
-		addPiece("Head", Vector3.new(0.9, 0.85, 0.9), CFrame.new(0, 1.35 * s, -1.2 * s), mainColor)
-		addPiece("Horns", Vector3.new(2.2, 0.25, 0.25), CFrame.new(0, 1.75 * s, -1.3 * s), subColor)
-	elseif sil == "Sarimanok" then
-		addPiece("BirdBody", Vector3.new(1.1, 1.1, 1.8), CFrame.new(0, 1.1 * s, 0), mainColor, Enum.PartType.Ball)
-		addPiece("Crest", Vector3.new(0.3, 1.1, 1.1), CFrame.new(0, 2.0 * s, -0.45 * s), subColor, nil, Enum.Material.Neon)
-		addPiece("TailPlume", Vector3.new(0.35, 1.6, 1.3), CFrame.new(0, 1.5 * s, 1.1 * s) * CFrame.Angles(math.rad(-25), 0, 0), subColor, nil, Enum.Material.Neon)
-	else -- Bakunawa (Celestial Moon Dragon)
-		addPiece("DragonCore", Vector3.new(1.3, 1.3, 2.2), CFrame.new(0, 1.35 * s, 0), mainColor, Enum.PartType.Ball, Enum.Material.Neon)
-		addPiece("MoonHalo", Vector3.new(0.24, 2.6, 2.6), CFrame.new(0, 1.5 * s, 0) * CFrame.Angles(0, 0, math.pi / 2), subColor, Enum.PartType.Cylinder, Enum.Material.Neon)
-		addPiece("DragonCrest", Vector3.new(0.4, 1.3, 1.2), CFrame.new(0, 2.25 * s, -0.6 * s), rarityColor, nil, Enum.Material.Neon)
-	end
-
-	-- Weld all pieces to root if unanchored (carried in hands)
-	if not anchored then
-		for _, child in ipairs(model:GetChildren()) do
-			if child:IsA("BasePart") and child ~= root then
-				local w = Instance.new("WeldConstraint")
-				w.Part0 = root
-				w.Part1 = child
-				w.Parent = root
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.Anchored = isAnchored
+			desc.CanCollide = false
+			desc.Massless = true
+			if not isAnchored and desc ~= resolvedRoot then
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0 = resolvedRoot
+				weld.Part1 = desc
+				weld.Parent = resolvedRoot
 			end
 		end
 	end
 
-	-- Rarity aura for Legendary / Mythic / Celestial trophies
-	if trophyDef.rarity == "Legendary" or trophyDef.rarity == "Mythic" or trophyDef.rarity == "Celestial" then
-		local sp = Instance.new("Sparkles")
-		sp.SparkleColor = rarityColor
-		sp.Parent = root
-		local light = Instance.new("PointLight")
-		light.Color = rarityColor
-		light.Brightness = 1.6
-		light.Range = 12 * s
-		light.Parent = root
+	-- Preserve variant & rarity sparkles/glow for Golden, Giant, Legendary, Mythic, and Celestial trophies
+	local trophyDef = GameConfig.getTrophy(trophyId)
+	local variantDef = GameConfig.getTrophyVariant(variantId)
+	local rarityDef = if trophyDef then GameConfig.Rarities[trophyDef.rarity] else nil
+	local rarityColor = if rarityDef then rarityDef.color else GameConfig.Colors.SunYellow
+	local isGolden = (variantDef.id == "Golden")
+	local isGiant = (variantDef.id == "Giant")
+	local isHighRarity = trophyDef ~= nil
+		and (trophyDef.rarity == "Legendary" or trophyDef.rarity == "Mythic" or trophyDef.rarity == "Celestial")
+
+	if isGolden or isGiant or isHighRarity then
+		local auraColor = if trophyDef and (trophyDef.rarity == "Mythic" or trophyDef.rarity == "Celestial")
+			then rarityColor
+			elseif isGolden then GameConfig.Colors.SunYellow
+			elseif isGiant then variantDef.color
+			else rarityColor
+
+		if resolvedRoot:FindFirstChildOfClass("Sparkles") == nil then
+			local sp = Instance.new("Sparkles")
+			sp.SparkleColor = auraColor
+			sp.Parent = resolvedRoot
+		end
+		if resolvedRoot:FindFirstChildOfClass("PointLight") == nil then
+			local light = Instance.new("PointLight")
+			light.Color = auraColor
+			light.Brightness = if trophyDef and (trophyDef.rarity == "Mythic" or trophyDef.rarity == "Celestial")
+				then 2.0
+				elseif isGolden or isGiant then 1.7
+				else 1.5
+			light.Range = 12 * math.max(scaleMult * variantDef.scale, 0.75)
+			light.Parent = resolvedRoot
+		end
 	end
 
-	model.PrimaryPart = root
-	return model, root
+	return model, resolvedRoot
+end
+
+local function computePedestalPivotCFrame(model: Model, surfaceCF: CFrame, clearanceY: number?): (CFrame, Vector3)
+	model:PivotTo(surfaceCF)
+	local bboxCF, bboxSize = model:GetBoundingBox()
+	local bboxBottomY = bboxCF.Position.Y - (bboxSize.Y * 0.5)
+	local targetBottomY = surfaceCF.Position.Y + (clearanceY or 0)
+	local deltaY = targetBottomY - bboxBottomY
+	return surfaceCF * CFrame.new(0, deltaY, 0), bboxSize
 end
 
 local function applyCarriedTrophyToCharacter(player: Player, character: Model)
@@ -255,8 +249,8 @@ local function applyCarriedTrophyToCharacter(player: Player, character: Model)
 	holder.Name = "FiestaCarriedTrophy"
 	holder.Parent = character
 
-	local model, root = buildTrophyModel(trophyDef, variantDef, 0.42, false, holder)
-	model:PivotTo(hrp.CFrame * CFrame.new(0, 0.85, -1.75))
+	local model, root = createTrophyVisualModel(trophyDef.id, variantDef.id, 0.42, false, holder)
+	model:PivotTo(hrp.CFrame * CFrame.new(0, 0.5, -1.85))
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = hrp
 	weld.Part1 = root
@@ -987,15 +981,22 @@ local function updatePedestalVisual(pedestalIndex: number, entry: PlacedPedestal
 	holder.Name = "MountedTrophy"
 	holder.Parent = pedFolder
 
-	local model, root = buildTrophyModel(trophyDef, variantDef, 1.05, true, holder)
-	local targetCF = pedBase.CFrame * CFrame.new(0, 1.25, 0)
+	local model = createTrophyVisualModel(trophyDef.id, variantDef.id, 1.05, true, holder)
+	local surfaceTopY = pedBase.Position.Y + (pedBase.Size.Y * 0.5)
+	if pedRim and pedRim:IsA("BasePart") then
+		surfaceTopY = math.max(surfaceTopY, pedRim.Position.Y + (pedRim.Size.Y * 0.5))
+	end
+	local surfaceCF = CFrame.new(pedBase.Position.X, surfaceTopY, pedBase.Position.Z) * pedBase.CFrame.Rotation
+	local targetCF = computePedestalPivotCFrame(model, surfaceCF, 0.04)
+
 	-- 0.25s settling bounce when placed onto the public pedestal!
 	model:PivotTo(targetCF * CFrame.new(0, 2.2, 0))
+	local startPivot = model:GetPivot()
 	local bounceInfo = TweenInfo.new(0.25, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out)
-	for _, child in ipairs(model:GetChildren()) do
-		if child:IsA("BasePart") then
-			local rel = root.CFrame:ToObjectSpace(child.CFrame)
-			TweenService:Create(child, bounceInfo, { CFrame = targetCF * rel }):Play()
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			local rel = startPivot:ToObjectSpace(desc.CFrame)
+			TweenService:Create(desc, bounceInfo, { CFrame = targetCF * rel }):Play()
 		end
 	end
 end
@@ -1437,6 +1438,47 @@ local function ensureHouseModel(lotFolder: Folder): Model
 	return houseModel
 end
 
+local function updateLotSign(lotFolder: Folder, lotDef: GameConfig.ResidentialLotDef, owner: Player?)
+	local bustStand = lotFolder:FindFirstChild("AvatarBustStand")
+	if not bustStand then
+		return
+	end
+
+	local ownerUserId = if owner then owner.UserId else 0
+	bustStand:SetAttribute("OwnerUserId", ownerUserId)
+
+	local portraitScreen = bustStand:FindFirstChild("PortraitScreen")
+		or bustStand:FindFirstChild("PortraitScreen", true)
+	local avatarGui = if portraitScreen then portraitScreen:FindFirstChild("AvatarSurfaceGui") else nil
+	if not avatarGui then
+		return
+	end
+
+	local avatarImage = avatarGui:FindFirstChild("AvatarImage", true)
+	local lotBadgeLabel = avatarGui:FindFirstChild("LotBadgeLabel", true)
+
+	if owner then
+		if avatarImage and avatarImage:IsA("ImageLabel") then
+			avatarImage.Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", owner.UserId)
+			avatarImage.Visible = true
+		end
+		if lotBadgeLabel and lotBadgeLabel:IsA("TextLabel") then
+			lotBadgeLabel.Visible = false
+		end
+	else
+		if avatarImage and avatarImage:IsA("ImageLabel") then
+			avatarImage.Image = ""
+			avatarImage.Visible = false
+		end
+		if lotBadgeLabel and lotBadgeLabel:IsA("TextLabel") then
+			if lotBadgeLabel.Text == "" then
+				lotBadgeLabel.Text = lotDef.label
+			end
+			lotBadgeLabel.Visible = true
+		end
+	end
+end
+
 local function applyLotVisualState(
 	lotIndex: number,
 	stage: number,
@@ -1486,28 +1528,8 @@ local function applyLotVisualState(
 	lotFolder:SetAttribute("StoredPhp", storedPhp)
 	lotFolder:SetAttribute("PhpPerMin", phpPerMin)
 
-	-- 1. Street-facing Owner Nameplate
-	local signBoard = lotFolder:FindFirstChild("OwnerNameplate")
-	local signGui = if signBoard then signBoard:FindFirstChild("OwnerSignGui") else nil
-	local signFrame = if signGui then signGui:FindFirstChildOfClass("Frame") else nil
-	if signFrame then
-		local nameLbl = signFrame:FindFirstChild("NameLabel")
-		local subLbl = signFrame:FindFirstChild("SubLabel")
-		if nameLbl and nameLbl:IsA("TextLabel") then
-			if resolvedOwnerName then
-				nameLbl.Text = string.format("%s · %s's Bahay", lotDef.label, resolvedOwnerName)
-			else
-				nameLbl.Text = lotDef.label .. " · Unclaimed"
-			end
-		end
-		if subLbl and subLbl:IsA("TextLabel") then
-			if resolvedOwnerName and stageDef then
-				subLbl.Text = string.format("%s · Php %d/min", stageDef.name, phpPerMin)
-			else
-				subLbl.Text = "Stage 1 Bahay Kubo · Auto-claimed on join"
-			end
-		end
-	end
+	-- 1. Floating Avatar Portrait Pillar (AvatarBustStand)
+	updateLotSign(lotFolder, lotDef, if hasOwner then owner else nil)
 
 	-- 2. Yard Trophy Pedestals (LotPedestal_1..8)
 	for slotIdx = 1, 8 do
@@ -1824,7 +1846,7 @@ PlaceLotTrophy.OnServerEvent:Connect(function(player: Player, rawSlotIndex: unkn
 		rarityRing.Parent = holder
 
 		-- Large 1.25x scale 3D display statue
-		local model, root = buildTrophyModel(trophyDef, variantDef, 1.25, true, holder)
+		local model, root = createTrophyVisualModel(trophyDef.id, variantDef.id, 1.25, true, holder)
 		if rarityDef then
 			if root:FindFirstChildOfClass("PointLight") == nil then
 				local auraLight = Instance.new("PointLight")
@@ -1840,12 +1862,21 @@ PlaceLotTrophy.OnServerEvent:Connect(function(player: Player, rawSlotIndex: unkn
 			end
 		end
 
+		-- Compute exact bounding-box resting CFrame atop the pedestal & rarity ring (0.32 clearance absorbs ±0.28 bob)
+		local surfaceTopY = pedBase.Position.Y + (pedBase.Size.Y * 0.5)
+		if pedRim and pedRim:IsA("BasePart") then
+			surfaceTopY = math.max(surfaceTopY, pedRim.Position.Y + (pedRim.Size.Y * 0.5))
+		end
+		surfaceTopY = math.max(surfaceTopY, rarityRing.Position.Y + (rarityRing.Size.X * 0.5))
+		local surfaceCF = CFrame.new(pedBase.Position.X, surfaceTopY, pedBase.Position.Z) * pedBase.CFrame.Rotation
+		local uprightBaseCF, bboxSize = computePedestalPivotCFrame(model, surfaceCF, 0.32)
+
 		-- Compact BillboardGui (MaxDistance = 65) above statue with name, star level, and live +Php/min rate
 		local bbg = Instance.new("BillboardGui")
 		bbg.Name = "TrophyDisplayBillboard"
 		bbg.Adornee = rarityRing
 		bbg.Size = UDim2.fromOffset(184, 54)
-		bbg.StudsOffsetWorldSpace = Vector3.new(0, 4.4 + 0.65 * variantDef.scale, 0)
+		bbg.StudsOffsetWorldSpace = Vector3.new(0, math.max(bboxSize.Y + 1.6, 3.8), 0)
 		bbg.MaxDistance = 65
 		bbg.AlwaysOnTop = false
 		bbg.LightInfluence = 0
@@ -1891,14 +1922,13 @@ PlaceLotTrophy.OnServerEvent:Connect(function(player: Player, rawSlotIndex: unkn
 		rateLabel.Parent = card
 
 		-- Upright base CFrame above pedestal + 0.25s bounce drop tween
-		local uprightBaseCF = pedBase.CFrame * CFrame.new(0, 1.4, 0)
-		local targetPivotCF = uprightBaseCF * CFrame.Angles(0, 0, math.pi / 2)
-		model:PivotTo(uprightBaseCF * CFrame.new(0, 2.2, 0) * CFrame.Angles(0, 0, math.pi / 2))
+		model:PivotTo(uprightBaseCF * CFrame.new(0, 2.2, 0))
+		local startPivot = model:GetPivot()
 		local bounceInfo = TweenInfo.new(0.25, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out)
-		for _, child in ipairs(model:GetChildren()) do
-			if child:IsA("BasePart") then
-				local rel = root.CFrame:ToObjectSpace(child.CFrame)
-				TweenService:Create(child, bounceInfo, { CFrame = targetPivotCF * rel }):Play()
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				local rel = startPivot:ToObjectSpace(desc.CFrame)
+				TweenService:Create(desc, bounceInfo, { CFrame = uprightBaseCF * rel }):Play()
 			end
 		end
 
@@ -1946,7 +1976,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		elseif now >= entry.startTime then
 			local bobY = math.sin(now * 2.2 + entry.phaseOffset) * 0.28
 			local yaw = (now - entry.startTime) * 0.85 + entry.phaseOffset
-			entry.model:PivotTo(entry.baseCF * CFrame.new(0, bobY, 0) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(0, 0, math.pi / 2))
+			entry.model:PivotTo(entry.baseCF * CFrame.new(0, bobY, 0) * CFrame.Angles(0, yaw, 0))
 		end
 	end
 end)
