@@ -146,12 +146,22 @@ export type OpenRangeZoneDef = {
 	rarity: RarityTier,
 }
 
+export type AudioTrackDef = {
+	title: string,
+	id: string,
+}
+
 export type BahayStageDef = {
 	stage: number,
 	name: string,
 	cost: number,
 	pedestalSlots: number,
 	basePhpPerMin: number,
+	incomeMult: number,
+	bonusRange: number,
+	trainMult: number,
+	luckBonus: number,
+	perkLabel: string,
 	summary: string,
 	accentColor: Color3,
 }
@@ -270,15 +280,17 @@ GameConfig.Environment = {
 	ArenaWarpCFrame = CFrame.lookAt(Vector3.new(0, 5.2, 54), Vector3.new(0, 5.2, 0)),
 }
 
--- Fiesta background music catalog
+-- Copyright-free classical & cozy lobby background music playlist
 GameConfig.Audio = {
-	DefaultMusicId = "rbxassetid://9046863253",
-	MusicTracks = {
-		"rbxassetid://9046863253",
-		"rbxassetid://1837324500",
-		"rbxassetid://1843404009",
-	},
-	DefaultVolume = 0.22,
+	DefaultVolume = 0.18,
+	DefaultMusicId = "rbxassetid://1848354536",
+	Tracks = {
+		{ title = "Clair de Lune", id = "rbxassetid://1848354536" },
+		{ title = "Morning Mood", id = "rbxassetid://1837879082" },
+		{ title = "Vivaldi Spring", id = "rbxassetid://1836798379" },
+		{ title = "Gymnopedie No. 1", id = "rbxassetid://9045766377" },
+		{ title = "Rondo Alla Turca", id = "rbxassetid://1845554017" },
+	} :: { AudioTrackDef },
 }
 
 -- Canonical geometry constants shared by BarangayBuilder & FiestaController
@@ -1555,6 +1567,11 @@ GameConfig.BahayStages = {
 		cost = 0,
 		pedestalSlots = 2,
 		basePhpPerMin = 4,
+		incomeMult = 1.0,
+		bonusRange = 0,
+		trainMult = 1.0,
+		luckBonus = 0,
+		perkLabel = "2 Pedestals · Starter Home",
 		summary = "Bamboo walls, nipa roof, wooden steps, 2 yard pedestals",
 		accentColor = Color3.fromRGB(163, 190, 76),
 	},
@@ -1564,6 +1581,11 @@ GameConfig.BahayStages = {
 		cost = 400,
 		pedestalSlots = 4,
 		basePhpPerMin = 10,
+		incomeMult = 1.15,
+		bonusRange = 0,
+		trainMult = 1.15,
+		luckBonus = 0,
+		perkLabel = "4 Pedestals · +15% AFK Php & Train",
 		summary = "Pastel walls, metal roof, tiled porch, flower boxes, 4 yard pedestals",
 		accentColor = Color3.fromRGB(56, 189, 248),
 	},
@@ -1573,6 +1595,11 @@ GameConfig.BahayStages = {
 		cost = 1200,
 		pedestalSlots = 6,
 		basePhpPerMin = 20,
+		incomeMult = 1.35,
+		bonusRange = 15,
+		trainMult = 1.25,
+		luckBonus = 0,
+		perkLabel = "6 Pedestals · +35% Php & +15m Range",
 		summary = "Stone lower level, timber upper floor, capiz windows, balcony, 6 yard pedestals",
 		accentColor = Color3.fromRGB(255, 209, 42),
 	},
@@ -1582,6 +1609,11 @@ GameConfig.BahayStages = {
 		cost = 3000,
 		pedestalSlots = 8,
 		basePhpPerMin = 35,
+		incomeMult = 1.65,
+		bonusRange = 30,
+		trainMult = 1.40,
+		luckBonus = 0.10,
+		perkLabel = "8 Pedestals · +65% Php & +10% Luck",
 		summary = "Decorated courtyard, grand balcony, glowing parols & banderitas, 8 yard pedestals",
 		accentColor = Color3.fromRGB(239, 68, 68),
 	},
@@ -1692,8 +1724,9 @@ function GameConfig.rollBonusRarity(streak: number): RarityDef?
 	return nil
 end
 
-function GameConfig.getMaxRangeStuds(throwPower: number): number
-	return math.clamp(35 + throwPower * 0.65, 35, 225)
+function GameConfig.getMaxRangeStuds(throwPower: number, bonusRange: number?): number
+	local baseRange = math.clamp(35 + throwPower * 0.65, 35, 225)
+	return math.clamp(baseRange + (bonusRange or 0), 35, 255)
 end
 
 function GameConfig.getRangeZone(distStuds: number): OpenRangeZoneDef

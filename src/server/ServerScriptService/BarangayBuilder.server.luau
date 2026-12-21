@@ -4491,10 +4491,14 @@ local function buildResidentialLots(root: Folder)
 		end
 
 		-- Glowing Front-Left UpgradePad with progress bar (clear of spawn at Z = -37)
+		-- Pitched +90 deg around X so Enum.NormalId.Front faces straight UP (+Y),
+		-- text "up" points into the lot (+Z toward house), and text reads upright left-to-right
+		-- when standing at the front gate / boulevard looking into the lot (avoiding Top-face 90 deg twist).
+		local stage2Def = GameConfig.getBahayStage(2)
 		local upgradePad = makePart({
 			name = "UpgradePad",
-			size = Vector3.new(8.2, 0.45, 5.6),
-			cframe = lotCF * CFrame.new(-11.5, 0.42, -31.5),
+			size = Vector3.new(8.2, 5.6, 0.45),
+			cframe = lotCF * CFrame.new(-11.5, 0.42, -31.5) * CFrame.Angles(math.pi / 2, 0, 0),
 			color = Color3.fromRGB(245, 158, 11),
 			material = Enum.Material.Neon,
 			canCollide = false,
@@ -4505,7 +4509,7 @@ local function buildResidentialLots(root: Folder)
 
 		local upGui = Instance.new("SurfaceGui")
 		upGui.Name = "UpgradePadGui"
-		upGui.Face = Enum.NormalId.Top
+		upGui.Face = Enum.NormalId.Front
 		upGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		upGui.PixelsPerStud = 36
 		upGui.LightInfluence = 0
@@ -4521,19 +4525,31 @@ local function buildResidentialLots(root: Folder)
 		local upTitle = Instance.new("TextLabel")
 		upTitle.Name = "TitleLabel"
 		upTitle.BackgroundTransparency = 1
-		upTitle.Size = UDim2.new(1, -12, 0.54, 0)
-		upTitle.Position = UDim2.fromOffset(6, 4)
+		upTitle.Size = UDim2.new(1, -12, 0.40, 0)
+		upTitle.Position = UDim2.fromOffset(6, 2)
 		upTitle.Font = Enum.Font.FredokaOne
 		upTitle.TextScaled = true
 		upTitle.TextColor3 = C.White
-		upTitle.Text = "UPGRADE BAHAY — Php 400"
+		upTitle.Text = if stage2Def then string.format("UPGRADE BAHAY — Php %d", stage2Def.cost) else "UPGRADE BAHAY — Php 400"
 		upTitle.Parent = upFrame
 		addTextStroke(upTitle, 2)
 
+		local upPerk = Instance.new("TextLabel")
+		upPerk.Name = "PerkLabel"
+		upPerk.BackgroundTransparency = 1
+		upPerk.Size = UDim2.new(1, -12, 0.24, 0)
+		upPerk.Position = UDim2.new(0, 6, 0.44, 0)
+		upPerk.Font = Enum.Font.SourceSansBold
+		upPerk.TextScaled = true
+		upPerk.TextColor3 = C.SunYellow
+		upPerk.Text = if stage2Def then stage2Def.perkLabel else "4 Pedestals · +15% AFK Php & Train"
+		upPerk.Parent = upFrame
+		addTextStroke(upPerk, 1.5)
+
 		local barBg = Instance.new("Frame")
 		barBg.Name = "BarBg"
-		barBg.Size = UDim2.new(0.88, 0, 0.24, 0)
-		barBg.Position = UDim2.new(0.06, 0, 0.64, 0)
+		barBg.Size = UDim2.new(0.88, 0, 0.22, 0)
+		barBg.Position = UDim2.new(0.06, 0, 0.72, 0)
 		barBg.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
 		barBg.BorderSizePixel = 0
 		barBg.Parent = upFrame
@@ -4546,10 +4562,11 @@ local function buildResidentialLots(root: Folder)
 		barFill.Parent = barBg
 
 		-- Glowing Front-Right CollectPad (capped gate storage chest)
+		-- Pitched +90 deg around X with Enum.NormalId.Front so "COLLECT Php X" reads upright from the gate.
 		local collectPad = makePart({
 			name = "CollectPad",
-			size = Vector3.new(7.8, 0.45, 5.6),
-			cframe = lotCF * CFrame.new(11.5, 0.42, -31.5),
+			size = Vector3.new(7.8, 5.6, 0.45),
+			cframe = lotCF * CFrame.new(11.5, 0.42, -31.5) * CFrame.Angles(math.pi / 2, 0, 0),
 			color = C.SunYellow,
 			material = Enum.Material.Neon,
 			canCollide = false,
@@ -4560,7 +4577,7 @@ local function buildResidentialLots(root: Folder)
 
 		local colGui = Instance.new("SurfaceGui")
 		colGui.Name = "CollectPadGui"
-		colGui.Face = Enum.NormalId.Top
+		colGui.Face = Enum.NormalId.Front
 		colGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		colGui.PixelsPerStud = 36
 		colGui.LightInfluence = 0
@@ -5177,6 +5194,10 @@ local function ensureRemotes()
 	local placeLotTrophy = Instance.new("RemoteEvent")
 	placeLotTrophy.Name = "PlaceLotTrophy"
 	placeLotTrophy.Parent = remotes
+
+	local equipBestTrophies = Instance.new("RemoteEvent")
+	equipBestTrophies.Name = "EquipBestTrophies"
+	equipBestTrophies.Parent = remotes
 
 	local rangeHit = Instance.new("RemoteEvent")
 	rangeHit.Name = "RangeHit"

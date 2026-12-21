@@ -87,6 +87,7 @@ export type FiestaHUDController = {
 	isGachaOpen: (self: FiestaHUDController) -> boolean,
 	playGachaReveal: (self: FiestaHUDController, result: GachaRevealPayload) -> (),
 	showServerBanner: (self: FiestaHUDController, text: string, accentColor: Color3?) -> (),
+	showUpgradeCelebration: (self: FiestaHUDController, stageDef: GameConfig.BahayStageDef) -> (),
 	showToast: (self: FiestaHUDController, message: string, bgColor: Color3?) -> (),
 	clearToast: (self: FiestaHUDController) -> (),
 	onActionPressed: (self: FiestaHUDController, callback: () -> ()) -> (),
@@ -101,6 +102,8 @@ export type FiestaHUDController = {
 	onGachaCrateClicked: (self: FiestaHUDController, callback: (GachaCrateId) -> ()) -> (),
 	onTrophyCarryClicked: (self: FiestaHUDController, callback: (TrophyId) -> ()) -> (),
 	onTrophyPlaceClicked: (self: FiestaHUDController, callback: (TrophyId) -> ()) -> (),
+	setEquipBestHandler: (self: FiestaHUDController, callback: () -> ()) -> (),
+	setEquipBestVisible: (self: FiestaHUDController, visible: boolean) -> (),
 	setMusicToggleHandler: (self: FiestaHUDController, callback: (muted: boolean) -> ()) -> (),
 	setMusicMuted: (self: FiestaHUDController, muted: boolean) -> (),
 	destroy: (self: FiestaHUDController) -> (),
@@ -111,6 +114,7 @@ local FiestaHUD = {}
 local musicMutedState = false
 local musicToggleHandler: ((muted: boolean) -> ())? = nil
 local activeMusicVisualUpdater: ((boolean) -> ())? = nil
+local equipBestHandler: (() -> ())? = nil
 
 function FiestaHUD.setMusicToggleHandler(callback: (muted: boolean) -> ())
 	musicToggleHandler = callback
@@ -121,6 +125,10 @@ function FiestaHUD.setMusicMuted(muted: boolean)
 	if activeMusicVisualUpdater then
 		activeMusicVisualUpdater(muted)
 	end
+end
+
+function FiestaHUD.setEquipBestHandler(callback: () -> ())
+	equipBestHandler = callback
 end
 
 local C = GameConfig.Colors
@@ -342,6 +350,63 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		updateMusicButtonVisual(musicMutedState)
 		if musicToggleHandler then
 			musicToggleHandler(musicMutedState)
+		end
+	end)
+
+	-- Compact top-right Bahay active perk pill (tucked cleanly below top-right nav bar)
+	local initialStageDef = GameConfig.BahayStages[1]
+	local bahayPerkPill = Instance.new("TextButton")
+	bahayPerkPill.Name = "BahayPerkPill"
+	bahayPerkPill.AnchorPoint = Vector2.new(1, 0)
+	bahayPerkPill.Position = UDim2.new(1, -12, 0, 44)
+	bahayPerkPill.Size = UDim2.fromOffset(0, 24)
+	bahayPerkPill.AutomaticSize = Enum.AutomaticSize.X
+	bahayPerkPill.BackgroundColor3 = Color3.fromRGB(22, 26, 36)
+	bahayPerkPill.BackgroundTransparency = 0.1
+	bahayPerkPill.BorderSizePixel = 0
+	bahayPerkPill.AutoButtonColor = true
+	bahayPerkPill.Font = Enum.Font.SourceSansBold
+	bahayPerkPill.Text = string.format("LV.%d BAHAY · %s", initialStageDef.stage, initialStageDef.perkLabel)
+	bahayPerkPill.TextColor3 = C.SunYellow
+	bahayPerkPill.TextStrokeColor3 = C.DarkOutline
+	bahayPerkPill.TextStrokeTransparency = 0.25
+	bahayPerkPill.TextSize = 12
+	bahayPerkPill.Parent = screenGui
+	addCorner(bahayPerkPill, 8)
+
+	local bahayPerkStroke = Instance.new("UIStroke")
+	bahayPerkStroke.Color = initialStageDef.accentColor
+	bahayPerkStroke.Thickness = 2
+	bahayPerkStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	bahayPerkStroke.Parent = bahayPerkPill
+
+	local bahayPerkPad = Instance.new("UIPadding")
+	bahayPerkPad.PaddingLeft = UDim.new(0, 10)
+	bahayPerkPad.PaddingRight = UDim.new(0, 10)
+	bahayPerkPad.Parent = bahayPerkPill
+
+	-- Compact bottom-right floating EQUIP BEST quick-button (shown at Bahay or with unequipped trophies)
+	local equipBestQuickBtn = Instance.new("TextButton")
+	equipBestQuickBtn.Name = "EquipBestQuickButton"
+	equipBestQuickBtn.AnchorPoint = Vector2.new(1, 1)
+	equipBestQuickBtn.Position = UDim2.new(1, -14, 1, -14)
+	equipBestQuickBtn.Size = UDim2.fromOffset(148, 46)
+	equipBestQuickBtn.BackgroundColor3 = C.LeafGreen
+	equipBestQuickBtn.BorderSizePixel = 0
+	equipBestQuickBtn.AutoButtonColor = true
+	equipBestQuickBtn.Text = "EQUIP BEST"
+	equipBestQuickBtn.TextSize = 18
+	equipBestQuickBtn.Visible = false
+	equipBestQuickBtn.ZIndex = 35
+	styleBoldText(equipBestQuickBtn, Enum.Font.FredokaOne)
+	equipBestQuickBtn.Parent = screenGui
+	addCorner(equipBestQuickBtn, 14)
+	addStroke(equipBestQuickBtn, 3)
+	attachButtonBounce(equipBestQuickBtn)
+
+	equipBestQuickBtn.MouseButton1Click:Connect(function()
+		if equipBestHandler then
+			equipBestHandler()
 		end
 	end)
 
@@ -745,17 +810,36 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	toastLabel.Name = "RewardToast"
 	toastLabel.AnchorPoint = Vector2.new(0.5, 0)
 	toastLabel.Position = UDim2.new(0.5, 0, 0, 50)
-	toastLabel.Size = UDim2.fromOffset(350, 40)
+	toastLabel.Size = UDim2.fromOffset(0, 40)
+	toastLabel.AutomaticSize = Enum.AutomaticSize.X
 	toastLabel.BackgroundColor3 = C.SunYellow
 	toastLabel.BorderSizePixel = 0
 	toastLabel.Text = "+Php 25"
 	toastLabel.TextSize = 21
+	toastLabel.TextScaled = true
 	toastLabel.Visible = false
 	toastLabel.ZIndex = 60
 	styleBoldText(toastLabel, Enum.Font.FredokaOne)
 	toastLabel.Parent = screenGui
 	addCorner(toastLabel, 14)
 	addStroke(toastLabel, 3)
+
+	local toastConstraint = Instance.new("UISizeConstraint")
+	toastConstraint.MinSize = Vector2.new(240, 40)
+	toastConstraint.MaxSize = Vector2.new(560, 44)
+	toastConstraint.Parent = toastLabel
+
+	local toastTextConstraint = Instance.new("UITextSizeConstraint")
+	toastTextConstraint.MaxTextSize = 21
+	toastTextConstraint.MinTextSize = 12
+	toastTextConstraint.Parent = toastLabel
+
+	local toastPad = Instance.new("UIPadding")
+	toastPad.PaddingLeft = UDim.new(0, 14)
+	toastPad.PaddingRight = UDim.new(0, 14)
+	toastPad.PaddingTop = UDim.new(0, 4)
+	toastPad.PaddingBottom = UDim.new(0, 4)
+	toastPad.Parent = toastLabel
 
 	-- =========================================================================
 	-- 5. GAME SELECTOR MODAL (RESPONSIVE <= 82% VIEWPORT HEIGHT + SCROLLING)
@@ -1108,14 +1192,15 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local indexHeaderCluster = Instance.new("Frame")
 	indexHeaderCluster.BackgroundTransparency = 1
 	indexHeaderCluster.Position = UDim2.fromOffset(14, 0)
-	indexHeaderCluster.Size = UDim2.new(1, -66, 1, 0)
+	indexHeaderCluster.Size = UDim2.new(1, -184, 1, 0)
+	indexHeaderCluster.ClipsDescendants = true
 	indexHeaderCluster.Parent = indexBanner
 
 	local indexHeaderLayout = Instance.new("UIListLayout")
 	indexHeaderLayout.FillDirection = Enum.FillDirection.Horizontal
 	indexHeaderLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	indexHeaderLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	indexHeaderLayout.Padding = UDim.new(0, 8)
+	indexHeaderLayout.Padding = UDim.new(0, 6)
 	indexHeaderLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	indexHeaderLayout.Parent = indexHeaderCluster
 
@@ -1168,6 +1253,28 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	bonusPillPad.PaddingLeft = UDim.new(0, 9)
 	bonusPillPad.PaddingRight = UDim.new(0, 9)
 	bonusPillPad.Parent = indexBonusPill
+
+	local equipBestIndexBtn = Instance.new("TextButton")
+	equipBestIndexBtn.Name = "EquipBestIndexButton"
+	equipBestIndexBtn.AnchorPoint = Vector2.new(1, 0.5)
+	equipBestIndexBtn.Position = UDim2.new(1, -54, 0.5, 0)
+	equipBestIndexBtn.Size = UDim2.fromOffset(118, 36)
+	equipBestIndexBtn.BackgroundColor3 = C.LeafGreen
+	equipBestIndexBtn.BorderSizePixel = 0
+	equipBestIndexBtn.AutoButtonColor = true
+	equipBestIndexBtn.Text = "EQUIP BEST"
+	equipBestIndexBtn.TextSize = 15
+	styleBoldText(equipBestIndexBtn, Enum.Font.FredokaOne)
+	equipBestIndexBtn.Parent = indexBanner
+	addCorner(equipBestIndexBtn, 11)
+	addStroke(equipBestIndexBtn, 2.4)
+	attachButtonBounce(equipBestIndexBtn)
+
+	equipBestIndexBtn.MouseButton1Click:Connect(function()
+		if equipBestHandler then
+			equipBestHandler()
+		end
+	end)
 
 	local closeIndexBtn = Instance.new("TextButton")
 	closeIndexBtn.AnchorPoint = Vector2.new(1, 0.5)
@@ -1808,6 +1915,61 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	sbPad.Parent = serverBanner
 
 	-- =========================================================================
+	-- 7E. BAHAY UPGRADE CELEBRATION BANNER (STAGE NAME + UNLOCKED PERK LABEL)
+	-- =========================================================================
+	local upgradeBanner = Instance.new("Frame")
+	upgradeBanner.Name = "BahayUpgradeBanner"
+	upgradeBanner.AnchorPoint = Vector2.new(0.5, 0)
+	upgradeBanner.Position = UDim2.new(0.5, 0, 0, 50)
+	upgradeBanner.Size = UDim2.new(0.72, 0, 0, 64)
+	upgradeBanner.BackgroundColor3 = C.LeafGreen
+	upgradeBanner.BorderSizePixel = 0
+	upgradeBanner.Visible = false
+	upgradeBanner.ZIndex = 66
+	upgradeBanner.Parent = screenGui
+	addCorner(upgradeBanner, 16)
+	addStroke(upgradeBanner, 3.2)
+
+	local ubLimit = Instance.new("UISizeConstraint")
+	ubLimit.MaxSize = Vector2.new(520, 68)
+	ubLimit.MinSize = Vector2.new(280, 56)
+	ubLimit.Parent = upgradeBanner
+
+	local ubPad = Instance.new("UIPadding")
+	ubPad.PaddingLeft = UDim.new(0, 14)
+	ubPad.PaddingRight = UDim.new(0, 14)
+	ubPad.PaddingTop = UDim.new(0, 5)
+	ubPad.PaddingBottom = UDim.new(0, 5)
+	ubPad.Parent = upgradeBanner
+
+	local upgradeBannerTitle = Instance.new("TextLabel")
+	upgradeBannerTitle.Name = "UpgradeBannerTitle"
+	upgradeBannerTitle.BackgroundTransparency = 1
+	upgradeBannerTitle.Position = UDim2.fromOffset(0, 0)
+	upgradeBannerTitle.Size = UDim2.new(1, 0, 0, 28)
+	upgradeBannerTitle.Text = "BAHAY UPGRADED!"
+	upgradeBannerTitle.TextSize = 20
+	upgradeBannerTitle.TextTruncate = Enum.TextTruncate.AtEnd
+	upgradeBannerTitle.ZIndex = 67
+	styleBoldText(upgradeBannerTitle, Enum.Font.FredokaOne)
+	upgradeBannerTitle.Parent = upgradeBanner
+
+	local upgradeBannerPerk = Instance.new("TextLabel")
+	upgradeBannerPerk.Name = "UpgradeBannerPerk"
+	upgradeBannerPerk.BackgroundTransparency = 1
+	upgradeBannerPerk.Position = UDim2.fromOffset(0, 30)
+	upgradeBannerPerk.Size = UDim2.new(1, 0, 0, 22)
+	upgradeBannerPerk.Font = Enum.Font.SourceSansBold
+	upgradeBannerPerk.Text = "4 Pedestals · +15% AFK Php & Train"
+	upgradeBannerPerk.TextColor3 = C.SunYellow
+	upgradeBannerPerk.TextStrokeColor3 = C.DarkOutline
+	upgradeBannerPerk.TextStrokeTransparency = 0.1
+	upgradeBannerPerk.TextSize = 15
+	upgradeBannerPerk.TextTruncate = Enum.TextTruncate.AtEnd
+	upgradeBannerPerk.ZIndex = 67
+	upgradeBannerPerk.Parent = upgradeBanner
+
+	-- =========================================================================
 	-- 8. COMPACT 3-LINE FIESTA TRAINING CORNER HUD + MOVING "x2 BONUS!" TARGET
 	-- =========================================================================
 	local trainingLayer = Instance.new("Frame")
@@ -2008,6 +2170,37 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local revealSkipRequested = false
 	local revealCurrentTrophyId: TrophyId? = nil
 	local bannerSerial = 0
+	local upgradeBannerSerial = 0
+	local currentHouseStage = 1
+	local lastKnownHouseStage: number? = nil
+	local equipBestDesiredVisible = false
+	local inActivityMode = false
+
+	local function syncEquipBestQuickVisibility(animatePop: boolean)
+		local shouldShow = equipBestDesiredVisible and not inActivityMode
+		local wasVisible = equipBestQuickBtn.Visible
+		equipBestQuickBtn.Visible = shouldShow
+		if animatePop and shouldShow and not wasVisible then
+			popWidget(equipBestQuickBtn, 0.8)
+		end
+	end
+
+	local function triggerUpgradeCelebration(stageDef: GameConfig.BahayStageDef)
+		upgradeBannerSerial += 1
+		local serial = upgradeBannerSerial
+		toastLabel.Visible = false
+		upgradeBanner.BackgroundColor3 = stageDef.accentColor
+		upgradeBannerTitle.Text = "BAHAY UPGRADED: " .. string.upper(stageDef.name) .. "!"
+		upgradeBannerPerk.Text = stageDef.perkLabel
+		upgradeBanner.Visible = true
+		popWidget(upgradeBanner, 0.72)
+
+		task.delay(4.2, function()
+			if upgradeBannerSerial == serial then
+				upgradeBanner.Visible = false
+			end
+		end)
+	end
 
 	local function showRevealBeat3(result: GachaRevealPayload)
 		revealPot.Visible = false
@@ -2193,6 +2386,37 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		end
 	end)
 
+	bahayPerkPill.MouseButton1Click:Connect(function()
+		local nextStage = GameConfig.getBahayStage(currentHouseStage + 1)
+		local curStage = GameConfig.getBahayStage(currentHouseStage) or GameConfig.BahayStages[1]
+		toastSerial += 1
+		local serial = toastSerial
+		if nextStage then
+			local msg = string.format(
+				"NEXT: %s (Php %s) · %s",
+				nextStage.name,
+				formatNumber(nextStage.cost),
+				nextStage.perkLabel
+			)
+			lastToastMsg = msg
+			toastLabel.Text = msg
+			toastLabel.BackgroundColor3 = nextStage.accentColor
+		else
+			local msg = string.format("MAX BAHAY: %s · %s", curStage.name, curStage.perkLabel)
+			lastToastMsg = msg
+			toastLabel.Text = msg
+			toastLabel.BackgroundColor3 = curStage.accentColor
+		end
+		toastLabel.Visible = true
+		popWidget(toastLabel, 0.82)
+		task.delay(3.0, function()
+			if toastSerial == serial then
+				toastLabel.Visible = false
+				lastToastMsg = nil
+			end
+		end)
+	end)
+
 	local controller: FiestaHUDController = {
 		screenGui = screenGui,
 
@@ -2274,6 +2498,17 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			local totalBonusPct = math.floor(GameConfig.computeSetBonus(trophies) * 100 + 0.5)
 			indexFoundPill.Text = string.format("%d/%d FOUND", discoveredTotal, #GameConfig.TrophyOrder)
 			indexBonusPill.Text = string.format("+%d%% Php/min", totalBonusPct)
+
+			-- Update active Bahay stage perk pill & celebrate stage upgrades automatically
+			local stageNum = state.houseStage or 1
+			local stageDef = GameConfig.getBahayStage(stageNum) or GameConfig.BahayStages[1]
+			currentHouseStage = stageDef.stage
+			bahayPerkPill.Text = string.format("LV.%d BAHAY · %s", stageDef.stage, stageDef.perkLabel)
+			bahayPerkStroke.Color = stageDef.accentColor
+			if lastKnownHouseStage ~= nil and stageDef.stage > lastKnownHouseStage then
+				triggerUpgradeCelebration(stageDef)
+			end
+			lastKnownHouseStage = stageDef.stage
 		end,
 
 		pulsePhpCounter = function(_self: FiestaHUDController)
@@ -2325,8 +2560,11 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		enterMinigameUI = function(_self: FiestaHUDController, def: GameConfig.MinigameDef)
 			dismissOnboarding(false)
 			closeAllModals()
+			inActivityMode = true
+			syncEquipBestQuickVisibility(false)
 			rangeHudPill.Visible = false
 			topCenterBar.Visible = false
+			bahayPerkPill.Visible = false
 			plazaBar.Visible = false
 			minigameLayer.Visible = true
 			shiftLockHint.Visible = (def.id == "TumbangPreso" or def.id == "HampasPalayok")
@@ -2369,15 +2607,21 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		exitMinigameUI = function(_self: FiestaHUDController)
 			minigameLayer.Visible = false
 			shiftLockHint.Visible = false
+			inActivityMode = false
 			topCenterBar.Visible = true
+			bahayPerkPill.Visible = true
 			plazaBar.Visible = true
+			syncEquipBestQuickVisibility(false)
 		end,
 
 		enterTrainingUI = function(_self: FiestaHUDController, throwPower: number)
 			dismissOnboarding(false)
 			closeAllModals()
+			inActivityMode = true
+			syncEquipBestQuickVisibility(false)
 			rangeHudPill.Visible = false
 			topCenterBar.Visible = false
+			bahayPerkPill.Visible = false
 			plazaBar.Visible = false
 			minigameLayer.Visible = false
 			trainingLayer.Visible = true
@@ -2393,8 +2637,11 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		exitTrainingUI = function(_self: FiestaHUDController)
 			trainingLayer.Visible = false
 			trainBonusBtn.Visible = false
+			inActivityMode = false
 			topCenterBar.Visible = true
+			bahayPerkPill.Visible = true
 			plazaBar.Visible = true
+			syncEquipBestQuickVisibility(false)
 		end,
 
 		setTrainingBonusVisible = function(_self: FiestaHUDController, visible: boolean, xScale: number?, yScale: number?)
@@ -2519,6 +2766,10 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			end)
 		end,
 
+		showUpgradeCelebration = function(_self: FiestaHUDController, stageDef: GameConfig.BahayStageDef)
+			triggerUpgradeCelebration(stageDef)
+		end,
+
 		showToast = function(_self: FiestaHUDController, message: string, bgColor: Color3?)
 			-- Coalesce repeated identical messages cleanly into one pill without stacking
 			local isRepeated = (toastLabel.Visible and lastToastMsg == message)
@@ -2590,6 +2841,15 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 		onTrophyPlaceClicked = function(_self: FiestaHUDController, callback: (TrophyId) -> ())
 			trophyPlaceCallback = callback
+		end,
+
+		setEquipBestHandler = function(_self: FiestaHUDController, callback: () -> ())
+			FiestaHUD.setEquipBestHandler(callback)
+		end,
+
+		setEquipBestVisible = function(_self: FiestaHUDController, visible: boolean)
+			equipBestDesiredVisible = visible
+			syncEquipBestQuickVisibility(true)
 		end,
 
 		setMusicToggleHandler = function(_self: FiestaHUDController, callback: (muted: boolean) -> ())

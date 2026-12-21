@@ -54,6 +54,7 @@ function FiestaController.start()
 	local UpgradeBahay = Remotes:WaitForChild("UpgradeBahay") :: RemoteEvent
 	local CollectLotIncome = Remotes:WaitForChild("CollectLotIncome") :: RemoteEvent
 	local PlaceLotTrophy = Remotes:WaitForChild("PlaceLotTrophy") :: RemoteEvent
+	local EquipBestTrophies = Remotes:WaitForChild("EquipBestTrophies") :: RemoteEvent
 	local RangeHit = Remotes:WaitForChild("RangeHit") :: RemoteEvent
 
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -108,17 +109,29 @@ local activeTrainTargetPos = GameConfig.ZoneGeometry.TrainingCorner.TargetPos
 local activeTrainExitCF: CFrame? = nil
 
 -- Simultaneous Multi-Player Open Fiesta Range state
+local RANGE_ZOOM_MIN = 10
+local RANGE_ZOOM_MAX = 42
+local RANGE_ARC_SEGMENTS = 15
+
 local inOpenRange = false
+local rangeCamActive = false
+local rangeZoomDist = 22
+local rangeZoomTarget = 22
+local rangePinchStartZoom = 22
 local rangeFireHeld = false
 local rangeLastThrowAt = 0
 local rangeThrowPoseStart = 0
 local rangeThrowPoseUntil = 0
 local rangeHitStopUntil = 0
 local rangeMaxBarPart: Part? = nil
+local rangeMaxBarEdgeAnchor: Part? = nil
 local rangeMaxBarLabel: TextLabel? = nil
+local rangeMaxArcParts: { Part } = {}
+local lastRangeBarCenterX = math.huge
 local lastRangeHudDist = -1
 local lastRangeHudZone = ""
 local lastRangeImpactPos = Vector3.new(0, GameConfig.OpenRange.BaseY + 3, GameConfig.OpenRange.FiringLineZ - 30)
+local lastEquipBestVisible: boolean? = nil
 
 -- Saved movement & third-person camera state
 type SavedMovementState = {
@@ -742,39 +755,170 @@ local function getClaimedLotId(): number?
 	return nil
 end
 
-local function updateRangeMaxBar()
+local function getStageBonusRange(): number
+	local stageDef = GameConfig.getBahayStage(shopState.houseStage or 1)
+	if stageDef then
+		return stageDef.bonusRange or 0
+	end
+	return 0
+end
+
+local function getCurrentMaxRangeStuds(): number
+	return GameConfig.getMaxRangeStuds(shopState.throwPower or 0, getStageBonusRange())
+end
+
+local function isNearOwnBahay(pos: Vector3?): boolean
+	local checkPos = pos
+	if not checkPos then
+		local _, _, hrp = getCharParts()
+		if hrp then
+			checkPos = hrp.Position
+		end
+	end
+	if not checkPos then
+		return false
+	end
+	local lotId = getClaimedLotId()
+	if not lotId then
+		return false
+	end
+	local lotDef = GameConfig.getResidentialLot(lotId)
+	if not lotDef then
+		return false
+	end
+	local dx = checkPos.X - lotDef.originPos.X
+	local dz = checkPos.Z - lotDef.originPos.Z
+	return (dx * dx + dz * dz) <= (65 * 65)
+end
+
+local function hasUnequippedOwnedTrophies(): boolean
+	local trophies = shopState.trophies
+	if not trophies then
+		return false
+	end
+	local ownedCount = 0
+	for _, entry in pairs(trophies) do
+		if entry and entry.count > 0 then
+			ownedCount += 1
+		end
+	end
+	if ownedCount == 0 then
+		return false
+	end
+
+	local lotId = getClaimedLotId()
+	if not lotId then
+		return true
+	end
+	local world = Workspace:FindFirstChild("BarangayWorld")
+	local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
+	local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(lotId)) else nil
+	if not myLot then
+		return true
+	end
+
+	local stageDef = GameConfig.getBahayStage(shopState.houseStage or 1)
+	local maxSlots = if stageDef then stageDef.pedestalSlots else 2
+	local placedCount = 0
+	for slotIdx = 1, maxSlots do
+		local ped = myLot:FindFirstChild("LotPedestal_" .. tostring(slotIdx))
+		if ped then
+			local trophyAttr = ped:GetAttribute("TrophyId")
+			local hasVisual = ped:FindFirstChild("TrophyVisual") ~= nil
+			if (typeof(trophyAttr) == "string" and trophyAttr ~= "") or hasVisual then
+				placedCount += 1
+			end
+		end
+	end
+
+	return placedCount < math.min(ownedCount, maxSlots) or ownedCount > placedCount
+end
+
+local function updateEquipBestVisibility(playerPos: Vector3?)
+	local visible = false
+	if not activeGame and not inTraining and not isExiting then
+		visible = isNearOwnBahay(playerPos) or hasUnequippedOwnedTrophies()
+	end
+	if lastEquipBestVisible ~= visible then
+		lastEquipBestVisible = visible
+		hud:setEquipBestVisible(visible)
+	end
+end
+
+local function updateRangeMaxBar(playerX: number?)
 	if not inOpenRange then
 		return
 	end
-	local maxRangeStuds = GameConfig.getMaxRangeStuds(shopState.throwPower or 0)
-	local barZ = GameConfig.OpenRange.FiringLineZ - maxRangeStuds
+	local maxRangeStuds = getCurrentMaxRangeStuds()
+	local firingLineZ = GameConfig.OpenRange.FiringLineZ
+	local barZ = firingLineZ - maxRangeStuds
 	local barY = GameConfig.OpenRange.BaseY + 0.35
 	local barWidth = GameConfig.OpenRange.Width
+	local halfWidth = barWidth * 0.5
 	local zoneDef = GameConfig.getRangeZone(math.max(0, maxRangeStuds - 1))
+
+	local centerX = playerX
+	if centerX == nil then
+		local _, _, hrp = getCharParts()
+		centerX = if hrp then hrp.Position.X else 0
+	end
+	local clampedCenterX = math.clamp(centerX :: number, -halfWidth + 16, halfWidth - 16)
+	lastRangeBarCenterX = clampedCenterX
 
 	if not rangeMaxBarPart or not rangeMaxBarPart.Parent then
 		local bar = Instance.new("Part")
 		bar.Name = "PersonalMaxRangeBar"
-		bar.Size = Vector3.new(barWidth, 0.45, 0.9)
+		bar.Size = Vector3.new(barWidth, 0.32, 0.72)
 		bar.Material = Enum.Material.Neon
-		bar.Transparency = 0.15
+		bar.Transparency = 0.14
 		bar.Anchored = true
 		bar.CanCollide = false
+		bar.CanTouch = false
+		bar.CanQuery = false
 		bar.Parent = rangeVisualsFolder
 		rangeMaxBarPart = bar
+	end
+
+	if #rangeMaxArcParts < RANGE_ARC_SEGMENTS then
+		for i = #rangeMaxArcParts + 1, RANGE_ARC_SEGMENTS do
+			local seg = Instance.new("Part")
+			seg.Name = "PersonalMaxRangeArc_" .. tostring(i)
+			seg.Material = Enum.Material.Neon
+			seg.Transparency = 0.12
+			seg.Anchored = true
+			seg.CanCollide = false
+			seg.CanTouch = false
+			seg.CanQuery = false
+			seg.Parent = rangeVisualsFolder
+			rangeMaxArcParts[i] = seg
+		end
+	end
+
+	if not rangeMaxBarEdgeAnchor or not rangeMaxBarEdgeAnchor.Parent then
+		local edgeAnchor = Instance.new("Part")
+		edgeAnchor.Name = "PersonalMaxRangeEdgeAnchor"
+		edgeAnchor.Size = Vector3.new(1.1, 3.6, 1.1)
+		edgeAnchor.Material = Enum.Material.Neon
+		edgeAnchor.Transparency = 0.2
+		edgeAnchor.Anchored = true
+		edgeAnchor.CanCollide = false
+		edgeAnchor.CanTouch = false
+		edgeAnchor.CanQuery = false
+		edgeAnchor.Parent = rangeVisualsFolder
+		rangeMaxBarEdgeAnchor = edgeAnchor
 
 		local bb = Instance.new("BillboardGui")
 		bb.Name = "MaxRangeBillboard"
-		bb.Size = UDim2.fromOffset(230, 34)
+		bb.Size = UDim2.fromOffset(210, 34)
 		bb.StudsOffset = Vector3.new(0, 3.2, 0)
 		bb.AlwaysOnTop = true
-		bb.MaxDistance = 280
-		bb.Parent = bar
+		bb.MaxDistance = 320
+		bb.Parent = edgeAnchor
 
 		local pill = Instance.new("Frame")
 		pill.Size = UDim2.fromScale(1, 1)
 		pill.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
-		pill.BackgroundTransparency = 0.15
+		pill.BackgroundTransparency = 0.14
 		pill.BorderSizePixel = 0
 		pill.Parent = bb
 
@@ -804,13 +948,52 @@ local function updateRangeMaxBar()
 		rangeMaxBarPart.CFrame = CFrame.new(0, barY, barZ)
 		rangeMaxBarPart.Color = zoneDef.color
 	end
+
+	-- Crisp glowing ground arc centered on the player's lane with apex at barZ (never exceeding maxRangeStuds)
+	local arcHalfSpan = math.clamp(maxRangeStuds * 0.42, 20, 44)
+	local arcDepth = math.clamp(maxRangeStuds * 0.14, 4.5, 14)
+	local arcY = GameConfig.OpenRange.BaseY + 0.24
+	for i = 1, RANGE_ARC_SEGMENTS do
+		local seg = rangeMaxArcParts[i]
+		if seg and seg.Parent then
+			local t0 = ((i - 1) / RANGE_ARC_SEGMENTS) * 2 - 1
+			local t1 = (i / RANGE_ARC_SEGMENTS) * 2 - 1
+			local x0 = math.clamp(clampedCenterX + t0 * arcHalfSpan, -halfWidth + 2, halfWidth - 2)
+			local x1 = math.clamp(clampedCenterX + t1 * arcHalfSpan, -halfWidth + 2, halfWidth - 2)
+			local z0 = barZ + (t0 * t0) * arcDepth
+			local z1 = barZ + (t1 * t1) * arcDepth
+			local p0 = Vector3.new(x0, arcY, z0)
+			local p1 = Vector3.new(x1, arcY, z1)
+			local segVec = p1 - p0
+			if segVec.Magnitude > 0.05 then
+				seg.Size = Vector3.new(0.55, 0.26, segVec.Magnitude + 0.2)
+				seg.CFrame = CFrame.lookAt((p0 + p1) * 0.5, p1)
+				seg.Transparency = 0.12
+			else
+				seg.Transparency = 1
+			end
+			seg.Color = zoneDef.color
+		end
+	end
+
+	-- Side-aligned edge anchor (laterally offset away from the center lane so it never blocks targets!)
+	local lateralOffset = math.clamp(maxRangeStuds * 0.38, 20, 40)
+	local edgeX = clampedCenterX + lateralOffset
+	if edgeX > halfWidth - 10 then
+		edgeX = clampedCenterX - lateralOffset
+	end
+	edgeX = math.clamp(edgeX, -halfWidth + 10, halfWidth - 10)
+	if rangeMaxBarEdgeAnchor then
+		rangeMaxBarEdgeAnchor.CFrame = CFrame.new(edgeX, GameConfig.OpenRange.BaseY + 1.8, barZ)
+		rangeMaxBarEdgeAnchor.Color = zoneDef.color
+	end
 	if rangeMaxBarLabel then
-		rangeMaxBarLabel.Text = string.format("YOUR MAX RANGE: %dm", math.floor(maxRangeStuds + 0.5))
+		rangeMaxBarLabel.Text = string.format("MAX RANGE: %dm", math.floor(maxRangeStuds + 0.5))
 	end
 end
 
 local function leaveOpenRange()
-	if not inOpenRange then
+	if not inOpenRange and not rangeCamActive then
 		return
 	end
 	inOpenRange = false
@@ -818,15 +1001,28 @@ local function leaveOpenRange()
 	rangeHitStopUntil = 0
 	lastRangeHudDist = -1
 	lastRangeHudZone = ""
-	if rangeMaxBarPart and rangeMaxBarPart.Parent then
-		rangeMaxBarPart:Destroy()
-	end
+	lastRangeBarCenterX = math.huge
+	rangeVisualsFolder:ClearAllChildren()
 	rangeMaxBarPart = nil
+	rangeMaxBarEdgeAnchor = nil
 	rangeMaxBarLabel = nil
+	table.clear(rangeMaxArcParts)
 	if rangeThrowPoseUntil > 0 then
 		rangeThrowPoseUntil = 0
 	end
 	resetCharacterPose(localPlayer.Character)
+	if rangeCamActive then
+		rangeCamActive = false
+		local camera = Workspace.CurrentCamera
+		if camera then
+			camera.CameraType = Enum.CameraType.Custom
+			local _, hum, _ = getCharParts()
+			if hum then
+				camera.CameraSubject = hum
+			end
+			camera.FieldOfView = DEFAULT_FOV
+		end
+	end
 	hud:setRangeHUD(false)
 end
 
@@ -889,7 +1085,10 @@ local function triggerOpenRangeThrow()
 	rangeThrowPoseStart = now
 	rangeThrowPoseUntil = now + 0.24
 
-	local maxRangeStuds = GameConfig.getMaxRangeStuds(shopState.throwPower or 0)
+	local firingLineZ = GameConfig.OpenRange.FiringLineZ
+	local maxRangeStuds = getCurrentMaxRangeStuds()
+	local minAllowedZ = firingLineZ - maxRangeStuds
+	local halfRangeWidth = GameConfig.OpenRange.Width * 0.5
 	local camera = Workspace.CurrentCamera
 	local rayOrigin = hrp.Position + Vector3.new(0, 1.8, 0)
 	local rayDir = hrp.CFrame.LookVector
@@ -923,7 +1122,7 @@ local function triggerOpenRangeThrow()
 		aimPoint = rayOrigin + rayDir * math.clamp(maxRangeStuds, 40, 180)
 	end
 
-	-- Forgiving proximity assist: snap to a nearby RangeTarget along the aimed ray if player aimed close to one
+	-- Forgiving proximity assist: snap to a nearby in-range RangeTarget along the aimed ray
 	if not hitTarget then
 		local world = Workspace:FindFirstChild("BarangayWorld")
 		local rangeFolder = if world then world:FindFirstChild("OpenFiestaRange") else nil
@@ -935,7 +1134,7 @@ local function triggerOpenRangeThrow()
 					local candidate = findRangeTargetAncestor(desc)
 					if candidate == desc then
 						local tPos = getRangeTargetPosition(candidate)
-						if tPos then
+						if tPos and tPos.Z >= minAllowedZ then
 							local toTarget = tPos - rayOrigin
 							local proj = toTarget:Dot(rayUnit)
 							if proj > 4 and proj < 300 then
@@ -950,6 +1149,39 @@ local function triggerOpenRangeThrow()
 						end
 					end
 				end
+			end
+		end
+	end
+
+	-- Hard-clamp aim target strictly to maxRangeStuds (never exceeding firingLineZ - maxRangeStuds)
+	if aimPoint.Z < minAllowedZ then
+		if rayDir.Z < -0.001 then
+			local tClamp = (minAllowedZ - rayOrigin.Z) / rayDir.Z
+			if tClamp > 0 then
+				local clamped = rayOrigin + rayDir * tClamp
+				aimPoint = Vector3.new(
+					math.clamp(clamped.X, -halfRangeWidth, halfRangeWidth),
+					math.max(GameConfig.OpenRange.BaseY + 0.6, clamped.Y),
+					minAllowedZ
+				)
+			else
+				aimPoint = Vector3.new(
+					math.clamp(aimPoint.X, -halfRangeWidth, halfRangeWidth),
+					math.max(GameConfig.OpenRange.BaseY + 0.6, aimPoint.Y),
+					minAllowedZ
+				)
+			end
+		else
+			aimPoint = Vector3.new(
+				math.clamp(aimPoint.X, -halfRangeWidth, halfRangeWidth),
+				math.max(GameConfig.OpenRange.BaseY + 0.6, aimPoint.Y),
+				minAllowedZ
+			)
+		end
+		if hitTarget then
+			local hitPos = getRangeTargetPosition(hitTarget)
+			if not hitPos or hitPos.Z < minAllowedZ then
+				hitTarget = nil
 			end
 		end
 	end
@@ -973,9 +1205,15 @@ local function triggerOpenRangeThrow()
 		local endPos = targetPosAtFire
 		if targetAtFire and targetAtFire.Parent then
 			local livePos = getRangeTargetPosition(targetAtFire)
-			if livePos then
+			if livePos and livePos.Z >= minAllowedZ then
 				endPos = livePos
+			else
+				targetAtFire = nil
 			end
+		end
+		if endPos.Z < minAllowedZ then
+			endPos = Vector3.new(endPos.X, math.max(GameConfig.OpenRange.BaseY + 0.6, endPos.Y), minAllowedZ)
+			targetAtFire = nil
 		end
 
 		-- Reset character pose cleanly right after release follow-through
@@ -1061,9 +1299,9 @@ local function stepOpenRange(dt: number, char: Model?, hrp: BasePart)
 	if insideNow then
 		if not inOpenRange then
 			inOpenRange = true
-			updateRangeMaxBar()
+			updateRangeMaxBar(pos.X)
 		end
-		local maxRangeStuds = GameConfig.getMaxRangeStuds(shopState.throwPower or 0)
+		local maxRangeStuds = getCurrentMaxRangeStuds()
 		local distPastLine = math.max(0, GameConfig.OpenRange.FiringLineZ - pos.Z)
 		local zoneDef = GameConfig.getRangeZone(distPastLine)
 		local roundedMax = math.floor(maxRangeStuds + 0.5)
@@ -1071,13 +1309,39 @@ local function stepOpenRange(dt: number, char: Model?, hrp: BasePart)
 			lastRangeHudDist = roundedMax
 			lastRangeHudZone = zoneDef.name
 			hud:setRangeHUD(true, maxRangeStuds, zoneDef.name)
-			updateRangeMaxBar()
+			updateRangeMaxBar(pos.X)
+		elseif math.abs(pos.X - lastRangeBarCenterX) > 2.5 then
+			updateRangeMaxBar(pos.X)
+		end
+
+		-- Fixed Starting-Line Third-Person Camera with Smooth Zoom (10..42 studs) looking downrange (-Z)
+		local camera = Workspace.CurrentCamera
+		if camera then
+			rangeCamActive = true
+			if camera.CameraType ~= Enum.CameraType.Scriptable then
+				camera.CameraType = Enum.CameraType.Scriptable
+			end
+			rangeZoomDist += (rangeZoomTarget - rangeZoomDist) * math.clamp(dt * 10, 0, 1)
+			local zoomT = math.clamp((rangeZoomDist - RANGE_ZOOM_MIN) / (RANGE_ZOOM_MAX - RANGE_ZOOM_MIN), 0, 1)
+			local halfW = GameConfig.OpenRange.Width * 0.48
+			local anchorX = math.clamp(pos.X, -halfW, halfW)
+			local anchorZ = math.max(pos.Z, GameConfig.OpenRange.FiringLineZ - 6)
+			local baseY = GameConfig.OpenRange.BaseY
+			local camHeight = 5.5 + zoomT * 11.5
+			local shoulderOffsetX = 2.6 * (1 - zoomT * 0.55)
+			local desiredCamPos = Vector3.new(anchorX + shoulderOffsetX, baseY + camHeight, anchorZ + rangeZoomDist)
+			local lookAheadDist = 48 + zoomT * 62
+			local desiredLookAt = Vector3.new(anchorX, baseY + 3.8, anchorZ - lookAheadDist)
+			local desiredCF = CFrame.lookAt(desiredCamPos, desiredLookAt)
+			camera.CFrame = camera.CFrame:Lerp(desiredCF, math.clamp(dt * 8, 0, 1))
+			local targetFov = DEFAULT_FOV + fovPopOffset
+			camera.FieldOfView += (targetFov - camera.FieldOfView) * math.clamp(dt * 10, 0, 1)
 		end
 
 		if rangeFireHeld and not isAnyModalOpen() and not UserInputService:GetFocusedTextBox() then
 			triggerOpenRangeThrow()
 		end
-	elseif inOpenRange then
+	elseif inOpenRange or rangeCamActive then
 		leaveOpenRange()
 	end
 
@@ -1105,7 +1369,6 @@ local function stepOpenRange(dt: number, char: Model?, hrp: BasePart)
 			resetCharacterPose(char)
 		end
 	end
-	local _ = dt
 end
 
 local function launchTrainingThrow(isBonus: boolean)
@@ -1247,6 +1510,7 @@ local function enterTraining(lotId: number?)
 	end
 
 	inTraining = true
+	updateEquipBestVisibility(nil)
 	sessionToken += 1
 	trainAutoTimer = 0.25
 	trainBonusTimer = 1.6
@@ -1423,6 +1687,7 @@ local function enterMinigame(id: MinigameId)
 	local def = GameConfig.Minigames[id]
 	sessionToken += 1
 	activeGame = id
+	updateEquipBestVisibility(nil)
 	fovPopOffset = 0
 	clearClientVFX()
 	hideActiveBoothBillboards(id)
@@ -2388,6 +2653,7 @@ local function checkPlazaPads()
 	else
 		hud:setPlazaPrompt(nil, nil)
 	end
+	updateEquipBestVisibility(pos)
 end
 
 -- ============================================================================
@@ -2412,18 +2678,14 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 	if typeof(payload.barya) == "number" then
 		shopState.barya = payload.barya
 	end
+	local rangeNeedsRefresh = false
 	if typeof(payload.throwPower) == "number" then
 		shopState.throwPower = payload.throwPower
 		updateThrowLineVisuals()
 		if inTraining then
 			hud:updateTrainingUI(payload.throwPower)
 		end
-		if inOpenRange then
-			updateRangeMaxBar()
-			local maxRangeStuds = GameConfig.getMaxRangeStuds(payload.throwPower)
-			lastRangeHudDist = math.floor(maxRangeStuds + 0.5)
-			hud:setRangeHUD(true, maxRangeStuds, if lastRangeHudZone ~= "" then lastRangeHudZone else "Rookie Meadow")
-		end
+		rangeNeedsRefresh = true
 	end
 	if typeof(payload.owned) == "table" then
 		shopState.owned = payload.owned
@@ -2438,6 +2700,9 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 		shopState.lotId = payload.lotId
 	end
 	if typeof(payload.houseStage) == "number" then
+		if shopState.houseStage ~= payload.houseStage then
+			rangeNeedsRefresh = true
+		end
 		shopState.houseStage = payload.houseStage
 	end
 	if typeof(payload.lotStoredPhp) == "number" then
@@ -2445,6 +2710,12 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 	end
 	if typeof(payload.lotPhpPerMin) == "number" then
 		shopState.lotPhpPerMin = payload.lotPhpPerMin
+	end
+	if rangeNeedsRefresh and inOpenRange then
+		updateRangeMaxBar(nil)
+		local maxRangeStuds = getCurrentMaxRangeStuds()
+		lastRangeHudDist = math.floor(maxRangeStuds + 0.5)
+		hud:setRangeHUD(true, maxRangeStuds, if lastRangeHudZone ~= "" then lastRangeHudZone else "Rookie Meadow")
 	end
 	local prevTrophy = shopState.equippedTrophy
 	if typeof(payload.equippedTrophy) == "string" and payload.equippedTrophy ~= "" then
@@ -2456,6 +2727,7 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 		resetCharacterPose(localPlayer.Character)
 	end
 	hud:updateShopState(shopState)
+	updateEquipBestVisibility(nil)
 end)
 
 OpenPalayok.OnClientEvent:Connect(function(data: unknown)
@@ -2564,7 +2836,9 @@ UpgradeBahay.OnClientEvent:Connect(function(data: unknown)
 	fovPopOffset = 8.5
 	hud:pulsePhpCounter()
 	local stageName = res.stageName or "NEW BAHAY"
-	hud:showToast("UPGRADED TO " .. string.upper(stageName) .. "!", GameConfig.Colors.LeafGreen)
+	local stageDef = if typeof(res.stage) == "number" then GameConfig.getBahayStage(res.stage) else nil
+	local perkSuffix = if stageDef and stageDef.perkLabel ~= "" then (" · " .. stageDef.perkLabel) else ""
+	hud:showToast("UPGRADED TO " .. string.upper(stageName) .. "!" .. perkSuffix, GameConfig.Colors.LeafGreen)
 end)
 
 CollectLotIncome.OnClientEvent:Connect(function(data: unknown)
@@ -2920,6 +3194,37 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 	end
 end)
 
+UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessed: boolean)
+	if gameProcessed or not inOpenRange or activeGame or inTraining or isAnyModalOpen() then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseWheel then
+		rangeZoomTarget = math.clamp(rangeZoomTarget - input.Position.Z * 3.5, RANGE_ZOOM_MIN, RANGE_ZOOM_MAX)
+	end
+end)
+
+UserInputService.TouchPinch:Connect(function(
+	_touchPositions: { Vector2 },
+	scale: number,
+	_velocity: number,
+	state: Enum.UserInputState,
+	gameProcessed: boolean
+)
+	if gameProcessed or not inOpenRange or activeGame or inTraining or isAnyModalOpen() then
+		return
+	end
+	if state == Enum.UserInputState.Begin then
+		rangePinchStartZoom = rangeZoomTarget
+	elseif state == Enum.UserInputState.Change and scale > 0.05 then
+		rangeZoomTarget = math.clamp(rangePinchStartZoom / scale, RANGE_ZOOM_MIN, RANGE_ZOOM_MAX)
+	end
+end)
+
+FiestaHUD.setEquipBestHandler(function()
+	EquipBestTrophies:FireServer()
+end)
+updateEquipBestVisibility(nil)
+
 	local function alignSpawnCameraToBoulevard(char: Model)
 		if activeGame or inTraining then
 			return
@@ -2979,6 +3284,7 @@ end)
 	end
 
 	localPlayer.CharacterAdded:Connect(function(char: Model)
+		leaveOpenRange()
 		task.spawn(alignSpawnCameraToBoulevard, char)
 	end)
 	localPlayer:GetAttributeChangedSignal("ClaimedLot"):Connect(function()
@@ -3163,7 +3469,7 @@ end)
 	Workspace.DescendantAdded:Connect(tryWireTeleporterInstance)
 
 	-- =========================================================================
-	-- LOOPED FIESTA BACKGROUND MUSIC & MUTE TOGGLE WIRING
+	-- AUTO-ADVANCING CLASSICAL LOBBY MUSIC PLAYLIST & MUTE TOGGLE WIRING
 	-- =========================================================================
 	local existingMusic = SoundService:FindFirstChild("FiestaBgMusic")
 	local bgMusic: Sound
@@ -3177,17 +3483,40 @@ end)
 		bgMusic.Name = "FiestaBgMusic"
 		bgMusic.Parent = SoundService
 	end
-	bgMusic.Looped = true
-	bgMusic.SoundId = GameConfig.Audio.DefaultMusicId
-	bgMusic.Volume = GameConfig.Audio.DefaultVolume
-	if not bgMusic.IsPlaying then
+
+	local playlistTracks: { GameConfig.AudioTrackDef } = GameConfig.Audio.Tracks
+	if #playlistTracks == 0 then
+		playlistTracks = {
+			{ title = "Clair de Lune", id = GameConfig.Audio.DefaultMusicId },
+		}
+	end
+	local currentTrackIndex = 1
+	local isMusicMuted = false
+
+	local function playClassicalTrack(trackIdx: number)
+		if #playlistTracks == 0 then
+			return
+		end
+		currentTrackIndex = ((trackIdx - 1) % #playlistTracks) + 1
+		local trackDef = playlistTracks[currentTrackIndex]
+		bgMusic:Stop()
+		bgMusic.SoundId = trackDef.id
+		bgMusic.TimePosition = 0
+		bgMusic.Looped = false
+		bgMusic.Volume = if isMusicMuted then 0 else GameConfig.Audio.DefaultVolume
 		bgMusic:Play()
 	end
 
+	bgMusic.Ended:Connect(function()
+		playClassicalTrack(currentTrackIndex + 1)
+	end)
+
 	FiestaHUD.setMusicToggleHandler(function(muted: boolean)
-		bgMusic.Volume = if muted then 0 else GameConfig.Audio.DefaultVolume
+		isMusicMuted = muted
+		bgMusic.Volume = if isMusicMuted then 0 else GameConfig.Audio.DefaultVolume
 	end)
 	FiestaHUD.setMusicMuted(false)
+	playClassicalTrack(1)
 
 	RunService.RenderStepped:Connect(function(dt: number)
 		local clampedDt = math.min(dt, 0.05)
