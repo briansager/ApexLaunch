@@ -34,11 +34,57 @@ local CollectLotIncome = Remotes:WaitForChild("CollectLotIncome") :: RemoteEvent
 local PlaceLotTrophy = Remotes:WaitForChild("PlaceLotTrophy") :: RemoteEvent
 local EquipBestTrophies = Remotes:WaitForChild("EquipBestTrophies") :: RemoteEvent
 local RangeHit = Remotes:WaitForChild("RangeHit") :: RemoteEvent
+local UnlockGame = Remotes:WaitForChild("UnlockGame") :: RemoteEvent
+-- [TEMP QA TEST HELPER - REMOVE BEFORE RELEASE]
+local AddInfiniteMoney = Remotes:WaitForChild("AddInfiniteMoney") :: RemoteEvent
 
 type TrophyEntry = {
 	level: number,
 	bestVariant: string,
 	count: number,
+}
+
+type TumbangPresoStats = {
+	level: number,
+	bestStreak: number,
+	hits: number,
+	statValue: number,
+}
+
+type HampasPalayokStats = {
+	level: number,
+	smashes: number,
+	bestCombo: number,
+	statValue: number,
+}
+
+type LuksongTinikStats = {
+	level: number,
+	maxStack: number,
+	clears: number,
+	statValue: number,
+}
+
+type PaloSeboStats = {
+	level: number,
+	maxHeight: number,
+	summits: number,
+	statValue: number,
+}
+
+type OpenRangeStats = {
+	level: number,
+	rangePower: number,
+	farHits: number,
+	statValue: number,
+}
+
+type GameStatsMap = {
+	TumbangPreso: TumbangPresoStats,
+	HampasPalayok: HampasPalayokStats,
+	LuksongTinik: LuksongTinikStats,
+	PaloSebo: PaloSeboStats,
+	OpenRange: OpenRangeStats,
 }
 
 type PlacedPedestalEntry = {
@@ -58,12 +104,15 @@ type AnimatedLotStatue = {
 }
 
 type PlayerProfile = {
-	baryaValue: IntValue,
+	baryaValue: NumberValue,
 	throwPower: number,
 	owned: { [string]: boolean },
 	equipped: { [string]: boolean },
 	trophies: { [string]: TrophyEntry },
 	equippedTrophy: string?,
+	unlockedGames: { [string]: boolean },
+	gameStats: GameStatsMap,
+	minigameStreaks: { [string]: number },
 	lastPayout: { [string]: number },
 	lastTrainAuto: number,
 	lastTrainBonus: number,
@@ -106,7 +155,7 @@ local function computeLotPhpPerMin(profile: PlayerProfile): number
 		trophyRate += entry.ratePerMin
 	end
 	local setBonus = GameConfig.computeSetBonus(profile.trophies)
-	return math.min(math.floor((baseRate + trophyRate) * incomeMult * (1 + setBonus) + 0.5), 600)
+	return math.floor((baseRate + trophyRate) * incomeMult * (1 + setBonus) + 0.5)
 end
 
 local function countPlacedLotTrophies(profile: PlayerProfile): number
@@ -115,6 +164,44 @@ local function countPlacedLotTrophies(profile: PlayerProfile): number
 		count += 1
 	end
 	return count
+end
+
+type DisplayedTrophySyncEntry = {
+	slot: number,
+	slotIdx: number,
+	trophyId: string,
+	variant: string,
+	variantId: string,
+	level: number,
+	rate: number,
+	ratePerMin: number,
+}
+
+local function buildDisplayedTrophiesPayload(profile: PlayerProfile): { DisplayedTrophySyncEntry }
+	local list: { DisplayedTrophySyncEntry } = {}
+	for slotIdx = 1, 8 do
+		local placed = profile.lotTrophies[slotIdx]
+		if placed then
+			local rate = GameConfig.computeTrophyRate(placed.trophyId, placed.variantId, placed.level)
+			table.insert(list, {
+				slot = slotIdx,
+				slotIdx = slotIdx,
+				trophyId = placed.trophyId,
+				variant = placed.variantId,
+				variantId = placed.variantId,
+				level = placed.level,
+				rate = rate,
+				ratePerMin = rate,
+			})
+		end
+	end
+	table.sort(list, function(a: DisplayedTrophySyncEntry, b: DisplayedTrophySyncEntry): boolean
+		if a.ratePerMin ~= b.ratePerMin then
+			return a.ratePerMin > b.ratePerMin
+		end
+		return a.slotIdx < b.slotIdx
+	end)
+	return list
 end
 
 local function pushSync(player: Player)
@@ -138,6 +225,9 @@ local function pushSync(player: Player)
 		lotStoredPhp = math.floor(profile.lotStoredPhp),
 		lotPhpPerMin = computeLotPhpPerMin(profile),
 		lotPlacedCount = countPlacedLotTrophies(profile),
+		displayedTrophies = buildDisplayedTrophiesPayload(profile),
+		unlockedGames = profile.unlockedGames,
+		gameStats = profile.gameStats,
 	})
 end
 
@@ -539,7 +629,7 @@ local function setupPlayer(player: Player)
 	leaderstats.Name = "leaderstats"
 	leaderstats.Parent = player
 
-	local baryaValue = Instance.new("IntValue")
+	local baryaValue = Instance.new("NumberValue")
 	baryaValue.Name = GameConfig.CurrencyName
 	baryaValue.Value = GameConfig.StarterBarya
 	baryaValue.Parent = leaderstats
@@ -551,6 +641,17 @@ local function setupPlayer(player: Player)
 		equipped = {},
 		trophies = {},
 		equippedTrophy = nil,
+		unlockedGames = {
+			TumbangPreso = true,
+		},
+		gameStats = {
+			TumbangPreso = { level = 1, bestStreak = 0, hits = 0, statValue = 0 },
+			HampasPalayok = { level = 1, smashes = 0, bestCombo = 0, statValue = 0 },
+			LuksongTinik = { level = 1, maxStack = 0, clears = 0, statValue = 0 },
+			PaloSebo = { level = 1, maxHeight = 0, summits = 0, statValue = 0 },
+			OpenRange = { level = 1, rangePower = 0, farHits = 0, statValue = 0 },
+		},
+		minigameStreaks = {},
 		lastPayout = {},
 		lastTrainAuto = 0,
 		lastTrainBonus = 0,
@@ -588,6 +689,248 @@ local function setupPlayer(player: Player)
 	pushSync(player)
 end
 
+-- ============================================================================
+-- SEQUENTIAL GAME PROGRESSION, PER-GAME STATS & AUTO-UNLOCK HELPERS
+-- ============================================================================
+local function getMilestoneCountForGame(profile: PlayerProfile, gameId: string): number
+	if gameId == "TumbangPreso" then
+		return profile.gameStats.TumbangPreso.hits
+	elseif gameId == "HampasPalayok" then
+		return profile.gameStats.HampasPalayok.smashes
+	elseif gameId == "LuksongTinik" then
+		return profile.gameStats.LuksongTinik.clears
+	elseif gameId == "PaloSebo" then
+		return profile.gameStats.PaloSebo.summits
+	elseif gameId == "OpenRange" then
+		return profile.gameStats.OpenRange.farHits
+	end
+	return 0
+end
+
+local function recomputeGameTier(gameId: string, statValue: number): (number, number)
+	local currentTier = GameConfig.getGameStatTier(gameId, statValue)
+	if currentTier then
+		return currentTier.level, currentTier.mult
+	end
+	return 1, 1.0
+end
+
+local function checkSequentialAutoUnlocks(player: Player, profile: PlayerProfile)
+	for _, gameId in ipairs(GameConfig.GameProgressionOrder) do
+		if not profile.unlockedGames[gameId] then
+			local prog = GameConfig.getGameProgression(gameId)
+			if prog then
+				if prog.prevGameId == nil then
+					profile.unlockedGames[gameId] = true
+				elseif
+					profile.unlockedGames[prog.prevGameId]
+					and prog.prevMilestoneTarget ~= nil
+					and getMilestoneCountForGame(profile, prog.prevGameId) >= prog.prevMilestoneTarget
+				then
+					profile.unlockedGames[gameId] = true
+					UnlockGame:FireClient(player, {
+						ok = true,
+						gameId = gameId,
+						autoUnlocked = true,
+						message = string.format("UNLOCKED %s!", prog.title),
+					})
+				end
+			end
+		end
+	end
+end
+
+local function recordGameProgress(
+	player: Player,
+	profile: PlayerProfile,
+	gameId: string,
+	now: number,
+	prevTime: number,
+	extraMetric: number?
+): number
+	local streak = if now - prevTime <= 12 then ((profile.minigameStreaks[gameId] or 0) + 1) else 1
+	profile.minigameStreaks[gameId] = streak
+
+	local tierMult = 1.0
+	if gameId == "TumbangPreso" then
+		local s = profile.gameStats.TumbangPreso
+		s.hits += 1
+		s.bestStreak = math.max(s.bestStreak, streak)
+		s.statValue = math.max(s.statValue + 10, profile.throwPower)
+		s.level, tierMult = recomputeGameTier("TumbangPreso", s.statValue)
+	elseif gameId == "HampasPalayok" then
+		local s = profile.gameStats.HampasPalayok
+		s.smashes += 1
+		s.bestCombo = math.max(s.bestCombo, streak)
+		s.statValue += 12
+		s.level, tierMult = recomputeGameTier("HampasPalayok", s.statValue)
+	elseif gameId == "LuksongTinik" then
+		local s = profile.gameStats.LuksongTinik
+		s.clears += 1
+		s.maxStack = math.max(s.maxStack, streak)
+		s.statValue += 12
+		s.level, tierMult = recomputeGameTier("LuksongTinik", s.statValue)
+	elseif gameId == "PaloSebo" then
+		local s = profile.gameStats.PaloSebo
+		s.summits += 1
+		local poleHeight = GameConfig.ZoneGeometry.PaloSebo.PoleHeight
+		s.maxHeight = math.max(s.maxHeight, if extraMetric then math.floor(extraMetric + 0.5) else poleHeight)
+		s.statValue += 18
+		s.level, tierMult = recomputeGameTier("PaloSebo", s.statValue)
+	elseif gameId == "OpenRange" then
+		local s = profile.gameStats.OpenRange
+		s.farHits += 1
+		s.rangePower = math.max(s.rangePower, profile.throwPower)
+		local distGain = if extraMetric then math.max(5, math.floor(extraMetric / 10)) else 10
+		s.statValue = math.max(s.statValue + distGain, profile.throwPower)
+		s.level, tierMult = recomputeGameTier("OpenRange", s.statValue)
+	end
+
+	checkSequentialAutoUnlocks(player, profile)
+	return tierMult
+end
+
+UnlockGame.OnServerEvent:Connect(function(player: Player, rawGameId: unknown)
+	local profile = profiles[player]
+	if not profile or typeof(rawGameId) ~= "string" then
+		return
+	end
+	local prog = GameConfig.getGameProgression(rawGameId)
+	if not prog then
+		UnlockGame:FireClient(player, {
+			ok = false,
+			gameId = rawGameId,
+			message = "Unknown game!",
+		})
+		return
+	end
+	if profile.unlockedGames[rawGameId] then
+		UnlockGame:FireClient(player, {
+			ok = true,
+			gameId = rawGameId,
+			alreadyUnlocked = true,
+			message = prog.title .. " is already unlocked!",
+		})
+		return
+	end
+
+	-- Validate strict sequential order: prior game in ladder must be unlocked first
+	if prog.prevGameId ~= nil and not profile.unlockedGames[prog.prevGameId] then
+		local prevProg = GameConfig.getGameProgression(prog.prevGameId)
+		local prevName = if prevProg then prevProg.title else prog.prevGameId
+		UnlockGame:FireClient(player, {
+			ok = false,
+			locked = true,
+			gameId = rawGameId,
+			message = string.format("Unlock %s first!", prevName),
+		})
+		return
+	end
+
+	-- Allow free unlock if prior game's milestone is met, otherwise pay unlockCost Php
+	local milestoneMet = (prog.prevGameId == nil)
+		or (
+			prog.prevMilestoneTarget ~= nil
+			and getMilestoneCountForGame(profile, prog.prevGameId) >= prog.prevMilestoneTarget
+		)
+
+	if milestoneMet then
+		profile.unlockedGames[rawGameId] = true
+		pushSync(player)
+		UnlockGame:FireClient(player, {
+			ok = true,
+			gameId = rawGameId,
+			freeMilestone = true,
+			message = string.format("Unlocked %s!", prog.title),
+		})
+		return
+	end
+
+	if profile.baryaValue.Value < prog.unlockCost then
+		local missing = prog.unlockCost - profile.baryaValue.Value
+		local hint = if prog.prevMilestoneLabel then (" or " .. prog.prevMilestoneLabel) else ""
+		UnlockGame:FireClient(player, {
+			ok = false,
+			locked = true,
+			gameId = rawGameId,
+			message = string.format("Need %s more%s!", GameConfig.formatPhp(missing), hint),
+		})
+		return
+	end
+
+	profile.baryaValue.Value -= prog.unlockCost
+	profile.unlockedGames[rawGameId] = true
+	pushSync(player)
+	UnlockGame:FireClient(player, {
+		ok = true,
+		gameId = rawGameId,
+		paidCost = prog.unlockCost,
+		message = string.format("Unlocked %s!", prog.title),
+	})
+end)
+
+-- [TEMP QA TEST HELPER - REMOVE BEFORE RELEASE]
+local QA_INFINITE_MONEY_GRANT = 100_000_000_000_000 -- +100T Php
+AddInfiniteMoney.OnServerEvent:Connect(function(player: Player)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	profile.baryaValue.Value += QA_INFINITE_MONEY_GRANT
+	pushSync(player)
+end)
+
+-- Optional StartMinigame / CompleteMinigame validation hooks (if created in Remotes)
+local startMinigameInst = Remotes:FindFirstChild("StartMinigame")
+if startMinigameInst and startMinigameInst:IsA("RemoteEvent") then
+	startMinigameInst.OnServerEvent:Connect(function(player: Player, rawGameId: unknown)
+		local profile = profiles[player]
+		if not profile or typeof(rawGameId) ~= "string" then
+			return
+		end
+		if not profile.unlockedGames[rawGameId] then
+			local prog = GameConfig.getGameProgression(rawGameId)
+			local title = if prog then prog.title else rawGameId
+			UnlockGame:FireClient(player, {
+				ok = false,
+				locked = true,
+				gameId = rawGameId,
+				message = string.format("Unlock %s in GAMES first!", title),
+			})
+		end
+	end)
+end
+
+local completeMinigameInst = Remotes:FindFirstChild("CompleteMinigame")
+if completeMinigameInst and completeMinigameInst:IsA("RemoteEvent") then
+	completeMinigameInst.OnServerEvent:Connect(function(player: Player, rawGameId: unknown, rawMetric: unknown)
+		local profile = profiles[player]
+		if not profile or typeof(rawGameId) ~= "string" then
+			return
+		end
+		if not profile.unlockedGames[rawGameId] then
+			local prog = GameConfig.getGameProgression(rawGameId)
+			local title = if prog then prog.title else rawGameId
+			UnlockGame:FireClient(player, {
+				ok = false,
+				locked = true,
+				gameId = rawGameId,
+				message = string.format("Unlock %s in GAMES first!", title),
+			})
+			return
+		end
+		local now = os.clock()
+		local prevTime = profile.lastPayout[rawGameId] or 0
+		if now - prevTime < 0.5 then
+			return
+		end
+		profile.lastPayout[rawGameId] = now
+		local metric = if typeof(rawMetric) == "number" and rawMetric == rawMetric then rawMetric else nil
+		recordGameProgress(player, profile, rawGameId, now, prevTime, metric)
+		pushSync(player)
+	end)
+end
+
 -- Server-validated Throw Power handler (works seamlessly for both Personal PlotTrainer_1..6 & Plaza TrainingCorner)
 TrainPower.OnServerEvent:Connect(function(player: Player, isBonusTap: unknown)
 	local profile = profiles[player]
@@ -613,6 +956,20 @@ TrainPower.OnServerEvent:Connect(function(player: Player, isBonusTap: unknown)
 		local gain = math.max(1, math.floor(cfg.AutoGainPerThrow * trainMult + 0.5))
 		profile.throwPower = math.min(profile.throwPower + gain, 9999)
 	end
+
+	-- Sync training progress into TumbangPreso & OpenRange stat trackers
+	local tpStats = profile.gameStats.TumbangPreso
+	if profile.throwPower > tpStats.statValue then
+		tpStats.statValue = profile.throwPower
+		tpStats.level = (recomputeGameTier("TumbangPreso", tpStats.statValue))
+	end
+	local orStats = profile.gameStats.OpenRange
+	orStats.rangePower = math.max(orStats.rangePower, profile.throwPower)
+	if profile.throwPower > orStats.statValue then
+		orStats.statValue = profile.throwPower
+		orStats.level = (recomputeGameTier("OpenRange", orStats.statValue))
+	end
+
 	pushSync(player)
 end)
 
@@ -621,6 +978,21 @@ local RANGE_HIT_COOLDOWN = 0.28
 RangeHit.OnServerEvent:Connect(function(player: Player, targetPart: unknown, _reportedDist: unknown)
 	local profile = profiles[player]
 	if not profile then
+		return
+	end
+
+	if not profile.unlockedGames["OpenRange"] then
+		UnlockGame:FireClient(player, {
+			ok = false,
+			locked = true,
+			gameId = "OpenRange",
+			message = "Unlock OPEN FIESTA RANGE in GAMES first!",
+		})
+		RangeHit:FireClient(player, {
+			ok = false,
+			locked = true,
+			message = "OPEN RANGE LOCKED! UNLOCK IN GAMES",
+		})
 		return
 	end
 
@@ -684,6 +1056,9 @@ RangeHit.OnServerEvent:Connect(function(player: Player, targetPart: unknown, _re
 		bonusRarityLabel = bonusRarity.label
 	end
 
+	local tierMult = recordGameProgress(player, profile, "OpenRange", now, prevHitTime, targetDist)
+	rawPhp = rawPhp * tierMult
+
 	if profile.owned["GoldenTsinelas"] then
 		rawPhp = rawPhp * 1.15
 	end
@@ -723,6 +1098,16 @@ AwardBarya.OnServerEvent:Connect(function(player: Player, minigameId: unknown, r
 		return
 	end
 
+	if not profile.unlockedGames[def.id] then
+		UnlockGame:FireClient(player, {
+			ok = false,
+			locked = true,
+			gameId = def.id,
+			message = string.format("Unlock %s in GAMES first!", def.title),
+		})
+		return
+	end
+
 	local now = os.clock()
 	local prevTime = profile.lastPayout[def.id] or 0
 	if now - prevTime < def.cooldownSeconds then
@@ -730,7 +1115,9 @@ AwardBarya.OnServerEvent:Connect(function(player: Player, minigameId: unknown, r
 	end
 	profile.lastPayout[def.id] = now
 
+	local tierMult = recordGameProgress(player, profile, def.id, now, prevTime, nil)
 	local clampedAmount = math.clamp(math.floor(rawAmount + 0.5), 1, def.maxRewardPerCall)
+	clampedAmount = math.max(1, math.floor(clampedAmount * tierMult + 0.5))
 	if profile.owned["GoldenTsinelas"] then
 		clampedAmount = math.floor(clampedAmount * 1.15 + 0.5)
 	end
@@ -774,7 +1161,7 @@ BuyItem.OnServerInvoke = function(player: Player, itemId: unknown)
 		if profile.baryaValue.Value < item.price then
 			return {
 				ok = false,
-				message = string.format("Need Php %d more!", item.price - profile.baryaValue.Value),
+				message = string.format("Need %s more!", GameConfig.formatPhp(item.price - profile.baryaValue.Value)),
 				barya = profile.baryaValue.Value,
 				owned = profile.owned,
 				equipped = profile.equipped,
@@ -807,6 +1194,7 @@ local function rollRarityFromCrate(crate: GameConfig.GachaCrateDef, luckBonus: n
 	local luck = math.max(luckBonus or 0, 0)
 	local weights: { [GameConfig.RarityTier]: number } = {}
 	local totalWeight = 0
+	local lastPositiveTier: GameConfig.RarityTier = "Common"
 	for _, tier in ipairs(GameConfig.RarityOrder) do
 		local w = crate.odds[tier] or 0
 		if luck > 0 and w > 0 then
@@ -820,8 +1208,14 @@ local function rollRarityFromCrate(crate: GameConfig.GachaCrateDef, luckBonus: n
 				w = w * (1 + luck * 4.5)
 			end
 		end
+		if w > 0 then
+			lastPositiveTier = tier
+		end
 		weights[tier] = w
 		totalWeight += w
+	end
+	if totalWeight <= 0 then
+		return lastPositiveTier
 	end
 	local roll = math.random() * totalWeight
 	local acc = 0
@@ -831,7 +1225,7 @@ local function rollRarityFromCrate(crate: GameConfig.GachaCrateDef, luckBonus: n
 			return tier
 		end
 	end
-	return "Common"
+	return lastPositiveTier
 end
 
 local function pickTrophyOfRarity(rarity: GameConfig.RarityTier): GameConfig.TrophyDef
@@ -887,7 +1281,11 @@ OpenPalayok.OnServerEvent:Connect(function(player: Player, rawCrateId: unknown)
 	if profile.baryaValue.Value < crate.price then
 		OpenPalayok:FireClient(player, {
 			ok = false,
-			message = string.format("Need Php %d more to smash %s!", crate.price - profile.baryaValue.Value, crate.name),
+			message = string.format(
+				"Need %s more to smash %s!",
+				GameConfig.formatPhp(crate.price - profile.baryaValue.Value),
+				crate.name
+			),
 		})
 		return
 	end
@@ -1020,7 +1418,7 @@ local function updatePedestalVisual(pedestalIndex: number, entry: PlacedPedestal
 		ownerLbl.Text = string.format("%s's %s", entry.owner.DisplayName, trophyDef.name)
 	end
 	if rateLbl and rateLbl:IsA("TextLabel") then
-		rateLbl.Text = string.format("+Php %d/min • ★%d", entry.ratePerMin, entry.level)
+		rateLbl.Text = string.format("+%s/min • ★%d", GameConfig.formatPhp(entry.ratePerMin), entry.level)
 	end
 
 	local holder = Instance.new("Folder")
@@ -1779,7 +2177,7 @@ local function updateLotPedestalPlaque(
 			line1.TextColor3 = GameConfig.Colors.White
 		end
 		if line2 and line2:IsA("TextLabel") then
-			line2.Text = string.format("+Php %d/min", entry.ratePerMin)
+			line2.Text = "+" .. GameConfig.formatPhp(entry.ratePerMin) .. "/min"
 			line2.TextColor3 = GameConfig.Colors.SunYellow
 		end
 	else
@@ -1913,7 +2311,7 @@ local function applyLotVisualState(
 			local affordable = barya >= nextStage.cost
 			upgradePad.Color = if affordable then GameConfig.Colors.LeafGreen else Color3.fromRGB(245, 158, 11)
 			if titleLbl and titleLbl:IsA("TextLabel") then
-				titleLbl.Text = string.format("UPGRADE: %s — Php %d", nextStage.name, nextStage.cost)
+				titleLbl.Text = string.format("UPGRADE: %s — %s", nextStage.name, GameConfig.formatPhp(nextStage.cost))
 			end
 			if perkLblInst and perkLblInst:IsA("TextLabel") then
 				perkLblInst.Text = nextStage.perkLabel
@@ -1940,7 +2338,7 @@ local function applyLotVisualState(
 			upgradePad.Color = Color3.fromRGB(245, 158, 11)
 			if titleLbl and titleLbl:IsA("TextLabel") then
 				titleLbl.Text = if stage2
-					then string.format("UPGRADE BAHAY — Php %d", stage2.cost)
+					then string.format("UPGRADE BAHAY — %s", GameConfig.formatPhp(stage2.cost))
 					else "UPGRADE BAHAY — Php 400"
 			end
 			if perkLblInst and perkLblInst:IsA("TextLabel") then
@@ -1960,11 +2358,11 @@ local function applyLotVisualState(
 		local titleLbl = if colFrame then colFrame:FindFirstChild("TitleLabel") else nil
 		local subLbl = if colFrame then colFrame:FindFirstChild("SubLabel") else nil
 		if titleLbl and titleLbl:IsA("TextLabel") then
-			titleLbl.Text = string.format("COLLECT Php %d", storedPhp)
+			titleLbl.Text = "COLLECT " .. GameConfig.formatPhp(storedPhp)
 		end
 		if subLbl and subLbl:IsA("TextLabel") then
 			local maxCap = phpPerMin * GameConfig.LotStorageMaxMinutes
-			subLbl.Text = string.format("GATE CHEST · MAX Php %d", maxCap)
+			subLbl.Text = "GATE CHEST · MAX " .. GameConfig.formatPhp(maxCap)
 		end
 		collectPad.Color = if storedPhp > 0 then GameConfig.Colors.LeafGreen else GameConfig.Colors.SunYellow
 	end
@@ -2091,7 +2489,11 @@ UpgradeBahay.OnServerEvent:Connect(function(player: Player)
 	if profile.baryaValue.Value < nextStage.cost then
 		UpgradeBahay:FireClient(player, {
 			ok = false,
-			message = string.format("Need Php %d more to build %s!", nextStage.cost - profile.baryaValue.Value, nextStage.name),
+			message = string.format(
+				"Need %s more to build %s!",
+				GameConfig.formatPhp(nextStage.cost - profile.baryaValue.Value),
+				nextStage.name
+			),
 		})
 		return
 	end
@@ -2394,7 +2796,7 @@ task.spawn(function()
 			local profile = profiles[player]
 			if profile then
 				local setBonus = GameConfig.computeSetBonus(profile.trophies)
-				local boostedPerMin = math.min(rawPerMin * (1 + setBonus), 600) -- Capped cleanly at 600 Php/min
+				local boostedPerMin = rawPerMin * (1 + setBonus)
 				local tickPhp = math.max(1, math.floor(boostedPerMin / 6 + 0.5))
 				profile.baryaValue.Value += tickPhp
 				pushSync(player)
@@ -2415,6 +2817,123 @@ task.spawn(function()
 		end
 	end
 end)
+
+-- Build 5 distinct Palayok crate visual displays around the Gacha Station deck
+local function populateGachaCrateDisplays()
+	local world = Workspace:WaitForChild("BarangayWorld", 15)
+	if not world then
+		return
+	end
+	local gachaStation = world:WaitForChild("GachaStation", 15)
+	if not gachaStation then
+		return
+	end
+
+	local oldDisplays = gachaStation:FindFirstChild("PalayokCrateDisplays")
+	if oldDisplays then
+		oldDisplays:Destroy()
+	end
+
+	local displays = Instance.new("Folder")
+	displays.Name = "PalayokCrateDisplays"
+	displays.Parent = gachaStation
+
+	local geo = GameConfig.ZoneGeometry.GachaStation
+	local pos = geo.StationPos
+	local stationCF = CFrame.lookAt(pos, Vector3.new(geo.PadPos.X, pos.Y, geo.PadPos.Z))
+	local crateOrder = GameConfig.GachaCrateOrder
+	local count = #crateOrder
+
+	for i, crateId in ipairs(crateOrder) do
+		local crate = GameConfig.getGachaCrate(crateId)
+		if crate then
+			local t = if count > 1 then ((i - 1) / (count - 1) - 0.5) else 0
+			local angleRad = t * math.rad(110)
+			local arcRadius = 7.4
+			local localX = math.sin(angleRad) * arcRadius
+			local localZ = math.cos(angleRad) * arcRadius * 0.45 + 3.2
+			local plinthCF = stationCF * CFrame.new(localX, 1.0, localZ) * CFrame.Angles(0, -angleRad, 0)
+
+			local plinth = Instance.new("Part")
+			plinth.Name = "CratePlinth_" .. crate.id
+			plinth.Size = Vector3.new(2.8, 1.5, 2.8)
+			plinth.CFrame = plinthCF
+			plinth.Color = Color3.fromRGB(36, 40, 56)
+			plinth.Material = Enum.Material.SmoothPlastic
+			plinth.Anchored = true
+			plinth.CanCollide = true
+			plinth.TopSurface = Enum.SurfaceType.Smooth
+			plinth.BottomSurface = Enum.SurfaceType.Smooth
+			plinth.Parent = displays
+
+			local rim = Instance.new("Part")
+			rim.Name = "CrateRim_" .. crate.id
+			rim.Size = Vector3.new(3.0, 0.22, 3.0)
+			rim.CFrame = plinthCF * CFrame.new(0, 0.82, 0)
+			rim.Color = crate.accentColor
+			rim.Material = Enum.Material.Neon
+			rim.Anchored = true
+			rim.CanCollide = false
+			rim.Parent = displays
+
+			local sgui = Instance.new("SurfaceGui")
+			sgui.Name = "CratePlaqueGui"
+			sgui.Face = Enum.NormalId.Front
+			sgui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			sgui.PixelsPerStud = 44
+			sgui.LightInfluence = 0
+			sgui.Parent = plinth
+
+			local bg = Instance.new("Frame")
+			bg.Size = UDim2.fromScale(1, 1)
+			bg.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
+			bg.BorderSizePixel = 0
+			bg.Parent = sgui
+
+			local stroke = Instance.new("UIStroke")
+			stroke.Color = crate.accentColor
+			stroke.Thickness = 3
+			stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			stroke.Parent = bg
+
+			local nameLbl = Instance.new("TextLabel")
+			nameLbl.BackgroundTransparency = 1
+			nameLbl.Size = UDim2.new(1, -8, 0.52, 0)
+			nameLbl.Position = UDim2.new(0, 4, 0.04, 0)
+			nameLbl.Font = Enum.Font.FredokaOne
+			nameLbl.TextScaled = true
+			nameLbl.TextColor3 = GameConfig.Colors.White
+			nameLbl.Text = crate.name
+			nameLbl.Parent = bg
+
+			local priceLbl = Instance.new("TextLabel")
+			priceLbl.BackgroundTransparency = 1
+			priceLbl.Size = UDim2.new(1, -8, 0.40, 0)
+			priceLbl.Position = UDim2.new(0, 4, 0.56, 0)
+			priceLbl.Font = Enum.Font.SourceSansBold
+			priceLbl.TextScaled = true
+			priceLbl.TextColor3 = GameConfig.Colors.SunYellow
+			priceLbl.Text = GameConfig.formatPhp(crate.price)
+			priceLbl.Parent = bg
+
+			local crateModel = GameConfig.buildPalayokCrateModel(crate.id, 0.85)
+			for _, desc in ipairs(crateModel:GetDescendants()) do
+				if desc:IsA("BasePart") then
+					desc.Anchored = true
+					desc.CanCollide = false
+				end
+			end
+			crateModel.Parent = displays
+
+			local surfaceTopY = rim.Position.Y + (rim.Size.Y * 0.5)
+			local surfaceCF = CFrame.new(plinth.Position.X, surfaceTopY, plinth.Position.Z) * plinth.CFrame.Rotation
+			local targetCF = computePedestalPivotCFrame(crateModel, surfaceCF, 0.06)
+			crateModel:PivotTo(targetCF)
+		end
+	end
+end
+
+task.spawn(populateGachaCrateDisplays)
 
 Players.PlayerAdded:Connect(setupPlayer)
 Players.PlayerRemoving:Connect(function(player: Player)

@@ -4204,44 +4204,127 @@ local function buildResidentialLots(root: Folder)
 			})
 		end
 
-		-- Floating Avatar Portrait Pillar beside the front-left gate pillar (replaces wooden lot signboard)
+		-- Sleek Sculpted Marble & Gold Avatar Portrait Pedestal neatly beside the front-left gate pillar (clear of walkway)
 		local avatarStand = Instance.new("Model")
 		avatarStand.Name = "AvatarBustStand"
 		avatarStand:SetAttribute("LotId", lot.id)
 		avatarStand:SetAttribute("OwnerUserId", 0)
 		avatarStand.Parent = lotFolder
 
-		local standCF = lotCF * CFrame.new(-16.5, 0, -(lotD * 0.5 + 0.6))
+		local standCF = lotCF * CFrame.new(-14.5, 0, -(lotD * 0.5 + 1.2))
+		local marbleWhite = Color3.fromRGB(248, 245, 238)
+		local marbleCream = Color3.fromRGB(238, 233, 222)
+		local brushedGold = Color3.fromRGB(234, 186, 62)
+
+		-- Stepped marble plinth & gold base trim
 		makePart({
-			name = "StandBase",
-			size = Vector3.new(4.6, 0.7, 2.2),
-			cframe = standCF * CFrame.new(0, 0.55, 0),
-			color = Color3.fromRGB(238, 226, 202),
-			material = Enum.Material.Concrete,
+			name = "StandPlinthLower",
+			size = Vector3.new(3.8, 0.45, 2.8),
+			cframe = standCF * CFrame.new(0, 0.225, 0),
+			color = marbleCream,
+			material = Enum.Material.Marble,
 			parent = avatarStand,
 		})
 		makePart({
-			name = "StandPillar",
-			size = Vector3.new(2.2, 4.4, 1.4),
-			cframe = standCF * CFrame.new(0, 3.0, 0),
-			color = C.CourtBlue,
-			material = Enum.Material.Concrete,
+			name = "StandPlinthGoldTrim",
+			size = Vector3.new(3.35, 0.18, 2.35),
+			cframe = standCF * CFrame.new(0, 0.54, 0),
+			color = brushedGold,
+			material = Enum.Material.Metal,
 			parent = avatarStand,
 		})
 		makePart({
-			name = "PortraitFrame",
-			size = Vector3.new(5.6, 5.6, 0.65),
-			cframe = standCF * CFrame.new(0, 8.0, 0),
+			name = "StandPlinthUpper",
+			size = Vector3.new(2.9, 0.42, 2.0),
+			cframe = standCF * CFrame.new(0, 0.84, 0),
+			color = marbleWhite,
+			material = Enum.Material.Marble,
+			parent = avatarStand,
+		})
+		-- Fluted marble column with lower & upper gold ring collars
+		makePart({
+			name = "StandCollarLower",
+			size = Vector3.new(0.24, 1.9, 1.9),
+			cframe = standCF * CFrame.new(0, 1.17, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			color = brushedGold,
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			parent = avatarStand,
+		})
+		makePart({
+			name = "StandColumn",
+			size = Vector3.new(3.8, 1.48, 1.48),
+			cframe = standCF * CFrame.new(0, 3.15, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			color = marbleWhite,
+			material = Enum.Material.Marble,
+			shape = Enum.PartType.Cylinder,
+			parent = avatarStand,
+		})
+		makePart({
+			name = "StandCollarUpper",
+			size = Vector3.new(0.24, 1.9, 1.9),
+			cframe = standCF * CFrame.new(0, 5.14, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			color = brushedGold,
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			parent = avatarStand,
+		})
+		-- Sculpted marble capital & gold saddle cradling the circular medallion
+		makePart({
+			name = "StandCapital",
+			size = Vector3.new(3.2, 0.34, 1.8),
+			cframe = standCF * CFrame.new(0, 5.42, 0),
+			color = marbleWhite,
+			material = Enum.Material.Marble,
+			parent = avatarStand,
+		})
+		makePart({
+			name = "StandCapitalGoldLip",
+			size = Vector3.new(3.4, 0.14, 1.95),
+			cframe = standCF * CFrame.new(0, 5.64, 0),
+			color = brushedGold,
+			material = Enum.Material.Metal,
+			parent = avatarStand,
+		})
+		-- Circular sculpted gold medallion bezel + delicate crown orb finial
+		makePart({
+			name = "PortraitMedallionRim",
+			size = Vector3.new(0.42, 4.95, 4.95),
+			cframe = standCF * CFrame.new(0, 8.1, 0.02) * CFrame.Angles(0, math.pi / 2, 0),
+			color = brushedGold,
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			parent = avatarStand,
+		})
+		makePart({
+			name = "PortraitMedallionCore",
+			size = Vector3.new(0.46, 4.45, 4.45),
+			cframe = standCF * CFrame.new(0, 8.1, 0.02) * CFrame.Angles(0, math.pi / 2, 0),
+			color = marbleWhite,
+			material = Enum.Material.Marble,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = avatarStand,
+		})
+		makePart({
+			name = "PortraitFinial",
+			size = Vector3.new(0.68, 0.68, 0.68),
+			cframe = standCF * CFrame.new(0, 10.85, 0.02),
 			color = C.SunYellow,
-			material = Enum.Material.SmoothPlastic,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Ball,
+			canCollide = false,
 			parent = avatarStand,
 		})
+
+		-- Transparent slim display face hosting the crisp circular SurfaceGui headshot + compact lot badge
 		local portraitScreen = makePart({
 			name = "PortraitScreen",
-			size = Vector3.new(5.0, 5.0, 0.35),
-			cframe = standCF * CFrame.new(0, 8.0, -0.25),
-			color = Color3.fromRGB(28, 38, 66),
+			size = Vector3.new(4.5, 4.5, 0.14),
+			cframe = standCF * CFrame.new(0, 8.1, -0.22),
+			color = marbleWhite,
 			material = Enum.Material.SmoothPlastic,
+			transparency = 1,
 			canCollide = false,
 			parent = avatarStand,
 		})
@@ -4251,32 +4334,56 @@ local function buildResidentialLots(root: Folder)
 		avatarGui.Name = "AvatarSurfaceGui"
 		avatarGui.Face = Enum.NormalId.Front
 		avatarGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		avatarGui.PixelsPerStud = 40
+		avatarGui.PixelsPerStud = 48
 		avatarGui.LightInfluence = 0
 		avatarGui.Parent = portraitScreen
 
+		local medallionBackdrop = Instance.new("Frame")
+		medallionBackdrop.Name = "MedallionBackdrop"
+		medallionBackdrop.Size = UDim2.fromScale(0.94, 0.94)
+		medallionBackdrop.Position = UDim2.fromScale(0.03, 0.03)
+		medallionBackdrop.BackgroundColor3 = Color3.fromRGB(24, 32, 52)
+		medallionBackdrop.BorderSizePixel = 0
+		medallionBackdrop.ZIndex = 1
+		medallionBackdrop.Parent = avatarGui
+
+		local backdropCorner = Instance.new("UICorner")
+		backdropCorner.CornerRadius = UDim.new(0.5, 0)
+		backdropCorner.Parent = medallionBackdrop
+
+		local backdropStroke = Instance.new("UIStroke")
+		backdropStroke.Color = Color3.fromRGB(246, 202, 74)
+		backdropStroke.Thickness = 6
+		backdropStroke.Parent = medallionBackdrop
+
 		local avatarImage = Instance.new("ImageLabel")
 		avatarImage.Name = "AvatarImage"
-		avatarImage.BackgroundTransparency = 1
-		avatarImage.Size = UDim2.fromScale(0.92, 0.92)
-		avatarImage.Position = UDim2.fromScale(0.04, 0.04)
+		avatarImage.BackgroundColor3 = Color3.fromRGB(246, 243, 236)
+		avatarImage.BackgroundTransparency = 0
+		avatarImage.Size = UDim2.fromScale(0.88, 0.88)
+		avatarImage.Position = UDim2.fromScale(0.06, 0.06)
 		avatarImage.Image = ""
-		avatarImage.ScaleType = Enum.ScaleType.Fit
+		avatarImage.ScaleType = Enum.ScaleType.Crop
 		avatarImage.Visible = false
 		avatarImage.ZIndex = 2
 		avatarImage.Parent = avatarGui
 
 		local avatarCorner = Instance.new("UICorner")
-		avatarCorner.CornerRadius = UDim.new(0, 14)
+		avatarCorner.CornerRadius = UDim.new(0.5, 0)
 		avatarCorner.Parent = avatarImage
+
+		local avatarStroke = Instance.new("UIStroke")
+		avatarStroke.Color = Color3.fromRGB(255, 214, 78)
+		avatarStroke.Thickness = 5
+		avatarStroke.Parent = avatarImage
 
 		local lotBadge = Instance.new("TextLabel")
 		lotBadge.Name = "LotBadgeLabel"
-		lotBadge.BackgroundColor3 = C.CourtBlue
-		lotBadge.BackgroundTransparency = 0.12
+		lotBadge.BackgroundColor3 = Color3.fromRGB(22, 32, 56)
+		lotBadge.BackgroundTransparency = 0.08
 		lotBadge.BorderSizePixel = 0
-		lotBadge.Size = UDim2.fromScale(0.86, 0.36)
-		lotBadge.Position = UDim2.fromScale(0.07, 0.32)
+		lotBadge.Size = UDim2.fromScale(0.74, 0.28)
+		lotBadge.Position = UDim2.fromScale(0.13, 0.36)
 		lotBadge.Font = Enum.Font.FredokaOne
 		lotBadge.TextScaled = true
 		lotBadge.TextColor3 = C.SunYellow
@@ -4287,17 +4394,23 @@ local function buildResidentialLots(root: Folder)
 		addTextStroke(lotBadge, 2)
 
 		local badgeCorner = Instance.new("UICorner")
-		badgeCorner.CornerRadius = UDim.new(0, 10)
+		badgeCorner.CornerRadius = UDim.new(0.5, 0)
 		badgeCorner.Parent = lotBadge
 
-		-- Glowing Gate Teleporter Pad (LotTeleporter_1..6) right outside the front gate on the sidewalk edge
+		local badgeStroke = Instance.new("UIStroke")
+		badgeStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		badgeStroke.Color = Color3.fromRGB(246, 202, 74)
+		badgeStroke.Thickness = 3
+		badgeStroke.Parent = lotBadge
+
+		-- Glowing Gate Teleporter Pad (LotTeleporter_1..6) positioned 6 studs forward on the open sidewalk apron (clear of gate pillar)
 		local tpModel = Instance.new("Model")
 		tpModel.Name = string.format("LotTeleporter_%d", lot.id)
 		tpModel:SetAttribute("IsLotTeleporter", true)
 		tpModel:SetAttribute("LotId", lot.id)
 		tpModel.Parent = lotFolder
 
-		local tpPos = lot.teleporterPos
+		local tpPos = (lotCF * CFrame.new(-10, 0.3, -50)).Position
 		local tpCF = CFrame.new(tpPos) * lotCF.Rotation
 		local tpPad = makePart({
 			name = "TeleporterPad",
@@ -4997,6 +5110,1150 @@ local function buildOpenFiestaRange(root: Folder)
 end
 
 -- ============================================================================
+-- 5G. FILIPINO CULTURAL CAMEOS (FLANKING COVERED COURT & FIESTA BOULEVARD)
+-- ============================================================================
+local function buildSorbetesCart(parent: Instance, originCF: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "SorbetesCart"
+	model.Parent = parent
+
+	-- Colorful wooden sorbetes push-cart body with painted fiesta panels
+	local body = makePart({
+		name = "CartBody",
+		size = Vector3.new(3.4, 2.5, 4.8),
+		cframe = originCF * CFrame.new(0, 2.35, 0),
+		color = C.SkyBlue,
+		material = Enum.Material.WoodPlanks,
+		parent = model,
+	})
+	model.PrimaryPart = body
+	makePart({
+		name = "CartStripeRed",
+		size = Vector3.new(3.52, 0.55, 4.9),
+		cframe = originCF * CFrame.new(0, 2.95, 0),
+		color = C.FiestaRed,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = model,
+	})
+	makePart({
+		name = "CartStripeYellow",
+		size = Vector3.new(3.54, 0.45, 4.92),
+		cframe = originCF * CFrame.new(0, 2.25, 0),
+		color = C.SunYellow,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = model,
+	})
+	-- Stainless steel top counter + 3 round sorbetes flavor canister lids (cheese, ube, chocolate)
+	makePart({
+		name = "CartMetalTop",
+		size = Vector3.new(3.6, 0.25, 5.0),
+		cframe = originCF * CFrame.new(0, 3.7, 0),
+		color = Color3.fromRGB(218, 224, 230),
+		material = Enum.Material.Metal,
+		parent = model,
+	})
+	local canisterColors = { Color3.fromRGB(255, 206, 72), Color3.fromRGB(168, 92, 232), Color3.fromRGB(122, 72, 46) }
+	for i, zOff in ipairs({ -1.3, 0, 1.3 }) do
+		makePart({
+			name = "FlavorLid_" .. tostring(i),
+			size = Vector3.new(0.24, 0.95, 0.95),
+			cframe = originCF * CFrame.new(0, 3.92, zOff) * CFrame.Angles(0, 0, math.pi / 2),
+			color = Color3.fromRGB(228, 234, 240),
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+		makePart({
+			name = "FlavorKnob_" .. tostring(i),
+			size = Vector3.new(0.32, 0.32, 0.32),
+			cframe = originCF * CFrame.new(0, 4.18, zOff),
+			color = canisterColors[i],
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Ball,
+			canCollide = false,
+			parent = model,
+		})
+	end
+	-- Twin wooden spoked wheels + rear push handles + front kickstand
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({
+			name = if side < 0 then "WoodenWheelL" else "WoodenWheelR",
+			size = Vector3.new(0.38, 2.3, 2.3),
+			cframe = originCF * CFrame.new(side * 1.95, 1.15, -0.35),
+			color = C.WarmWood,
+			material = Enum.Material.Wood,
+			shape = Enum.PartType.Cylinder,
+			parent = model,
+		})
+		makePart({
+			name = if side < 0 then "WheelHubL" else "WheelHubR",
+			size = Vector3.new(0.46, 0.72, 0.72),
+			cframe = originCF * CFrame.new(side * 1.95, 1.15, -0.35),
+			color = C.SunYellow,
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+		makePart({
+			name = if side < 0 then "PushHandleL" else "PushHandleR",
+			size = Vector3.new(0.24, 0.24, 2.0),
+			cframe = originCF * CFrame.new(side * 1.35, 3.3, 3.2),
+			color = C.WarmWood,
+			material = Enum.Material.Wood,
+			parent = model,
+		})
+	end
+	makePart({
+		name = "FrontLeg",
+		size = Vector3.new(0.32, 1.25, 0.32),
+		cframe = originCF * CFrame.new(0, 0.625, 1.85),
+		color = C.WarmWood,
+		material = Enum.Material.Wood,
+		parent = model,
+	})
+	-- Silver vendor hand-bells hanging on the side rail
+	for i, bx in ipairs({ -1.78, 1.78 }) do
+		makePart({
+			name = "SilverBell_" .. tostring(i),
+			size = Vector3.new(0.5, 0.44, 0.44),
+			cframe = originCF * CFrame.new(bx, 3.35, -1.6) * CFrame.Angles(0, 0, math.pi / 2),
+			color = Color3.fromRGB(232, 238, 245),
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+	end
+	-- Colorful striped beach umbrella pole & 8-panel radial canopy
+	makePart({
+		name = "UmbrellaPole",
+		size = Vector3.new(6.8, 0.28, 0.28),
+		cframe = originCF * CFrame.new(0, 7.0, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color = Color3.fromRGB(220, 224, 228),
+		material = Enum.Material.Metal,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = model,
+	})
+	local umbrellaColors = { C.FiestaRed, C.SunYellow, C.SkyBlue, C.LeafGreen }
+	for s = 0, 7 do
+		local ang = math.rad(s * 45)
+		local pColor = umbrellaColors[(s % #umbrellaColors) + 1]
+		makePart({
+			name = "UmbrellaPanel_" .. tostring(s + 1),
+			size = Vector3.new(1.85, 0.22, 3.4),
+			cframe = originCF
+				* CFrame.new(0, 10.1, 0)
+				* CFrame.Angles(0, ang, 0)
+				* CFrame.new(0, -0.35, -1.45)
+				* CFrame.Angles(math.rad(-20), 0, 0),
+			color = pColor,
+			material = Enum.Material.Fabric,
+			canCollide = false,
+			parent = model,
+		})
+	end
+	makePart({
+		name = "UmbrellaFinial",
+		size = Vector3.new(0.55, 0.55, 0.55),
+		cframe = originCF * CFrame.new(0, 10.5, 0),
+		color = C.SunYellow,
+		material = Enum.Material.SmoothPlastic,
+		shape = Enum.PartType.Ball,
+		canCollide = false,
+		parent = model,
+	})
+end
+
+local function buildTahoVendorCameo(parent: Instance, originCF: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "TahoVendor"
+	model.Parent = parent
+
+	local skinTone = Color3.fromRGB(228, 178, 134)
+	-- Blocky cheerful Taho vendor figure
+	local torso = makePart({
+		name = "VendorTorso",
+		size = Vector3.new(2.0, 2.2, 1.1),
+		cframe = originCF * CFrame.new(0, 3.1, 0),
+		color = C.White,
+		material = Enum.Material.SmoothPlastic,
+		parent = model,
+	})
+	model.PrimaryPart = torso
+	-- Red-blue fiesta bandana / towel over shoulder
+	makePart({
+		name = "VendorTowel",
+		size = Vector3.new(0.55, 1.35, 1.24),
+		cframe = originCF * CFrame.new(-0.55, 3.65, 0),
+		color = C.FiestaRed,
+		material = Enum.Material.Fabric,
+		canCollide = false,
+		parent = model,
+	})
+	makePart({
+		name = "VendorHead",
+		size = Vector3.new(1.35, 1.35, 1.35),
+		cframe = originCF * CFrame.new(0, 4.9, 0),
+		color = skinTone,
+		material = Enum.Material.SmoothPlastic,
+		parent = model,
+	})
+	-- Classic woven salakot hat
+	makePart({
+		name = "VendorSalakotBrim",
+		size = Vector3.new(0.28, 2.65, 2.65),
+		cframe = originCF * CFrame.new(0, 5.65, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color = Color3.fromRGB(218, 176, 98),
+		material = Enum.Material.Wood,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = model,
+	})
+	makePart({
+		name = "VendorSalakotCrown",
+		size = Vector3.new(0.6, 1.25, 1.25),
+		cframe = originCF * CFrame.new(0, 6.0, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color = Color3.fromRGB(196, 152, 76),
+		material = Enum.Material.Wood,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = model,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({
+			name = if side < 0 then "VendorLegL" else "VendorLegR",
+			size = Vector3.new(0.85, 2.0, 0.95),
+			cframe = originCF * CFrame.new(side * 0.52, 1.0, 0),
+			color = C.CourtBlue,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+		makePart({
+			name = if side < 0 then "VendorArmL" else "VendorArmR",
+			size = Vector3.new(0.75, 1.9, 0.75),
+			cframe = originCF * CFrame.new(side * 1.4, 3.65, -0.25) * CFrame.Angles(math.rad(-25), 0, math.rad(side * 18)),
+			color = skinTone,
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+	end
+
+	-- Bamboo shoulder pole (pingga)
+	makePart({
+		name = "BambooShoulderPole",
+		size = Vector3.new(7.4, 0.28, 0.28),
+		cframe = originCF * CFrame.new(0, 4.35, -0.05),
+		color = C.Bamboo,
+		material = Enum.Material.Wood,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = model,
+	})
+	-- Twin shiny aluminum taho buckets suspended by ropes from both ends of the bamboo pole
+	for _, side in ipairs({ -1, 1 }) do
+		local bx = side * 3.15
+		makePart({
+			name = if side < 0 then "BucketRopeL" else "BucketRopeR",
+			size = Vector3.new(1.55, 0.1, 0.1),
+			cframe = originCF * CFrame.new(bx, 3.55, -0.05) * CFrame.Angles(0, 0, math.pi / 2),
+			color = C.Cream,
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+		makePart({
+			name = if side < 0 then "AluminumBucketL" else "AluminumBucketR",
+			size = Vector3.new(2.2, 1.75, 1.75),
+			cframe = originCF * CFrame.new(bx, 1.85, -0.05) * CFrame.Angles(0, 0, math.pi / 2),
+			color = Color3.fromRGB(220, 226, 234),
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			parent = model,
+		})
+		makePart({
+			name = if side < 0 then "BucketRimL" else "BucketRimR",
+			size = Vector3.new(0.22, 1.9, 1.9),
+			cframe = originCF * CFrame.new(bx, 2.95, -0.05) * CFrame.Angles(0, 0, math.pi / 2),
+			color = Color3.fromRGB(238, 242, 248),
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+		-- Warm silken tofu / arnibal caramel interior glimpse
+		makePart({
+			name = if side < 0 then "TahoFillL" else "TahoFillR",
+			size = Vector3.new(0.14, 1.5, 1.5),
+			cframe = originCF * CFrame.new(bx, 2.98, -0.05) * CFrame.Angles(0, 0, math.pi / 2),
+			color = if side < 0 then C.Cream else Color3.fromRGB(132, 74, 34),
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+	end
+end
+
+local function buildHaloHaloKwekKwekStand(parent: Instance, originCF: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "HaloHaloKwekKwekStand"
+	model.Parent = parent
+
+	-- Wooden street-food base & counter
+	local counter = makePart({
+		name = "FoodStandBase",
+		size = Vector3.new(10.5, 3.2, 4.6),
+		cframe = originCF * CFrame.new(0, 1.6, 0),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = model,
+	})
+	model.PrimaryPart = counter
+	makePart({
+		name = "FoodCounterTop",
+		size = Vector3.new(11.2, 0.35, 5.2),
+		cframe = originCF * CFrame.new(0, 3.35, 0),
+		color = C.Cream,
+		material = Enum.Material.SmoothPlastic,
+		parent = model,
+	})
+	-- Festive front apron stripes
+	makePart({
+		name = "FoodApronStripe",
+		size = Vector3.new(10.65, 0.7, 0.16),
+		cframe = originCF * CFrame.new(0, 2.25, -2.35),
+		color = Color3.fromRGB(168, 85, 247), -- Ube purple accent
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = model,
+	})
+	-- 4 Bamboo canopy posts + striped fiesta awning
+	for _, px in ipairs({ -4.8, 4.8 }) do
+		for _, pz in ipairs({ -2.0, 2.0 }) do
+			makePart({
+				name = "StandPost",
+				size = Vector3.new(6.8, 0.42, 0.42),
+				cframe = originCF * CFrame.new(px, 6.7, pz) * CFrame.Angles(0, 0, math.pi / 2),
+				color = C.Bamboo,
+				material = Enum.Material.Wood,
+				shape = Enum.PartType.Cylinder,
+				parent = model,
+			})
+		end
+	end
+	local awningColors = { Color3.fromRGB(168, 85, 247), C.SunYellow, C.FiestaRed, C.LeafGreen, C.SkyBlue }
+	for i = 1, 5 do
+		local xOff = -4.8 + (i - 0.5) * (9.6 / 5)
+		makePart({
+			name = "AwningStripe_" .. tostring(i),
+			size = Vector3.new(2.2, 0.35, 6.6),
+			cframe = originCF * CFrame.new(xOff, 10.15, -0.25) * CFrame.Angles(math.rad(-10), 0, 0),
+			color = awningColors[i],
+			material = Enum.Material.Fabric,
+			canCollide = false,
+			parent = model,
+		})
+	end
+
+	-- Left half: Halo-Halo colorful syrup jars (ube, mango, pandan, strawberry, leche flan)
+	local jarColors = {
+		Color3.fromRGB(154, 72, 232), -- Ube
+		Color3.fromRGB(255, 198, 42), -- Mango / Corn
+		Color3.fromRGB(48, 204, 112), -- Pandan gulaman
+		Color3.fromRGB(242, 74, 96), -- Red sago
+		Color3.fromRGB(255, 236, 178), -- Evaporated milk
+	}
+	for i, jColor in ipairs(jarColors) do
+		local jx = -4.2 + (i - 1) * 1.15
+		makePart({
+			name = "SyrupJarGlass_" .. tostring(i),
+			size = Vector3.new(1.15, 0.78, 0.78),
+			cframe = originCF * CFrame.new(jx, 4.1, -0.7) * CFrame.Angles(0, 0, math.pi / 2),
+			color = jColor,
+			material = Enum.Material.Glass,
+			transparency = 0.2,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+		makePart({
+			name = "SyrupJarLid_" .. tostring(i),
+			size = Vector3.new(0.18, 0.84, 0.84),
+			cframe = originCF * CFrame.new(jx, 4.74, -0.7) * CFrame.Angles(0, 0, math.pi / 2),
+			color = C.White,
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+	end
+	-- Tall Halo-Halo shaved-ice glass centerpiece
+	makePart({
+		name = "HaloHaloCup",
+		size = Vector3.new(1.45, 0.9, 0.9),
+		cframe = originCF * CFrame.new(-2.0, 4.25, 0.95) * CFrame.Angles(0, 0, math.pi / 2),
+		color = Color3.fromRGB(230, 246, 255),
+		material = Enum.Material.Glass,
+		transparency = 0.25,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = model,
+	})
+	makePart({
+		name = "HaloHaloUbeScoop",
+		size = Vector3.new(0.85, 0.85, 0.85),
+		cframe = originCF * CFrame.new(-2.0, 5.15, 0.95),
+		color = Color3.fromRGB(168, 85, 247),
+		material = Enum.Material.SmoothPlastic,
+		shape = Enum.PartType.Ball,
+		canCollide = false,
+		parent = model,
+	})
+
+	-- Right half: Kwek-Kwek orange battered quail-egg skewers inside glass sneeze guard
+	makePart({
+		name = "KwekGlassBox",
+		size = Vector3.new(4.2, 1.9, 2.5),
+		cframe = originCF * CFrame.new(2.7, 4.48, -0.35),
+		color = Color3.fromRGB(220, 244, 255),
+		material = Enum.Material.Glass,
+		transparency = 0.55,
+		canCollide = false,
+		parent = model,
+	})
+	makePart({
+		name = "KwekTray",
+		size = Vector3.new(3.7, 0.18, 2.0),
+		cframe = originCF * CFrame.new(2.7, 3.64, -0.35),
+		color = Color3.fromRGB(216, 222, 228),
+		material = Enum.Material.Metal,
+		canCollide = false,
+		parent = model,
+	})
+	for s = 1, 5 do
+		local sx = 1.25 + (s - 1) * 0.72
+		makePart({
+			name = "SkewerStick_" .. tostring(s),
+			size = Vector3.new(0.08, 1.65, 0.08),
+			cframe = originCF * CFrame.new(sx, 4.5, -0.35) * CFrame.Angles(math.rad(-14), 0, 0),
+			color = C.Bamboo,
+			material = Enum.Material.Wood,
+			canCollide = false,
+			parent = model,
+		})
+		for b = 1, 3 do
+			makePart({
+				name = string.format("KwekBall_%d_%d", s, b),
+				size = Vector3.new(0.46, 0.46, 0.46),
+				cframe = originCF * CFrame.new(sx, 3.95 + b * 0.42, -0.35 - b * 0.08),
+				color = Color3.fromRGB(255, 118, 24),
+				material = Enum.Material.SmoothPlastic,
+				shape = Enum.PartType.Ball,
+				canCollide = false,
+				parent = model,
+			})
+		end
+	end
+end
+
+local function buildBahayKuboTambayan(parent: Instance, originCF: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "BahayKuboCarinderiaTambayan"
+	model.Parent = parent
+
+	local bambooDark = Color3.fromRGB(132, 92, 46)
+	local nipaBrown = Color3.fromRGB(154, 112, 58)
+	local wovenWall = Color3.fromRGB(218, 186, 128)
+
+	-- Elevated bamboo stilts & floor deck
+	for _, px in ipairs({ -5.4, 0, 5.4 }) do
+		for _, pz in ipairs({ -4.2, 4.2 }) do
+			makePart({
+				name = "KuboStilt",
+				size = Vector3.new(2.2, 0.65, 0.65),
+				cframe = originCF * CFrame.new(px, 1.1, pz) * CFrame.Angles(0, 0, math.pi / 2),
+				color = bambooDark,
+				material = Enum.Material.Wood,
+				shape = Enum.PartType.Cylinder,
+				parent = model,
+			})
+		end
+	end
+	local floor = makePart({
+		name = "KuboDeck",
+		size = Vector3.new(12.2, 0.55, 9.6),
+		cframe = originCF * CFrame.new(0, 2.35, 0),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = model,
+	})
+	model.PrimaryPart = floor
+
+	-- Woven sawali back & side walls + open carinderia serving window in front
+	makePart({
+		name = "KuboBackWall",
+		size = Vector3.new(11.6, 5.6, 0.45),
+		cframe = originCF * CFrame.new(0, 5.4, 4.4),
+		color = wovenWall,
+		material = Enum.Material.WoodPlanks,
+		parent = model,
+	})
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({
+			name = if side < 0 then "KuboSideWallL" else "KuboSideWallR",
+			size = Vector3.new(0.45, 5.6, 8.8),
+			cframe = originCF * CFrame.new(side * 5.7, 5.4, 0),
+			color = wovenWall,
+			material = Enum.Material.WoodPlanks,
+			parent = model,
+		})
+	end
+	-- Front carinderia serving counter with 4 stainless kaldero pots
+	makePart({
+		name = "CarinderiaCounter",
+		size = Vector3.new(11.4, 2.1, 1.6),
+		cframe = originCF * CFrame.new(0, 3.65, -3.7),
+		color = C.WarmWood,
+		material = Enum.Material.Wood,
+		parent = model,
+	})
+	local potColors = { C.FiestaRed, C.SunYellow, C.SkyBlue, C.LeafGreen }
+	for i = 1, 4 do
+		local px = -3.6 + (i - 1) * 2.4
+		makePart({
+			name = "KalderoPot_" .. tostring(i),
+			size = Vector3.new(1.0, 1.35, 1.35),
+			cframe = originCF * CFrame.new(px, 5.15, -3.7) * CFrame.Angles(0, 0, math.pi / 2),
+			color = Color3.fromRGB(218, 224, 232),
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+		makePart({
+			name = "KalderoLid_" .. tostring(i),
+			size = Vector3.new(0.22, 1.44, 1.44),
+			cframe = originCF * CFrame.new(px, 5.72, -3.7) * CFrame.Angles(0, 0, math.pi / 2),
+			color = potColors[i],
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+	end
+	-- Pitched multi-tier nipa palm roof
+	for tier = 0, 3 do
+		local w = 14.8 - tier * 2.6
+		local d = 12.2 - tier * 2.1
+		makePart({
+			name = "NipaRoofTier_" .. tostring(tier + 1),
+			size = Vector3.new(w, 1.15, d),
+			cframe = originCF * CFrame.new(0, 8.7 + tier * 1.05, 0),
+			color = if tier % 2 == 0 then nipaBrown else Color3.fromRGB(168, 124, 68),
+			material = Enum.Material.WoodPlanks,
+			canCollide = false,
+			parent = model,
+		})
+	end
+	makePart({
+		name = "NipaRidge",
+		size = Vector3.new(5.6, 0.55, 0.7),
+		cframe = originCF * CFrame.new(0, 12.85, 0),
+		color = bambooDark,
+		material = Enum.Material.Wood,
+		canCollide = false,
+		parent = model,
+	})
+
+	-- Traditional wooden slatted Papag tambayan bench beside the Bahay Kubo
+	local papagCF = originCF * CFrame.new(9.2, 0, -1.2)
+	for _, lx in ipairs({ -2.4, 2.4 }) do
+		for _, lz in ipairs({ -1.3, 1.3 }) do
+			makePart({
+				name = "PapagLeg",
+				size = Vector3.new(1.5, 0.36, 0.36),
+				cframe = papagCF * CFrame.new(lx, 0.75, lz) * CFrame.Angles(0, 0, math.pi / 2),
+				color = bambooDark,
+				material = Enum.Material.Wood,
+				shape = Enum.PartType.Cylinder,
+				parent = model,
+			})
+		end
+	end
+	for slat = -2, 2 do
+		makePart({
+			name = "PapagSlat_" .. tostring(slat + 3),
+			size = Vector3.new(5.8, 0.24, 0.48),
+			cframe = papagCF * CFrame.new(0, 1.62, slat * 0.62),
+			color = C.Bamboo,
+			material = Enum.Material.Wood,
+			parent = model,
+		})
+	end
+end
+
+local function buildHigantesPair(parent: Instance, originCF: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "GiantHigantesFigures"
+	model.Parent = parent
+
+	local specs = {
+		{ xOff = -4.4, robe = C.FiestaRed, sash = C.SunYellow, hat = C.CourtBlue },
+		{ xOff = 4.4, robe = C.CourtBlue, sash = C.FiestaRed, hat = C.SunYellow },
+	}
+	for idx, spec in ipairs(specs) do
+		local figCF = originCF * CFrame.new(spec.xOff, 0, 0) * CFrame.Angles(0, math.rad(if idx == 1 then 12 else -12), 0)
+		-- Towering fiesta paper-mache robe & bamboo frame base
+		local robe = makePart({
+			name = "HiganteRobe_" .. tostring(idx),
+			size = Vector3.new(4.6, 8.8, 3.8),
+			cframe = figCF * CFrame.new(0, 4.4, 0),
+			color = spec.robe,
+			material = Enum.Material.Fabric,
+			parent = model,
+		})
+		if idx == 1 then
+			model.PrimaryPart = robe
+		end
+		makePart({
+			name = "HiganteSash_" .. tostring(idx),
+			size = Vector3.new(4.78, 1.4, 3.98),
+			cframe = figCF * CFrame.new(0, 5.2, 0),
+			color = spec.sash,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = model,
+		})
+		-- Oversized expressive Higante head
+		makePart({
+			name = "HiganteHead_" .. tostring(idx),
+			size = Vector3.new(4.2, 4.2, 4.0),
+			cframe = figCF * CFrame.new(0, 11.0, 0),
+			color = Color3.fromRGB(246, 202, 162),
+			material = Enum.Material.SmoothPlastic,
+			parent = model,
+		})
+		-- Painted rosy cheeks & cheerful eyes
+		for _, side in ipairs({ -1, 1 }) do
+			makePart({
+				name = "HiganteEye",
+				size = Vector3.new(0.62, 0.62, 0.25),
+				cframe = figCF * CFrame.new(side * 0.95, 11.4, -2.02),
+				color = C.DarkOutline,
+				material = Enum.Material.SmoothPlastic,
+				shape = Enum.PartType.Ball,
+				canCollide = false,
+				parent = model,
+			})
+			makePart({
+				name = "HiganteCheek",
+				size = Vector3.new(0.72, 0.45, 0.2),
+				cframe = figCF * CFrame.new(side * 1.25, 10.65, -2.02),
+				color = Color3.fromRGB(248, 128, 138),
+				material = Enum.Material.SmoothPlastic,
+				shape = Enum.PartType.Ball,
+				canCollide = false,
+				parent = model,
+			})
+		end
+		makePart({
+			name = "HiganteSmile",
+			size = Vector3.new(1.6, 0.35, 0.24),
+			cframe = figCF * CFrame.new(0, 9.95, -2.02),
+			color = C.FiestaRed,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = model,
+		})
+		-- Wide festive sombrero/fiesta crown hat
+		makePart({
+			name = "HiganteHatBrim_" .. tostring(idx),
+			size = Vector3.new(0.45, 6.8, 6.8),
+			cframe = figCF * CFrame.new(0, 13.3, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			color = spec.hat,
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+		makePart({
+			name = "HiganteHatCrown_" .. tostring(idx),
+			size = Vector3.new(1.5, 3.6, 3.6),
+			cframe = figCF * CFrame.new(0, 14.2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			color = spec.sash,
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+		-- Welcoming raised arms
+		for _, side in ipairs({ -1, 1 }) do
+			makePart({
+				name = "HiganteArm",
+				size = Vector3.new(1.25, 4.4, 1.25),
+				cframe = figCF * CFrame.new(side * 3.1, 8.2, -0.5) * CFrame.Angles(math.rad(-28), 0, math.rad(side * 32)),
+				color = spec.robe,
+				material = Enum.Material.Fabric,
+				canCollide = false,
+				parent = model,
+			})
+		end
+	end
+end
+
+local function buildParolLanternArchway(parent: Instance, archName: string, originCF: CFrame, spanWidth: number)
+	local model = Instance.new("Model")
+	model.Name = archName
+	model.Parent = parent
+
+	local halfSpan = spanWidth * 0.5
+	local postH = 12.5
+	for _, side in ipairs({ -1, 1 }) do
+		local post = makePart({
+			name = if side < 0 then "ParolPostL" else "ParolPostR",
+			size = Vector3.new(postH, 0.9, 0.9),
+			cframe = originCF * CFrame.new(side * halfSpan, postH * 0.5, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			color = C.Bamboo,
+			material = Enum.Material.Wood,
+			shape = Enum.PartType.Cylinder,
+			parent = model,
+		})
+		if side < 0 then
+			model.PrimaryPart = post
+		end
+		makePart({
+			name = if side < 0 then "PostBaseL" else "PostBaseR",
+			size = Vector3.new(1.8, 1.0, 1.8),
+			cframe = originCF * CFrame.new(side * halfSpan, 0.5, 0),
+			color = Color3.fromRGB(238, 232, 220),
+			material = Enum.Material.Concrete,
+			parent = model,
+		})
+	end
+	-- Arch bamboo crossbeam
+	makePart({
+		name = "ArchBeam",
+		size = Vector3.new(spanWidth + 2.0, 0.75, 0.75),
+		cframe = originCF * CFrame.new(0, postH + 0.2, 0),
+		color = C.Bamboo,
+		material = Enum.Material.Wood,
+		canCollide = false,
+		parent = model,
+	})
+	-- 3 Glowing Filipino Parol Star Lanterns crowning the archway (zero text)
+	local parolOffsets = {
+		{ x = -halfSpan * 0.65, y = postH + 1.9, size = 2.1, color = C.FiestaRed },
+		{ x = 0, y = postH + 2.8, size = 3.0, color = C.SunYellow },
+		{ x = halfSpan * 0.65, y = postH + 1.9, size = 2.1, color = C.SkyBlue },
+	}
+	for i, p in ipairs(parolOffsets) do
+		local pCF = originCF * CFrame.new(p.x, p.y, 0)
+		makePart({
+			name = "ParolHalo_" .. tostring(i),
+			size = Vector3.new(0.28, p.size * 1.25, p.size * 1.25),
+			cframe = pCF * CFrame.Angles(0, math.pi / 2, 0),
+			color = C.Cream,
+			material = Enum.Material.Neon,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+		makePart({
+			name = "ParolStarA_" .. tostring(i),
+			size = Vector3.new(p.size, p.size, 0.42),
+			cframe = pCF * CFrame.Angles(0, 0, math.rad(45)),
+			color = p.color,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			parent = model,
+		})
+		makePart({
+			name = "ParolStarB_" .. tostring(i),
+			size = Vector3.new(p.size * 0.86, p.size * 0.86, 0.46),
+			cframe = pCF,
+			color = C.White,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			parent = model,
+		})
+		-- Twin festive hanging tassels beneath each Parol
+		for _, tx in ipairs({ -0.45, 0.45 }) do
+			makePart({
+				name = "ParolTassel",
+				size = Vector3.new(0.18, 1.35, 0.18),
+				cframe = pCF * CFrame.new(tx, -p.size * 0.85, 0),
+				color = p.color,
+				material = Enum.Material.SmoothPlastic,
+				canCollide = false,
+				parent = model,
+			})
+		end
+	end
+end
+
+local function buildOrnateJeepneyTerminal(parent: Instance, originCF: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "OrnateJeepneyTricycleTerminal"
+	model.Parent = parent
+
+	-- Concrete terminal apron pad
+	local pad = makePart({
+		name = "TerminalPad",
+		size = Vector3.new(22, 0.32, 16),
+		cframe = originCF * CFrame.new(0, 0.16, 0),
+		color = Color3.fromRGB(182, 180, 174),
+		material = Enum.Material.Concrete,
+		parent = model,
+	})
+	model.PrimaryPart = pad
+
+	-- Ornate Jeepney with multi-color fiesta stripes, chrome hood ornaments & mounted spare tire
+	local jeepCF = originCF * CFrame.new(-4.5, 0.3, 0)
+	makePart({
+		name = "OrnateJeepBody",
+		size = Vector3.new(5.8, 3.1, 12.6),
+		cframe = jeepCF * CFrame.new(0, 2.35, 0),
+		color = C.CourtBlue,
+		material = Enum.Material.SmoothPlastic,
+		parent = model,
+	})
+	-- Triple festive rainbow stripes along both sides
+	local stripes = {
+		{ y = 3.15, color = C.SunYellow },
+		{ y = 2.55, color = C.FiestaRed },
+		{ y = 1.95, color = C.LeafGreen },
+	}
+	for i, st in ipairs(stripes) do
+		makePart({
+			name = "OrnateJeepStripe_" .. tostring(i),
+			size = Vector3.new(5.94, 0.42, 11.8),
+			cframe = jeepCF * CFrame.new(0, st.y, 0.1),
+			color = st.color,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = model,
+		})
+	end
+	-- Chrome elongated hood, stainless grille, glowing headlights & miniature chrome horse hood ornaments
+	makePart({
+		name = "OrnateJeepHood",
+		size = Vector3.new(5.0, 2.2, 4.0),
+		cframe = jeepCF * CFrame.new(0, 2.05, -7.4),
+		color = Color3.fromRGB(224, 230, 238),
+		material = Enum.Material.Metal,
+		parent = model,
+	})
+	makePart({
+		name = "OrnateJeepGrille",
+		size = Vector3.new(4.4, 1.55, 0.42),
+		cframe = jeepCF * CFrame.new(0, 1.95, -9.45),
+		color = Color3.fromRGB(238, 242, 248),
+		material = Enum.Material.Metal,
+		parent = model,
+	})
+	for _, hx in ipairs({ -1.75, 1.75 }) do
+		makePart({
+			name = "OrnateHeadlight",
+			size = Vector3.new(0.9, 0.9, 0.45),
+			cframe = jeepCF * CFrame.new(hx, 2.25, -9.5),
+			color = C.SunYellow,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			parent = model,
+		})
+	end
+	-- Iconic chrome hood ornaments (3 silver horses + whip antennas)
+	for _, ox in ipairs({ -1.2, 0, 1.2 }) do
+		makePart({
+			name = "HoodOrnamentHorse",
+			size = Vector3.new(0.32, 0.85, 0.72),
+			cframe = jeepCF * CFrame.new(ox, 3.55, -8.3),
+			color = Color3.fromRGB(240, 245, 252),
+			material = Enum.Material.Metal,
+			canCollide = false,
+			parent = model,
+		})
+	end
+	for _, ax in ipairs({ -2.25, 2.25 }) do
+		makePart({
+			name = "ChromeAntenna",
+			size = Vector3.new(2.8, 0.1, 0.1),
+			cframe = jeepCF * CFrame.new(ax, 4.45, -8.7) * CFrame.Angles(0, 0, math.pi / 2),
+			color = Color3.fromRGB(236, 240, 246),
+			material = Enum.Material.Metal,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = model,
+		})
+	end
+	-- Windshield, roof, pillars & chrome roof rack
+	makePart({
+		name = "OrnateWindshield",
+		size = Vector3.new(5.1, 2.0, 0.35),
+		cframe = jeepCF * CFrame.new(0, 4.75, -5.6) * CFrame.Angles(math.rad(-10), 0, 0),
+		color = C.SkyBlue,
+		material = Enum.Material.Glass,
+		transparency = 0.3,
+		parent = model,
+	})
+	makePart({
+		name = "OrnateRoof",
+		size = Vector3.new(6.0, 0.55, 12.9),
+		cframe = jeepCF * CFrame.new(0, 5.9, 0.2),
+		color = C.SunYellow,
+		material = Enum.Material.Metal,
+		parent = model,
+	})
+	for _, px in ipairs({ -2.7, 2.7 }) do
+		for _, pz in ipairs({ -5.2, 0.2, 5.8 }) do
+			makePart({
+				name = "OrnateRoofPillar",
+				size = Vector3.new(0.32, 2.3, 0.32),
+				cframe = jeepCF * CFrame.new(px, 4.75, pz),
+				color = C.Cream,
+				material = Enum.Material.Metal,
+				parent = model,
+			})
+		end
+	end
+	-- 4 main wheels + side-mounted spare tire with shiny hubcap
+	for _, wx in ipairs({ -2.95, 2.95 }) do
+		for _, wz in ipairs({ -6.2, 4.2 }) do
+			makePart({
+				name = "OrnateJeepWheel",
+				size = Vector3.new(0.95, 2.3, 2.3),
+				cframe = jeepCF * CFrame.new(wx, 1.15, wz),
+				color = C.DarkOutline,
+				material = Enum.Material.SmoothPlastic,
+				shape = Enum.PartType.Cylinder,
+				parent = model,
+			})
+		end
+	end
+	makePart({
+		name = "JeepSpareTire",
+		size = Vector3.new(0.75, 2.1, 2.1),
+		cframe = jeepCF * CFrame.new(3.15, 2.4, -2.8),
+		color = C.DarkOutline,
+		material = Enum.Material.SmoothPlastic,
+		shape = Enum.PartType.Cylinder,
+		parent = model,
+	})
+	makePart({
+		name = "JeepSpareHub",
+		size = Vector3.new(0.82, 0.95, 0.95),
+		cframe = jeepCF * CFrame.new(3.15, 2.4, -2.8),
+		color = C.SunYellow,
+		material = Enum.Material.Metal,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = model,
+	})
+
+	-- Parked colorful barangay tricycle right beside the jeepney in the terminal bay
+	buildTricycle(model, originCF * CFrame.new(5.8, 0.3, 0.8) * CFrame.Angles(0, math.rad(-14), 0), C.FiestaRed)
+end
+
+local function buildMiniBanaueTerraces(parent: Instance, originCF: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "MiniBanaueTerracedGarden"
+	model.Parent = parent
+
+	-- Sculpted 5-tier stepped green rice terraces with stone retaining walls & shimmering water strips
+	local tierSpecs = {
+		{ w = 24, d = 20, h = 1.4, y = 0.7, zOff = 0 },
+		{ w = 20, d = 16, h = 1.5, y = 2.15, zOff = 1.2 },
+		{ w = 16, d = 12, h = 1.5, y = 3.65, zOff = 2.4 },
+		{ w = 12, d = 8.5, h = 1.5, y = 5.15, zOff = 3.4 },
+		{ w = 8, d = 5.5, h = 1.4, y = 6.6, zOff = 4.2 },
+	}
+	for i, t in ipairs(tierSpecs) do
+		local stone = makePart({
+			name = "TerraceWall_" .. tostring(i),
+			size = Vector3.new(t.w, t.h, t.d),
+			cframe = originCF * CFrame.new(0, t.y, t.zOff),
+			color = Color3.fromRGB(142, 138, 126),
+			material = Enum.Material.Cobblestone,
+			parent = model,
+		})
+		if i == 1 then
+			model.PrimaryPart = stone
+		end
+		-- Lush emerald rice paddy top
+		makePart({
+			name = "TerracePaddy_" .. tostring(i),
+			size = Vector3.new(t.w - 0.8, 0.24, t.d - 0.8),
+			cframe = originCF * CFrame.new(0, t.y + t.h * 0.5 + 0.12, t.zOff),
+			color = if i % 2 == 1 then Color3.fromRGB(76, 184, 72) else Color3.fromRGB(102, 204, 82),
+			material = Enum.Material.Plastic,
+			topStuds = true,
+			parent = model,
+		})
+		-- Shimmering narrow irrigation water strip along the front edge of each terrace
+		makePart({
+			name = "TerraceWater_" .. tostring(i),
+			size = Vector3.new(t.w - 2.2, 0.1, 0.85),
+			cframe = originCF * CFrame.new(0, t.y + t.h * 0.5 + 0.25, t.zOff - t.d * 0.5 + 1.05),
+			color = Color3.fromRGB(64, 198, 240),
+			material = Enum.Material.Glass,
+			transparency = 0.25,
+			canCollide = false,
+			parent = model,
+		})
+	end
+	-- Miniature Ifugao native hut crowning the top terrace
+	makePart({
+		name = "IfugaoHutBase",
+		size = Vector3.new(3.0, 1.8, 3.0),
+		cframe = originCF * CFrame.new(0, 8.2, 4.2),
+		color = C.WarmWood,
+		material = Enum.Material.Wood,
+		parent = model,
+	})
+	makePart({
+		name = "IfugaoHutRoofLow",
+		size = Vector3.new(4.4, 1.2, 4.4),
+		cframe = originCF * CFrame.new(0, 9.6, 4.2),
+		color = Color3.fromRGB(152, 108, 56),
+		material = Enum.Material.WoodPlanks,
+		parent = model,
+	})
+	makePart({
+		name = "IfugaoHutRoofTop",
+		size = Vector3.new(2.4, 1.1, 2.4),
+		cframe = originCF * CFrame.new(0, 10.65, 4.2),
+		color = Color3.fromRGB(136, 94, 48),
+		material = Enum.Material.WoodPlanks,
+		parent = model,
+	})
+end
+
+local function buildMiniMayonFountain(parent: Instance, originCF: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "MiniMayonConeFountain"
+	model.Parent = parent
+
+	-- Circular stone reflecting basin + glowing turquoise fountain pool
+	local basin = makePart({
+		name = "FountainBasinRim",
+		size = Vector3.new(1.3, 21.0, 21.0),
+		cframe = originCF * CFrame.new(0, 0.65, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color = Color3.fromRGB(224, 218, 206),
+		material = Enum.Material.Concrete,
+		shape = Enum.PartType.Cylinder,
+		parent = model,
+	})
+	model.PrimaryPart = basin
+	makePart({
+		name = "FountainWaterPool",
+		size = Vector3.new(1.05, 19.2, 19.2),
+		cframe = originCF * CFrame.new(0, 0.85, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color = Color3.fromRGB(48, 196, 238),
+		material = Enum.Material.Glass,
+		transparency = 0.2,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = model,
+	})
+	-- Symmetric layered Mayon Volcano cone rising from the center of the fountain pool
+	local coneLayers = {
+		{ diam = 13.6, h = 1.6, y = 1.8, color = Color3.fromRGB(76, 152, 74) },
+		{ diam = 11.0, h = 1.7, y = 3.4, color = Color3.fromRGB(84, 158, 78) },
+		{ diam = 8.4, h = 1.7, y = 5.05, color = Color3.fromRGB(108, 128, 92) },
+		{ diam = 6.0, h = 1.7, y = 6.7, color = Color3.fromRGB(122, 118, 114) },
+		{ diam = 3.8, h = 1.6, y = 8.3, color = Color3.fromRGB(106, 102, 100) },
+		{ diam = 2.0, h = 1.2, y = 9.65, color = Color3.fromRGB(88, 84, 84) },
+	}
+	for i, layer in ipairs(coneLayers) do
+		makePart({
+			name = "MayonConeTier_" .. tostring(i),
+			size = Vector3.new(layer.h, layer.diam, layer.diam),
+			cframe = originCF * CFrame.new(0, layer.y, 0) * CFrame.Angles(0, 0, math.pi / 2),
+			color = layer.color,
+			material = Enum.Material.Slate,
+			shape = Enum.PartType.Cylinder,
+			parent = model,
+		})
+	end
+	-- Glowing crater mist / water spout plume crowning Mayon
+	makePart({
+		name = "MayonWaterPlume",
+		size = Vector3.new(2.2, 0.7, 0.7),
+		cframe = originCF * CFrame.new(0, 11.2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color = Color3.fromRGB(178, 242, 255),
+		material = Enum.Material.Neon,
+		transparency = 0.25,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = model,
+	})
+	makePart({
+		name = "MayonMistCrown",
+		size = Vector3.new(1.85, 1.35, 1.85),
+		cframe = originCF * CFrame.new(0, 12.3, 0),
+		color = Color3.fromRGB(224, 248, 255),
+		material = Enum.Material.Neon,
+		transparency = 0.3,
+		shape = Enum.PartType.Ball,
+		canCollide = false,
+		parent = model,
+	})
+	-- 4 decorative cascading fountain water arcs spraying into the basin
+	for i = 0, 3 do
+		local ang = math.rad(i * 90 + 45)
+		makePart({
+			name = "FountainArc_" .. tostring(i + 1),
+			size = Vector3.new(0.28, 3.6, 0.28),
+			cframe = originCF
+				* CFrame.Angles(0, ang, 0)
+				* CFrame.new(0, 2.2, -7.8)
+				* CFrame.Angles(math.rad(-28), 0, 0),
+			color = Color3.fromRGB(160, 238, 255),
+			material = Enum.Material.Neon,
+			transparency = 0.3,
+			canCollide = false,
+			parent = model,
+		})
+	end
+end
+
+local function buildFilipinoCulturalCameos(root: Folder)
+	local cameoFolder = Instance.new("Folder")
+	cameoFolder.Name = "FilipinoCulturalCameos"
+	cameoFolder.Parent = root
+
+	-- 1. Dirty Ice Cream (Sorbetes) Cart near SW Court / Boulevard entrance lawn
+	buildSorbetesCart(cameoFolder, CFrame.lookAt(Vector3.new(-56, 2, 48), Vector3.new(0, 2, 48)))
+
+	-- 2. Taho Vendor carrying twin aluminum buckets on bamboo pole near SE Court / Boulevard entrance lawn
+	buildTahoVendorCameo(cameoFolder, CFrame.lookAt(Vector3.new(54, 2, 46), Vector3.new(0, 2, 48)))
+
+	-- 3. Halo-Halo & Kwek-Kwek Street Food Stand on open East-North lawn flanking the Covered Court
+	buildHaloHaloKwekKwekStand(cameoFolder, CFrame.lookAt(Vector3.new(108, 2, -40), Vector3.new(40, 2, -10)))
+
+	-- 4. Traditional Bahay Kubo Carinderia & Sari-Sari Tambayan with wooden papag bench on open West-South lawn
+	buildBahayKuboTambayan(cameoFolder, CFrame.lookAt(Vector3.new(-118, 2, 38), Vector3.new(-40, 2, 10)))
+
+	-- 5. Giant Higantes Festival Figures on West-North lawn + Parol Lantern Archways framing Boulevard alleys
+	buildHigantesPair(cameoFolder, CFrame.lookAt(Vector3.new(-114, 2, -38), Vector3.new(-30, 2, -10)))
+	buildParolLanternArchway(cameoFolder, "ParolArchwayEastAlley", CFrame.lookAt(Vector3.new(44, 2, 178), Vector3.new(0, 2, 178)), 13)
+	buildParolLanternArchway(cameoFolder, "ParolArchwayWestAlley", CFrame.lookAt(Vector3.new(-44, 2, 290), Vector3.new(0, 2, 290)), 13)
+
+	-- 6. Parked Ornate Jeepney & Tricycle Terminal on open East-South lawn flanking the Covered Court
+	buildOrnateJeepneyTerminal(cameoFolder, CFrame.lookAt(Vector3.new(118, 2, 40), Vector3.new(40, 2, 10)))
+
+	-- 7. Mini Banaue Terraced Garden (SW outer plaza corner) & Mini Mayon Cone Fountain (SE outer plaza corner)
+	buildMiniBanaueTerraces(cameoFolder, CFrame.lookAt(Vector3.new(-134, 2, 96), Vector3.new(-60, 2, 40)))
+	buildMiniMayonFountain(cameoFolder, CFrame.new(134, 2, 96))
+end
+
+-- ============================================================================
 -- 6. STARTUP VERIFICATION, REMOTES, LIGHTING, BUILD & ANIMATION LOOP
 -- ============================================================================
 local function verifyWorldAssets(root: Folder): boolean
@@ -5015,6 +6272,19 @@ local function verifyWorldAssets(root: Folder): boolean
 		{ folder = "BarangayHorizon", children = { "HorizonHill_1_Base", "HorizonHill_12_Base" } },
 		{ folder = "ResidentialLots", children = { "Lot_1", "Lot_2", "Lot_3", "Lot_4", "Lot_5", "Lot_6" } },
 		{ folder = "OpenFiestaRange", children = { "FiringDeck", "RangeWelcomeArch", "RangeTarget_1", "RangeTarget_25" } },
+		{
+			folder = "FilipinoCulturalCameos",
+			children = {
+				"SorbetesCart",
+				"TahoVendor",
+				"HaloHaloKwekKwekStand",
+				"BahayKuboCarinderiaTambayan",
+				"GiantHigantesFigures",
+				"OrnateJeepneyTricycleTerminal",
+				"MiniBanaueTerracedGarden",
+				"MiniMayonConeFountain",
+			},
+		},
 		{ folder = "NPCs", children = { "BleacherFan_1", "StoreTindera", "StageHost", "BridgeSightseer_1" } },
 	}
 
@@ -5202,6 +6472,15 @@ local function ensureRemotes()
 	local rangeHit = Instance.new("RemoteEvent")
 	rangeHit.Name = "RangeHit"
 	rangeHit.Parent = remotes
+
+	local unlockGame = Instance.new("RemoteEvent")
+	unlockGame.Name = "UnlockGame"
+	unlockGame.Parent = remotes
+
+	-- [TEMP QA TEST HELPER - REMOVE BEFORE RELEASE]
+	local addInfiniteMoney = Instance.new("RemoteEvent")
+	addInfiniteMoney.Name = "AddInfiniteMoney"
+	addInfiniteMoney.Parent = remotes
 end
 
 Lighting.ClockTime = 13.5
@@ -5284,6 +6563,9 @@ runBuilderStep("ResidentialLots", function()
 end)
 runBuilderStep("OpenFiestaRange", function()
 	buildOpenFiestaRange(worldRoot)
+end)
+runBuilderStep("FilipinoCulturalCameos", function()
+	buildFilipinoCulturalCameos(worldRoot)
 end)
 
 verifyWorldAssets(worldRoot)

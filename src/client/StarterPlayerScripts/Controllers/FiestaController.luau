@@ -56,6 +56,17 @@ function FiestaController.start()
 	local PlaceLotTrophy = Remotes:WaitForChild("PlaceLotTrophy") :: RemoteEvent
 	local EquipBestTrophies = Remotes:WaitForChild("EquipBestTrophies") :: RemoteEvent
 	local RangeHit = Remotes:WaitForChild("RangeHit") :: RemoteEvent
+	local UnlockGame = Remotes:WaitForChild("UnlockGame") :: RemoteEvent
+	-- [TEMP QA TEST HELPER - REMOVE BEFORE RELEASE]
+	local AddInfiniteMoney = Remotes:WaitForChild("AddInfiniteMoney") :: RemoteEvent
+
+	local function formatPhp(amount: number): string
+		local cfg = GameConfig :: any
+		if type(cfg.formatPhp) == "function" then
+			return cfg.formatPhp(amount)
+		end
+		return "Php " .. tostring(math.floor(amount + 0.5))
+	end
 
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 for _, oldName in ipairs({ "BarangayFiestaHUD", "ApexLaunchHUD" }) do
@@ -67,6 +78,11 @@ end
 local hud = FiestaHUD.new(playerGui)
 
 -- Synced player economy & cosmetics state
+local unlockedGames: { [string]: boolean } = {
+	TumbangPreso = true,
+}
+local gameStats: { [string]: any } = {}
+local displayedTrophies: { any }? = nil
 local shopState: FiestaHUD.ShopState = {
 	barya = GameConfig.StarterBarya,
 	throwPower = 0,
@@ -79,7 +95,20 @@ local shopState: FiestaHUD.ShopState = {
 	lotStoredPhp = 0,
 	lotPhpPerMin = 0,
 }
-hud:updateShopState(shopState)
+
+local function pushHudState()
+	local stateAny = shopState :: any
+	stateAny.unlockedGames = unlockedGames
+	stateAny.gameStats = gameStats
+	stateAny.displayedTrophies = displayedTrophies
+	hud:updateShopState(shopState)
+	local hudAny = hud :: any
+	if type(hudAny.updateProgressionState) == "function" then
+		hudAny:updateProgressionState(unlockedGames, gameStats)
+	end
+end
+
+pushHudState()
 
 -- Hub, training & active minigame state
 local activeGame: MinigameId? = nil
@@ -103,6 +132,8 @@ local trainBonusTimer = 0
 local trainBonusVisible = false
 local trainBonusHideAt = 0
 local trainThrowAnim = 0
+local trainWorkoutClock = 0
+local trainRepCounter = 0
 local activeTrainingLotId: number? = nil
 local activeTrainStandPos = GameConfig.ZoneGeometry.TrainingCorner.StandPos
 local activeTrainTargetPos = GameConfig.ZoneGeometry.TrainingCorner.TargetPos
@@ -204,11 +235,14 @@ local paloWins = 0
 local paloCelebrating = false
 local paloHandToggle = false
 local paloClimbSway = 0
+local paloClimbPhase = 0
+local paloClimbTargetPhase = 0
 local paloSummitFreezeUntil = 0
 
 local tumbangStage: "Aim" | "Power" | "Windup" | "Flying" | "Resetting" = "Aim"
 local tumbangClock = 0
 local tumbangWindupT = 0
+local tumbangReleaseClock = 0
 local tumbangAim01 = 0.5
 local tumbangManualAim = false
 local tumbangPower01 = 0.5
@@ -235,6 +269,7 @@ local luksongClipped = false
 local luksongKnockVx = 0
 local luksongSpin = 0
 local luksongSprintClock = 0
+local luksongLandedUntil = 0
 
 local palayokClock = 0
 local palayokStreak = 0
@@ -487,59 +522,322 @@ local function updatePalayokVisual(angleRad: number, potVisible: boolean)
 	end
 end
 
-type RigPose = {
-	torsoYaw: number?,
-	torsoPitch: number?,
-	torsoRoll: number?,
-	rightArmPitch: number?,
-	leftArmPitch: number?,
-	hipBend: number?,
-	kneeBend: number?,
+-- ============================================================================
+-- PROCEDURAL FULL-BODY CHARACTER ANIMATOR (R15 + R6, RunService.Stepped)
+-- ============================================================================
+type FullBodyPose = {
+	waist: Vector3?,         -- (pitch, yaw, roll) radians: -pitch leans forward, +pitch arches back
+	neck: Vector3?,          -- (pitch, yaw, roll) radians
+	rightShoulder: Vector3?, -- (pitch, yaw, roll) radians: +pitch raises forward/up, -roll flares right
+	leftShoulder: Vector3?,  -- (pitch, yaw, roll) radians: +pitch raises forward/up, +roll flares left
+	rightHip: Vector3?,      -- (pitch, yaw, roll) radians: +pitch lifts leg forward
+	leftHip: Vector3?,       -- (pitch, yaw, roll) radians: +pitch lifts leg forward
+	rightKnee: Vector3?,     -- (pitch, yaw, roll) radians: -pitch bends knee back (R15)
+	leftKnee: Vector3?,      -- (pitch, yaw, roll) radians: -pitch bends knee back (R15)
+	upperBodyOnly: boolean?, -- When true, only overrides shoulders so legs animate normally while walking
 }
 
-local function applyCharacterPose(char: Model?, pose: RigPose)
-	if not char then
-		return
+type ResolvedPose = {
+	waist: Vector3,
+	neck: Vector3,
+	rightShoulder: Vector3,
+	leftShoulder: Vector3,
+	rightHip: Vector3,
+	leftHip: Vector3,
+	rightKnee: Vector3,
+	leftKnee: Vector3,
+}
+
+type RigJoints = {
+	character: Model,
+	isR15: boolean,
+	waist: Motor6D?,
+	neck: Motor6D?,
+	rightShoulder: Motor6D?,
+	leftShoulder: Motor6D?,
+	rightHip: Motor6D?,
+	leftHip: Motor6D?,
+	rightKnee: Motor6D?,
+	leftKnee: Motor6D?,
+}
+
+local function makeZeroResolvedPose(): ResolvedPose
+	return {
+		waist = Vector3.zero,
+		neck = Vector3.zero,
+		rightShoulder = Vector3.zero,
+		leftShoulder = Vector3.zero,
+		rightHip = Vector3.zero,
+		leftHip = Vector3.zero,
+		rightKnee = Vector3.zero,
+		leftKnee = Vector3.zero,
+	}
+end
+
+local cachedRig: RigJoints? = nil
+local currentPose: ResolvedPose = makeZeroResolvedPose()
+local targetPose: ResolvedPose = makeZeroResolvedPose()
+local poseActive = false
+local poseUpperBodyOnly = false
+local poseBlendWeight = 0
+local poseLerpSpeed = 18
+
+local function resolveRigJoints(char: Model?): RigJoints?
+	if not char or not char.Parent then
+		cachedRig = nil
+		return nil
 	end
+	if cachedRig and cachedRig.character == char then
+		if (cachedRig.waist and cachedRig.waist.Parent) or (cachedRig.rightShoulder and cachedRig.rightShoulder.Parent) then
+			return cachedRig
+		end
+	end
+
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local isR15 = if hum then (hum.RigType == Enum.HumanoidRigType.R15) else true
+	local rig: RigJoints = {
+		character = char,
+		isR15 = isR15,
+		waist = nil,
+		neck = nil,
+		rightShoulder = nil,
+		leftShoulder = nil,
+		rightHip = nil,
+		leftHip = nil,
+		rightKnee = nil,
+		leftKnee = nil,
+	}
+
 	for _, desc in ipairs(char:GetDescendants()) do
 		if desc:IsA("Motor6D") then
 			local n = desc.Name
-			if n == "Waist" or n == "RootJoint" then
-				desc.Transform = CFrame.Angles(pose.torsoPitch or 0, pose.torsoYaw or 0, pose.torsoRoll or 0)
+			if n == "Waist" then
+				rig.waist = desc
+				rig.isR15 = true
+			elseif n == "RootJoint" then
+				if not rig.waist then
+					rig.waist = desc
+				end
+				if not hum then
+					rig.isR15 = false
+				end
+			elseif n == "Neck" then
+				rig.neck = desc
 			elseif n == "RightShoulder" or n == "Right Shoulder" then
-				desc.Transform = CFrame.Angles(pose.rightArmPitch or 0, 0, 0)
+				rig.rightShoulder = desc
 			elseif n == "LeftShoulder" or n == "Left Shoulder" then
-				desc.Transform = CFrame.Angles(pose.leftArmPitch or 0, 0, 0)
-			elseif n == "RightHip" or n == "LeftHip" or n == "Right Hip" or n == "Left Hip" then
-				desc.Transform = CFrame.Angles(pose.hipBend or 0, 0, 0)
-			elseif n == "RightKnee" or n == "LeftKnee" then
-				desc.Transform = CFrame.Angles(pose.kneeBend or 0, 0, 0)
+				rig.leftShoulder = desc
+			elseif n == "RightHip" or n == "Right Hip" then
+				rig.rightHip = desc
+			elseif n == "LeftHip" or n == "Left Hip" then
+				rig.leftHip = desc
+			elseif n == "RightKnee" then
+				rig.rightKnee = desc
+			elseif n == "LeftKnee" then
+				rig.leftKnee = desc
 			end
+		end
+	end
+
+	cachedRig = rig
+	return rig
+end
+
+local function buildJointTransform(
+	isR15: boolean,
+	role: "waist" | "neck" | "rightShoulder" | "leftShoulder" | "rightHip" | "leftHip" | "rightKnee" | "leftKnee",
+	angles: Vector3
+): CFrame
+	local pitch = angles.X
+	local yaw = angles.Y
+	local roll = angles.Z
+	if isR15 then
+		return CFrame.Angles(pitch, yaw, roll)
+	end
+	-- R6 Motor6D C0 frames are rotated relative to R15; map semantic (pitch, yaw, roll) cleanly
+	if role == "waist" or role == "neck" then
+		return CFrame.Angles(-pitch, roll, yaw)
+	elseif role == "rightShoulder" or role == "rightHip" then
+		return CFrame.Angles(-roll, yaw, pitch)
+	elseif role == "leftShoulder" or role == "leftHip" then
+		return CFrame.Angles(roll, yaw, -pitch)
+	end
+	return CFrame.Angles(pitch, yaw, roll)
+end
+
+local function resetRigTransforms(rig: RigJoints?)
+	if not rig or not rig.character.Parent then
+		return
+	end
+	local joints = {
+		rig.waist,
+		rig.neck,
+		rig.rightShoulder,
+		rig.leftShoulder,
+		rig.rightHip,
+		rig.leftHip,
+		rig.rightKnee,
+		rig.leftKnee,
+	}
+	for _, joint in ipairs(joints) do
+		if joint and joint.Parent then
+			joint.Transform = CFrame.identity
 		end
 	end
 end
 
-local function resetCharacterPose(char: Model?)
-	if not char then
-		return
-	end
-	for _, desc in ipairs(char:GetDescendants()) do
-		if desc:IsA("Motor6D") then
-			desc.Transform = CFrame.identity
-		end
+local function setFullBodyPose(pose: FullBodyPose, lerpSpeed: number?)
+	targetPose.waist = pose.waist or Vector3.zero
+	targetPose.neck = pose.neck or Vector3.zero
+	targetPose.rightShoulder = pose.rightShoulder or Vector3.zero
+	targetPose.leftShoulder = pose.leftShoulder or Vector3.zero
+	targetPose.rightHip = pose.rightHip or Vector3.zero
+	targetPose.leftHip = pose.leftHip or Vector3.zero
+	targetPose.rightKnee = pose.rightKnee or Vector3.zero
+	targetPose.leftKnee = pose.leftKnee or Vector3.zero
+	poseUpperBodyOnly = pose.upperBodyOnly == true
+	poseLerpSpeed = lerpSpeed or 18
+	poseActive = true
+end
+
+local function resetCharacterPose(char: Model?, immediate: boolean?)
+	poseActive = false
+	targetPose = makeZeroResolvedPose()
+	if immediate then
+		poseUpperBodyOnly = false
+		poseBlendWeight = 0
+		currentPose = makeZeroResolvedPose()
+		local rig = resolveRigJoints(char or localPlayer.Character)
+		resetRigTransforms(rig)
 	end
 end
 
-local function applyCarryArmPose(char: Model?)
-	if not char then
+local function applyCarryArmPose(_char: Model?)
+	setFullBodyPose({
+		rightShoulder = Vector3.new(math.rad(76), 0, math.rad(12)),
+		leftShoulder = Vector3.new(math.rad(76), 0, math.rad(-12)),
+		upperBodyOnly = true,
+	}, 14)
+end
+
+-- Shared deep pitcher windup -> 0.22s explosive whip-forward follow-through pose (Tumbang Preso & Open Range)
+local function buildPitcherThrowPose(isWindup: boolean, progress01: number): FullBodyPose
+	local p = math.clamp(progress01, 0, 1)
+	if isWindup then
+		-- Deep pitcher windup: right arm cocked far back behind head, left arm pointing forward,
+		-- torso twisted 45 deg, front (left) leg lifted high!
+		local ease = 1 - (1 - p) * (1 - p)
+		return {
+			waist = Vector3.new(math.rad(14 * ease), math.rad(-45 * ease), math.rad(-12 * ease)),
+			neck = Vector3.new(math.rad(6 * ease), math.rad(36 * ease), 0),
+			rightShoulder = Vector3.new(math.rad(-118 * ease), math.rad(-20 * ease), math.rad(-30 * ease)),
+			leftShoulder = Vector3.new(math.rad(96 * ease), math.rad(14 * ease), math.rad(12 * ease)),
+			leftHip = Vector3.new(math.rad(74 * ease), 0, 0),
+			leftKnee = Vector3.new(math.rad(-88 * ease), 0, 0),
+			rightHip = Vector3.new(math.rad(22 * ease), 0, 0),
+			rightKnee = Vector3.new(math.rad(-32 * ease), 0, 0),
+		}
+	else
+		-- Explosive 0.22s whip-forward follow-through + torso lean!
+		local whip = 1 - (1 - p) * (1 - p) * (1 - p)
+		return {
+			waist = Vector3.new(math.rad(14 - 44 * whip), math.rad(-45 + 92 * whip), math.rad(-12 + 28 * whip)),
+			neck = Vector3.new(math.rad(18 * whip), math.rad(-30 * whip), 0),
+			rightShoulder = Vector3.new(math.rad(-118 + 256 * whip), math.rad(22 * whip), math.rad(-30 + 42 * whip)),
+			leftShoulder = Vector3.new(math.rad(96 - 158 * whip), 0, math.rad(12 + 28 * whip)),
+			leftHip = Vector3.new(math.rad(74 - 50 * whip), 0, 0),
+			leftKnee = Vector3.new(math.rad(-88 + 56 * whip), 0, 0),
+			rightHip = Vector3.new(math.rad(22 - 66 * whip), 0, 0),
+			rightKnee = Vector3.new(math.rad(-32 - 36 * whip), 0, 0),
+		}
+	end
+end
+
+local function stepFullBodyAnimator(dt: number)
+	local char = localPlayer.Character
+	local rig = resolveRigJoints(char)
+	if not rig then
+		poseBlendWeight = 0
 		return
 	end
-	for _, desc in ipairs(char:GetDescendants()) do
-		if desc:IsA("Motor6D") then
-			local n = desc.Name
-			if n == "RightShoulder" or n == "Right Shoulder" or n == "LeftShoulder" or n == "Left Shoulder" then
-				desc.Transform = CFrame.Angles(math.rad(72), 0, 0)
-			end
+
+	if poseActive then
+		poseBlendWeight = math.min(1, poseBlendWeight + dt * 16)
+		local alpha = math.clamp(dt * poseLerpSpeed, 0, 1)
+		currentPose.waist = currentPose.waist:Lerp(targetPose.waist, alpha)
+		currentPose.neck = currentPose.neck:Lerp(targetPose.neck, alpha)
+		currentPose.rightShoulder = currentPose.rightShoulder:Lerp(targetPose.rightShoulder, alpha)
+		currentPose.leftShoulder = currentPose.leftShoulder:Lerp(targetPose.leftShoulder, alpha)
+		currentPose.rightHip = currentPose.rightHip:Lerp(targetPose.rightHip, alpha)
+		currentPose.leftHip = currentPose.leftHip:Lerp(targetPose.leftHip, alpha)
+		currentPose.rightKnee = currentPose.rightKnee:Lerp(targetPose.rightKnee, alpha)
+		currentPose.leftKnee = currentPose.leftKnee:Lerp(targetPose.leftKnee, alpha)
+	elseif poseBlendWeight > 0 then
+		poseBlendWeight = math.max(0, poseBlendWeight - dt * 7.5)
+		local alpha = math.clamp(dt * 14, 0, 1)
+		currentPose.waist = currentPose.waist:Lerp(Vector3.zero, alpha)
+		currentPose.neck = currentPose.neck:Lerp(Vector3.zero, alpha)
+		currentPose.rightShoulder = currentPose.rightShoulder:Lerp(Vector3.zero, alpha)
+		currentPose.leftShoulder = currentPose.leftShoulder:Lerp(Vector3.zero, alpha)
+		currentPose.rightHip = currentPose.rightHip:Lerp(Vector3.zero, alpha)
+		currentPose.leftHip = currentPose.leftHip:Lerp(Vector3.zero, alpha)
+		currentPose.rightKnee = currentPose.rightKnee:Lerp(Vector3.zero, alpha)
+		currentPose.leftKnee = currentPose.leftKnee:Lerp(Vector3.zero, alpha)
+		if poseBlendWeight <= 0.001 then
+			poseBlendWeight = 0
+			poseUpperBodyOnly = false
+			resetRigTransforms(rig)
+			return
+		end
+	else
+		return
+	end
+
+	local w = poseBlendWeight
+	local isR15 = rig.isR15
+	if rig.rightShoulder and rig.rightShoulder.Parent then
+		rig.rightShoulder.Transform = CFrame.identity:Lerp(
+			buildJointTransform(isR15, "rightShoulder", currentPose.rightShoulder),
+			w
+		)
+	end
+	if rig.leftShoulder and rig.leftShoulder.Parent then
+		rig.leftShoulder.Transform = CFrame.identity:Lerp(
+			buildJointTransform(isR15, "leftShoulder", currentPose.leftShoulder),
+			w
+		)
+	end
+
+	if not poseUpperBodyOnly then
+		if rig.waist and rig.waist.Parent then
+			rig.waist.Transform = CFrame.identity:Lerp(buildJointTransform(isR15, "waist", currentPose.waist), w)
+		end
+		if rig.neck and rig.neck.Parent then
+			rig.neck.Transform = CFrame.identity:Lerp(buildJointTransform(isR15, "neck", currentPose.neck), w)
+		end
+		if rig.rightHip and rig.rightHip.Parent then
+			rig.rightHip.Transform = CFrame.identity:Lerp(
+				buildJointTransform(isR15, "rightHip", currentPose.rightHip),
+				w
+			)
+		end
+		if rig.leftHip and rig.leftHip.Parent then
+			rig.leftHip.Transform = CFrame.identity:Lerp(
+				buildJointTransform(isR15, "leftHip", currentPose.leftHip),
+				w
+			)
+		end
+		if rig.rightKnee and rig.rightKnee.Parent then
+			rig.rightKnee.Transform = CFrame.identity:Lerp(
+				buildJointTransform(isR15, "rightKnee", currentPose.rightKnee),
+				w
+			)
+		end
+		if rig.leftKnee and rig.leftKnee.Parent then
+			rig.leftKnee.Transform = CFrame.identity:Lerp(
+				buildJointTransform(isR15, "leftKnee", currentPose.leftKnee),
+				w
+			)
 		end
 	end
 end
@@ -587,7 +885,7 @@ local function spawnFloatingTextCue(worldPos: Vector3, text: string, accentColor
 end
 
 local function spawnFloatingPhpCue(worldPos: Vector3, amount: number, accentColor: Color3)
-	spawnFloatingTextCue(worldPos, "+Php " .. tostring(amount), accentColor)
+	spawnFloatingTextCue(worldPos, "+" .. formatPhp(amount), accentColor)
 end
 
 local function updateThrowLineVisuals()
@@ -624,12 +922,12 @@ local function awardPlayerBarya(
 	end
 
 	if rarity then
-		local rarityText = string.format("%s  +Php %d!", rarity.announcement, displayAmount)
+		local rarityText = string.format("%s  +%s!", rarity.announcement, formatPhp(displayAmount))
 		hud:showToast(rarityText, rarity.color)
 	else
 		local text = if toastPrefix
-			then string.format("%s  +Php %d!", toastPrefix, displayAmount)
-			else string.format("+Php %d!", displayAmount)
+			then string.format("%s  +%s!", toastPrefix, formatPhp(displayAmount))
+			else string.format("+%s!", formatPhp(displayAmount))
 		hud:showToast(text, GameConfig.Colors.SunYellow)
 	end
 end
@@ -657,9 +955,13 @@ local function exitMinigame()
 	paloVel = 0
 	paloWins = 0
 	paloCelebrating = false
+	paloClimbPhase = 0
+	paloClimbTargetPhase = 0
 
 	tumbangStage = "Aim"
 	tumbangClock = 0
+	tumbangWindupT = 0
+	tumbangReleaseClock = 0
 	tumbangAim01 = 0.5
 	tumbangManualAim = false
 	tumbangPower01 = 0.5
@@ -678,6 +980,7 @@ local function exitMinigame()
 	luksongKnockVx = 0
 	luksongSpin = 0
 	luksongSprintClock = 0
+	luksongLandedUntil = 0
 
 	palayokClock = 0
 	palayokStreak = 0
@@ -820,13 +1123,18 @@ local function hasUnequippedOwnedTrophies(): boolean
 	local stageDef = GameConfig.getBahayStage(shopState.houseStage or 1)
 	local maxSlots = if stageDef then stageDef.pedestalSlots else 2
 	local placedCount = 0
-	for slotIdx = 1, maxSlots do
-		local ped = myLot:FindFirstChild("LotPedestal_" .. tostring(slotIdx))
-		if ped then
-			local trophyAttr = ped:GetAttribute("TrophyId")
-			local hasVisual = ped:FindFirstChild("TrophyVisual") ~= nil
-			if (typeof(trophyAttr) == "string" and trophyAttr ~= "") or hasVisual then
-				placedCount += 1
+	if displayedTrophies then
+		placedCount = #displayedTrophies
+	else
+		for slotIdx = 1, maxSlots do
+			local ped = myLot:FindFirstChild("LotPedestal_" .. tostring(slotIdx))
+			if ped then
+				local trophyAttr = ped:GetAttribute("TrophyId")
+				local hasVisual = (ped:FindFirstChild("MountedTrophy") ~= nil)
+					or (ped:FindFirstChild("TrophyVisual") ~= nil)
+				if (typeof(trophyAttr) == "string" and trophyAttr ~= "") or hasVisual then
+					placedCount += 1
+				end
 			end
 		end
 	end
@@ -1065,7 +1373,13 @@ local function getRangeTargetPosition(target: Instance): Vector3?
 end
 
 local function isAnyModalOpen(): boolean
-	return hud:isShopOpen() or hud:isGamesOpen() or hud:isIndexOpen() or hud:isGachaOpen()
+	return hud:isShopOpen()
+		or hud:isGamesOpen()
+		or hud:isIndexOpen()
+		or hud:isGachaOpen()
+		or hud:isDisplayedOpen()
+		or hud:isMapOpen()
+		or hud:isStatsOpen()
 end
 
 local function triggerOpenRangeThrow()
@@ -1083,7 +1397,7 @@ local function triggerOpenRangeThrow()
 
 	rangeLastThrowAt = now
 	rangeThrowPoseStart = now
-	rangeThrowPoseUntil = now + 0.24
+	rangeThrowPoseUntil = now + 0.40 -- 0.18s deep pitcher windup + 0.22s explosive whip-forward follow-through
 
 	local firingLineZ = GameConfig.OpenRange.FiringLineZ
 	local maxRangeStuds = getCurrentMaxRangeStuds()
@@ -1196,9 +1510,15 @@ local function triggerOpenRangeThrow()
 		if sessionToken ~= throwToken or activeGame or inTraining then
 			return
 		end
-		local curChar, _, curHrp = getCharParts()
+		local curChar, curHum, curHrp = getCharParts()
 		if not curHrp then
 			return
+		end
+
+		-- Energetic jump-hop on release!
+		if curHum and curHum.FloorMaterial ~= Enum.Material.Air then
+			local curVel = curHrp.AssemblyLinearVelocity
+			curHrp.AssemblyLinearVelocity = Vector3.new(curVel.X, 24, curVel.Z)
 		end
 
 		local startPos = curHrp.Position + curHrp.CFrame.RightVector * 1.1 + Vector3.new(0, 1.3, 0)
@@ -1216,8 +1536,8 @@ local function triggerOpenRangeThrow()
 			targetAtFire = nil
 		end
 
-		-- Reset character pose cleanly right after release follow-through
-		task.delay(0.08, function()
+		-- Reset character pose smoothly right after 0.22s release follow-through
+		task.delay(0.24, function()
 			if os.clock() >= rangeThrowPoseUntil then
 				rangeThrowPoseUntil = 0
 				resetCharacterPose(curChar)
@@ -1345,24 +1665,17 @@ local function stepOpenRange(dt: number, char: Model?, hrp: BasePart)
 		leaveOpenRange()
 	end
 
-	-- Update snappy 0.18s windup + follow-through character pose while throwing
+	-- Update deep pitcher windup (0.18s) -> explosive whip-forward follow-through (0.22s)
 	local now = os.clock()
 	if rangeThrowPoseUntil > 0 then
 		if now < rangeThrowPoseUntil then
 			local elapsed = now - rangeThrowPoseStart
 			if elapsed <= 0.18 then
 				local w = math.clamp(elapsed / 0.18, 0, 1)
-				applyCharacterPose(char, {
-					torsoYaw = math.rad(-38 * w),
-					rightArmPitch = math.rad(-68 * w),
-					leftArmPitch = math.rad(36 * w),
-				})
+				setFullBodyPose(buildPitcherThrowPose(true, w), 26)
 			else
-				local f = math.clamp((elapsed - 0.18) / 0.06, 0, 1)
-				applyCharacterPose(char, {
-					torsoYaw = math.rad(30 * (1 - f)),
-					rightArmPitch = math.rad(115 * (1 - f)),
-				})
+				local f = math.clamp((elapsed - 0.18) / 0.22, 0, 1)
+				setFullBodyPose(buildPitcherThrowPose(false, f), 32)
 			end
 		else
 			rangeThrowPoseUntil = 0
@@ -1383,6 +1696,7 @@ local function launchTrainingThrow(isBonus: boolean)
 		+ rightUnit * (if isBonus then 0 else (math.random() - 0.5) * 2.2)
 
 	trainThrowAnim = 1.0
+	trainRepCounter += 1
 	TrainPower:FireServer(isBonus)
 
 	local slipper = Instance.new("Part")
@@ -1516,6 +1830,8 @@ local function enterTraining(lotId: number?)
 	trainBonusTimer = 1.6
 	trainBonusVisible = false
 	trainThrowAnim = 0
+	trainWorkoutClock = 0
+	trainRepCounter = 0
 	fovPopOffset = 0
 	clearClientVFX()
 
@@ -1599,12 +1915,13 @@ local function enterTraining(lotId: number?)
 	hud:enterTrainingUI(shopState.throwPower or 0)
 end
 
-local function stepTraining(dt: number, char: Model?, hum: Humanoid, _hrp: BasePart, camera: Camera?)
+local function stepTraining(dt: number, _char: Model?, hum: Humanoid, hrp: BasePart, camera: Camera?)
 	if not inTraining then
 		return
 	end
 	local geo = GameConfig.ZoneGeometry.TrainingCorner
 	local now = os.clock()
+	trainWorkoutClock += dt
 
 	trainAutoTimer -= dt
 	if trainAutoTimer <= 0 then
@@ -1627,16 +1944,107 @@ local function stepTraining(dt: number, char: Model?, hum: Humanoid, _hrp: BaseP
 		end
 	end
 
+	-- Continuous rhythmic exaggerated workout reps: cycles Rapid Power Throws -> Heavy Overhead Swings -> Squat-Jumps!
+	local repStyle = (math.floor(trainRepCounter / 3) % 3) + 1
+	local hopOffsetY = 0
 	if trainThrowAnim > 0 then
-		trainThrowAnim = math.max(0, trainThrowAnim - dt * 3.8)
-		local swing = math.sin(trainThrowAnim * math.pi)
-		applyCharacterPose(char, {
-			torsoYaw = -0.35 * swing,
-			rightArmPitch = math.rad(120 * swing),
-		})
-	else
-		applyCharacterPose(char, { rightArmPitch = math.rad(25) })
+		trainThrowAnim = math.max(0, trainThrowAnim - dt * 2.5)
 	end
+
+	if repStyle == 1 then
+		-- Style 1: Rapid Power Throws (deep pitcher windup -> explosive whip follow-through + small hop)
+		if trainThrowAnim > 0.52 then
+			local w = math.clamp((1 - trainThrowAnim) / 0.48, 0, 1)
+			setFullBodyPose(buildPitcherThrowPose(true, w), 24)
+		elseif trainThrowAnim > 0 then
+			local f = math.clamp((0.52 - trainThrowAnim) / 0.52, 0, 1)
+			hopOffsetY = math.sin(f * math.pi) * 0.9
+			setFullBodyPose(buildPitcherThrowPose(false, f), 28)
+		else
+			local bob = math.sin(trainWorkoutClock * 9)
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(-10), math.rad(-18 + bob * 8), 0),
+				rightShoulder = Vector3.new(math.rad(-35 + bob * 18), 0, math.rad(-20)),
+				leftShoulder = Vector3.new(math.rad(55 - bob * 12), 0, math.rad(16)),
+				rightHip = Vector3.new(math.rad(18), 0, 0),
+				leftHip = Vector3.new(math.rad(24), 0, 0),
+				rightKnee = Vector3.new(math.rad(-26), 0, 0),
+				leftKnee = Vector3.new(math.rad(-30), 0, 0),
+			}, 16)
+		end
+	elseif repStyle == 2 then
+		-- Style 2: Heavy Overhead Swings (both arms hoist high overhead -> explosive power slam down!)
+		local cycle = (trainWorkoutClock * 1.45) % 1
+		if cycle < 0.48 then
+			local u = cycle / 0.48
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(22 * u), math.rad(-22 * u), 0),
+				neck = Vector3.new(math.rad(14 * u), 0, 0),
+				rightShoulder = Vector3.new(math.rad(40 + 130 * u), math.rad(14 * u), math.rad(-14)),
+				leftShoulder = Vector3.new(math.rad(40 + 130 * u), math.rad(-14 * u), math.rad(14)),
+				rightHip = Vector3.new(math.rad(16 * (1 - u)), 0, 0),
+				leftHip = Vector3.new(math.rad(16 * (1 - u)), 0, 0),
+				rightKnee = Vector3.new(math.rad(-20 * (1 - u)), 0, 0),
+				leftKnee = Vector3.new(math.rad(-20 * (1 - u)), 0, 0),
+			}, 22)
+		else
+			local d = math.clamp((cycle - 0.48) / 0.52, 0, 1)
+			local slam = 1 - (1 - d) * (1 - d) * (1 - d)
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(22 - 58 * slam), math.rad(-22 + 52 * slam), 0),
+				neck = Vector3.new(math.rad(14 - 24 * slam), 0, 0),
+				rightShoulder = Vector3.new(math.rad(170 - 150 * slam), math.rad(14), math.rad(-14 - 16 * slam)),
+				leftShoulder = Vector3.new(math.rad(170 - 150 * slam), math.rad(-14), math.rad(14 + 16 * slam)),
+				rightHip = Vector3.new(math.rad(52 * slam), 0, 0),
+				leftHip = Vector3.new(math.rad(52 * slam), 0, 0),
+				rightKnee = Vector3.new(math.rad(-68 * slam), 0, 0),
+				leftKnee = Vector3.new(math.rad(-68 * slam), 0, 0),
+			}, 28)
+		end
+	else
+		-- Style 3: Explosive Squat-Jumps (deep crouch -> high mid-air star-jump -> landing!)
+		local cycle = (trainWorkoutClock * 1.35) % 1
+		if cycle < 0.42 then
+			local c = math.sin((cycle / 0.42) * math.pi * 0.5)
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(-28 * c), 0, 0),
+				neck = Vector3.new(math.rad(18 * c), 0, 0),
+				rightShoulder = Vector3.new(math.rad(-62 * c), 0, math.rad(-18 * c)),
+				leftShoulder = Vector3.new(math.rad(-62 * c), 0, math.rad(18 * c)),
+				rightHip = Vector3.new(math.rad(76 * c), 0, 0),
+				leftHip = Vector3.new(math.rad(76 * c), 0, 0),
+				rightKnee = Vector3.new(math.rad(-96 * c), 0, 0),
+				leftKnee = Vector3.new(math.rad(-96 * c), 0, 0),
+			}, 22)
+		elseif cycle < 0.84 then
+			local j = (cycle - 0.42) / 0.42
+			hopOffsetY = math.sin(j * math.pi) * 2.4
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(10), 0, 0),
+				neck = Vector3.new(math.rad(12), 0, 0),
+				rightShoulder = Vector3.new(math.rad(158), 0, math.rad(-42)),
+				leftShoulder = Vector3.new(math.rad(158), 0, math.rad(42)),
+				rightHip = Vector3.new(math.rad(68), 0, math.rad(-14)),
+				leftHip = Vector3.new(math.rad(68), 0, math.rad(14)),
+				rightKnee = Vector3.new(math.rad(-88), 0, 0),
+				leftKnee = Vector3.new(math.rad(-88), 0, 0),
+			}, 26)
+		else
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(-14), 0, 0),
+				rightShoulder = Vector3.new(math.rad(20), 0, math.rad(-24)),
+				leftShoulder = Vector3.new(math.rad(20), 0, math.rad(24)),
+				rightHip = Vector3.new(math.rad(34), 0, 0),
+				leftHip = Vector3.new(math.rad(34), 0, 0),
+				rightKnee = Vector3.new(math.rad(-42), 0, 0),
+				leftKnee = Vector3.new(math.rad(-42), 0, 0),
+			}, 22)
+		end
+	end
+
+	local standPos = activeTrainStandPos + Vector3.new(0, hopOffsetY, 0)
+	local lookFlat = Vector3.new(activeTrainTargetPos.X, standPos.Y, activeTrainTargetPos.Z)
+	hrp.CFrame = CFrame.lookAt(standPos, lookFlat)
 
 	ensureThirdPersonCamera(camera, hum, Vector3.new(1.8, 1.8, 0), dt)
 end
@@ -1719,6 +2127,8 @@ local function enterMinigame(id: MinigameId)
 		paloVel = 0
 		paloWins = 0
 		paloCelebrating = false
+		paloClimbPhase = 0
+		paloClimbTargetPhase = 0
 		local pole = verifiedPaloPole
 		local base = if pole
 			then Vector3.new(pole.Position.X, pole.Position.Y - pole.Size.X * 0.5, pole.Position.Z)
@@ -1734,6 +2144,7 @@ local function enterMinigame(id: MinigameId)
 		tumbangStage = "Aim"
 		tumbangClock = 0
 		tumbangWindupT = 0
+		tumbangReleaseClock = 0
 		tumbangAim01 = 0.5
 		tumbangManualAim = false
 		tumbangPower01 = 0.5
@@ -1773,6 +2184,7 @@ local function enterMinigame(id: MinigameId)
 		luksongKnockVx = 0
 		luksongSpin = 0
 		luksongSprintClock = 0
+		luksongLandedUntil = 0
 		updateLuksongBarHeight()
 		local geo = GameConfig.ZoneGeometry.LuksongTinik
 		hrp.CFrame = CFrame.lookAt(
@@ -1837,6 +2249,7 @@ local function handleMinigameAction()
 		paloHeight += 2.25
 		paloHandToggle = not paloHandToggle
 		paloClimbSway = if paloHandToggle then 1 else -1
+		paloClimbTargetPhase += math.pi
 		triggerFovPop(3.2)
 		local poleBase = Vector3.new(pole.Position.X, pole.Position.Y - pole.Size.X * 0.5, pole.Position.Z)
 		local sparkOrigin = poleBase + Vector3.new(0, 3.0 + paloHeight, 1.0)
@@ -1960,30 +2373,53 @@ local function stepPaloSebo(dt: number, char: Model?, hum: Humanoid, hrp: BasePa
 		end
 	end
 
-	-- Alternating hand-reach climb poses + torso sway, or 1-arm summit flag freeze + victory bounce
+	-- Exaggerated alternating arm-reach & knee-drive climbing cycle + side-to-side torso sway,
+	-- or summit grab freeze -> two-arms-up victory cheer at the summit!
 	local victoryBounce = 0
 	if paloCelebrating then
 		if os.clock() < paloSummitFreezeUntil then
-			applyCharacterPose(char, {
-				torsoRoll = math.rad(-10),
-				rightArmPitch = math.rad(165),
-				leftArmPitch = math.rad(65),
-			})
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(10), math.rad(-14), math.rad(-12)),
+				neck = Vector3.new(math.rad(22), 0, 0),
+				rightShoulder = Vector3.new(math.rad(170), 0, math.rad(-18)),
+				leftShoulder = Vector3.new(math.rad(92), 0, math.rad(18)),
+				rightHip = Vector3.new(math.rad(34), 0, 0),
+				leftHip = Vector3.new(math.rad(56), 0, 0),
+				rightKnee = Vector3.new(math.rad(-44), 0, 0),
+				leftKnee = Vector3.new(math.rad(-72), 0, 0),
+			}, 26)
 		else
-			victoryBounce = math.abs(math.sin(os.clock() * 14)) * 1.1
-			applyCharacterPose(char, {
-				rightArmPitch = math.rad(155),
-				leftArmPitch = math.rad(155),
-			})
+			local cheerClock = os.clock() * 14
+			victoryBounce = math.abs(math.sin(cheerClock)) * 1.25
+			local wave = math.sin(cheerClock)
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(14), math.rad(wave * 10), math.rad(wave * 10)),
+				neck = Vector3.new(math.rad(16), 0, 0),
+				rightShoulder = Vector3.new(math.rad(168), 0, math.rad(-28 - wave * 18)),
+				leftShoulder = Vector3.new(math.rad(168), 0, math.rad(28 + wave * 18)),
+				rightHip = Vector3.new(math.rad(24), 0, math.rad(-10)),
+				leftHip = Vector3.new(math.rad(24), 0, math.rad(10)),
+				rightKnee = Vector3.new(math.rad(-32), 0, 0),
+				leftKnee = Vector3.new(math.rad(-32), 0, 0),
+			}, 24)
 		end
 	else
-		paloClimbSway *= math.max(0, 1 - dt * 6)
-		applyCharacterPose(char, {
-			torsoRoll = math.rad(paloClimbSway * 12),
-			rightArmPitch = math.rad(if paloHandToggle then 148 else 68),
-			leftArmPitch = math.rad(if paloHandToggle then 68 else 148),
-			hipBend = math.rad(if paloHandToggle then 24 else 42),
-		})
+		paloClimbSway *= math.max(0, 1 - dt * 5)
+		paloClimbPhase += (paloClimbTargetPhase - paloClimbPhase) * math.clamp(dt * 18, 0, 1)
+		local cycle = math.sin(paloClimbPhase + math.pi * 0.5) -- alternates cleanly between +1 (RightArm/LeftKnee) and -1 (LeftArm/RightKnee)
+		local rightReach01 = 0.5 + 0.5 * cycle
+		local leftReach01 = 1 - rightReach01
+		setFullBodyPose({
+			waist = Vector3.new(math.rad(-10), math.rad(cycle * 18), math.rad(cycle * 18)),
+			neck = Vector3.new(math.rad(28), 0, math.rad(-cycle * 8)),
+			rightShoulder = Vector3.new(math.rad(52 + 116 * rightReach01), 0, math.rad(-12 - 14 * rightReach01)),
+			leftShoulder = Vector3.new(math.rad(52 + 116 * leftReach01), 0, math.rad(12 + 14 * leftReach01)),
+			-- Alternating knee-drive: RightArm high / LeftKnee up -> LeftArm high / RightKnee up!
+			leftHip = Vector3.new(math.rad(-16 + 104 * rightReach01), 0, math.rad(12 * rightReach01)),
+			leftKnee = Vector3.new(math.rad(-16 - 84 * rightReach01), 0, 0),
+			rightHip = Vector3.new(math.rad(-16 + 104 * leftReach01), 0, math.rad(-12 * leftReach01)),
+			rightKnee = Vector3.new(math.rad(-16 - 84 * leftReach01), 0, 0),
+		}, 26)
 	end
 
 	local charPos = poleBase + Vector3.new(0, 3.0 + paloHeight + victoryBounce, 1.65)
@@ -2043,7 +2479,16 @@ local function stepTumbangPreso(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		local playerStandPos = Vector3.new(lineX - 2, 5, 0)
 		local targetFlat = Vector3.new(geo.CanBasePos.X, 5, lateralZ)
 		hrp.CFrame = hrp.CFrame:Lerp(CFrame.lookAt(playerStandPos, targetFlat), math.clamp(dt * 12, 0, 1))
-		applyCharacterPose(char, { rightArmPitch = math.rad(24) })
+		setFullBodyPose({
+			waist = Vector3.new(math.rad(-10), math.rad(-12), 0),
+			neck = Vector3.new(math.rad(4), math.rad(12), 0),
+			rightShoulder = Vector3.new(math.rad(36), 0, math.rad(-14)),
+			leftShoulder = Vector3.new(math.rad(28), 0, math.rad(18)),
+			rightHip = Vector3.new(math.rad(16), 0, 0),
+			leftHip = Vector3.new(math.rad(20), 0, 0),
+			rightKnee = Vector3.new(math.rad(-22), 0, 0),
+			leftKnee = Vector3.new(math.rad(-26), 0, 0),
+		}, 16)
 
 		if tumbangArrow then
 			tumbangArrow.Transparency = 0
@@ -2077,7 +2522,17 @@ local function stepTumbangPreso(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 			CFrame.lookAt(playerStandPos, Vector3.new(geo.CanBasePos.X, 5, lateralZ)),
 			math.clamp(dt * 12, 0, 1)
 		)
-		applyCharacterPose(char, { rightArmPitch = math.rad(-28), torsoYaw = math.rad(-14) })
+		local pCoil = tumbangPower01
+		setFullBodyPose({
+			waist = Vector3.new(math.rad(-6 + 12 * pCoil), math.rad(-18 - 18 * pCoil), math.rad(-6 * pCoil)),
+			neck = Vector3.new(math.rad(4), math.rad(18 + 14 * pCoil), 0),
+			rightShoulder = Vector3.new(math.rad(-22 - 48 * pCoil), 0, math.rad(-18 - 10 * pCoil)),
+			leftShoulder = Vector3.new(math.rad(58 + 24 * pCoil), 0, math.rad(12)),
+			leftHip = Vector3.new(math.rad(26 + 24 * pCoil), 0, 0),
+			leftKnee = Vector3.new(math.rad(-34 - 28 * pCoil), 0, 0),
+			rightHip = Vector3.new(math.rad(18), 0, 0),
+			rightKnee = Vector3.new(math.rad(-24), 0, 0),
+		}, 20)
 
 		if tumbangArrow then
 			tumbangArrow.Transparency = 0
@@ -2098,17 +2553,14 @@ local function stepTumbangPreso(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 			actionText = "THROW TSINELAS! [SPACE]",
 		})
 	elseif tumbangStage == "Windup" then
-		-- 0.2s exaggerated backward arm windup + torso twist before releasing the tsinelas
+		-- 0.20s deep pitcher windup (arm cocked far back behind head, left arm pointing forward, 45° twist, front leg lifted)
 		tumbangWindupT += dt
 		local w = math.clamp(tumbangWindupT / 0.2, 0, 1)
-		applyCharacterPose(char, {
-			torsoYaw = math.rad(-42 * w),
-			rightArmPitch = math.rad(-75 * w),
-			leftArmPitch = math.rad(48 * w),
-		})
+		setFullBodyPose(buildPitcherThrowPose(true, w), 28)
 		if tumbangWindupT >= 0.2 then
 			tumbangStage = "Flying"
 			tumbangFlightT = 0
+			tumbangReleaseClock = 0
 			triggerFovPop(5.5)
 
 			local lateralZ = (tumbangAim01 - 0.5) * 12
@@ -2149,12 +2601,15 @@ local function stepTumbangPreso(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		end
 	elseif tumbangStage == "Flying" then
 		tumbangFlightT += dt * 1.9
+		tumbangReleaseClock += dt
 		local t = math.clamp(tumbangFlightT, 0, 1)
-		-- Follow-through pose on release
-		applyCharacterPose(char, {
-			torsoYaw = math.rad(28 * (1 - t)),
-			rightArmPitch = math.rad(115 * (1 - t)),
-		})
+		-- Explosive 0.22s whip-forward follow-through + torso lean + jump-hop on release!
+		local release01 = math.clamp(tumbangReleaseClock / 0.22, 0, 1)
+		setFullBodyPose(buildPitcherThrowPose(false, release01), 32)
+		local hopY = if tumbangReleaseClock <= 0.22 then math.sin(release01 * math.pi) * 1.45 else 0
+		local lateralZ = (tumbangAim01 - 0.5) * 16
+		local hopStandPos = Vector3.new(lineX - 2, 5 + hopY, 0)
+		hrp.CFrame = CFrame.lookAt(hopStandPos, Vector3.new(geo.CanBasePos.X, 5 + hopY, lateralZ))
 		local arcY = math.sin(t * math.pi) * 6.5
 		local pos = tumbangStartPos:Lerp(tumbangEndPos, t) + Vector3.new(0, arcY, 0)
 		if tumbangSlipper then
@@ -2235,11 +2690,15 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		luksongX -= runSpeed * dt
 
 		if luksongJumped then
+			local prevY = luksongY
 			luksongVy -= 50 * dt
 			luksongY += luksongVy * dt
 			if luksongY <= 0 then
 				luksongY = 0
 				luksongVy = 0
+				if prevY > 0.1 then
+					luksongLandedUntil = os.clock() + 0.55
+				end
 			end
 		end
 
@@ -2327,7 +2786,7 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		end
 	end
 
-	-- 3D approach sprint bob/lean, exaggerated jump pitch, or knockback comic spin
+	-- 3D approach sprint, deep spring-loaded crouch, high flying hurdle tuck, or triumphant landing pose!
 	local sprintBob = if (not luksongJumped and not luksongPaused and not luksongClipped)
 		then math.abs(math.sin(luksongSprintClock * 14)) * 0.45
 		else 0
@@ -2335,36 +2794,70 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 	local baseCF = CFrame.lookAt(pos, Vector3.new(geo.LaneEndX - 10, pos.Y, geo.LaneZ))
 	if luksongClipped then
 		hrp.CFrame = baseCF * CFrame.Angles(math.rad(28), luksongSpin, math.rad(16))
-		applyCharacterPose(char, { rightArmPitch = math.rad(140), leftArmPitch = math.rad(140) })
-	elseif luksongJumped then
+		local flail = math.sin(luksongSpin * 2)
+		setFullBodyPose({
+			waist = Vector3.new(math.rad(20), math.rad(flail * 25), math.rad(flail * 22)),
+			rightShoulder = Vector3.new(math.rad(145), 0, math.rad(-48)),
+			leftShoulder = Vector3.new(math.rad(145), 0, math.rad(48)),
+			rightHip = Vector3.new(math.rad(45 * flail), 0, 0),
+			leftHip = Vector3.new(math.rad(-45 * flail), 0, 0),
+			rightKnee = Vector3.new(math.rad(-65), 0, 0),
+			leftKnee = Vector3.new(math.rad(-65), 0, 0),
+		}, 26)
+	elseif luksongJumped and luksongY > 0.15 then
 		local airPitch = math.clamp(luksongVy * 0.015, -0.32, 0.36)
 		hrp.CFrame = baseCF * CFrame.Angles(airPitch, 0, 0)
-		-- Exaggerated tucked-leg apex pose over the 3D Tinik hurdle!
-		applyCharacterPose(char, {
-			torsoPitch = math.rad(-14),
-			rightArmPitch = math.rad(135),
-			leftArmPitch = math.rad(135),
-			hipBend = math.rad(72),
-			kneeBend = math.rad(-68),
-		})
+		-- High flying hurdle tuck: knees tucked tightly up to chest, arms flung wide in mid-air!
+		setFullBodyPose({
+			waist = Vector3.new(math.rad(-22), 0, 0),
+			neck = Vector3.new(math.rad(18), 0, 0),
+			rightShoulder = Vector3.new(math.rad(105), 0, math.rad(-66)),
+			leftShoulder = Vector3.new(math.rad(105), 0, math.rad(66)),
+			rightHip = Vector3.new(math.rad(110), 0, math.rad(-10)),
+			leftHip = Vector3.new(math.rad(110), 0, math.rad(10)),
+			rightKnee = Vector3.new(math.rad(-122), 0, 0),
+			leftKnee = Vector3.new(math.rad(-122), 0, 0),
+		}, 26)
+	elseif (luksongJumped and luksongY <= 0.15) or os.clock() < luksongLandedUntil then
+		hrp.CFrame = baseCF
+		-- Triumphant landing pose!
+		setFullBodyPose({
+			waist = Vector3.new(math.rad(14), 0, 0),
+			neck = Vector3.new(math.rad(12), 0, 0),
+			rightShoulder = Vector3.new(math.rad(158), 0, math.rad(-34)),
+			leftShoulder = Vector3.new(math.rad(158), 0, math.rad(34)),
+			rightHip = Vector3.new(math.rad(24), 0, math.rad(-12)),
+			leftHip = Vector3.new(math.rad(24), 0, math.rad(12)),
+			rightKnee = Vector3.new(math.rad(-30), 0, 0),
+			leftKnee = Vector3.new(math.rad(-30), 0, 0),
+		}, 24)
 	else
 		hrp.CFrame = baseCF * CFrame.Angles(math.rad(-10), 0, 0)
-		-- Knee-bend anticipation right as the runner enters the takeoff zone
+		-- Deep spring-loaded crouch right as the runner enters the takeoff zone!
 		local distToBar = luksongX - geo.BarX
-		if distToBar > 0 and distToBar <= 11 then
-			applyCharacterPose(char, {
-				torsoPitch = math.rad(-20),
-				rightArmPitch = math.rad(-42),
-				leftArmPitch = math.rad(-42),
-				hipBend = math.rad(38),
-				kneeBend = math.rad(-44),
-			})
+		if distToBar > 0 and distToBar <= 12 then
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(-30), 0, 0),
+				neck = Vector3.new(math.rad(24), 0, 0),
+				rightShoulder = Vector3.new(math.rad(-74), 0, math.rad(-20)),
+				leftShoulder = Vector3.new(math.rad(-74), 0, math.rad(20)),
+				rightHip = Vector3.new(math.rad(70), 0, 0),
+				leftHip = Vector3.new(math.rad(70), 0, 0),
+				rightKnee = Vector3.new(math.rad(-94), 0, 0),
+				leftKnee = Vector3.new(math.rad(-94), 0, 0),
+			}, 26)
 		else
-			local stride = math.sin(luksongSprintClock * 16)
-			applyCharacterPose(char, {
-				rightArmPitch = math.rad(stride * 55),
-				leftArmPitch = math.rad(-stride * 55),
-			})
+			local stride = math.sin(luksongSprintClock * 17)
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(-18), math.rad(stride * 14), 0),
+				neck = Vector3.new(math.rad(12), 0, 0),
+				rightShoulder = Vector3.new(math.rad(stride * 72), 0, math.rad(-14)),
+				leftShoulder = Vector3.new(math.rad(-stride * 72), 0, math.rad(14)),
+				rightHip = Vector3.new(math.rad(-stride * 58), 0, 0),
+				leftHip = Vector3.new(math.rad(stride * 58), 0, 0),
+				rightKnee = Vector3.new(math.rad(-36 - math.max(0, stride) * 48), 0, 0),
+				leftKnee = Vector3.new(math.rad(-36 - math.max(0, -stride) * 48), 0, 0),
+			}, 24)
 		end
 	end
 
@@ -2383,9 +2876,20 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 	})
 end
 
-local function stepHampasPalayok(dt: number, char: Model?, hum: Humanoid, hrp: BasePart, camera: Camera?)
+local function stepHampasPalayok(dt: number, _char: Model?, hum: Humanoid, hrp: BasePart, camera: Camera?)
 	local geo = GameConfig.ZoneGeometry.HampasPalayok
 	if os.clock() < palayokHitStopUntil then
+		-- Brief impact freeze right at peak horizontal smash contact!
+		setFullBodyPose({
+			waist = Vector3.new(math.rad(-24), math.rad(68), math.rad(14)),
+			neck = Vector3.new(math.rad(14), math.rad(-48), 0),
+			rightShoulder = Vector3.new(math.rad(92), math.rad(46), math.rad(-32)),
+			leftShoulder = Vector3.new(math.rad(88), math.rad(52), math.rad(22)),
+			rightHip = Vector3.new(math.rad(-26), 0, 0),
+			leftHip = Vector3.new(math.rad(38), 0, 0),
+			rightKnee = Vector3.new(math.rad(-48), 0, 0),
+			leftKnee = Vector3.new(math.rad(-36), 0, 0),
+		}, 40)
 		ensureThirdPersonCamera(camera, hum, Vector3.new(1.5, 2.2, 0), dt)
 		return
 	end
@@ -2394,7 +2898,8 @@ local function stepHampasPalayok(dt: number, char: Model?, hum: Humanoid, hrp: B
 		palayokCooldown = math.max(0, palayokCooldown - dt)
 	end
 	if palayokSwingAnim > 0 then
-		palayokSwingAnim = math.max(0, palayokSwingAnim - dt * 3.5)
+		-- Exact 0.25s full 180° horizontal power swing follow-through
+		palayokSwingAnim = math.max(0, palayokSwingAnim - dt / 0.25)
 	end
 
 	local swingSpeed = 2.4 + math.min(palayokStreak * 0.35, 2.2)
@@ -2430,20 +2935,32 @@ local function stepHampasPalayok(dt: number, char: Model?, hum: Humanoid, hrp: B
 		palayokStick.CFrame = CFrame.new(base) * CFrame.Angles(0, swingYaw, 0) * CFrame.new(0, 0, 3.6)
 	end
 
-	-- Exaggerated overhead striking arm raise before swinging through the pot
+	-- Two-handed overhead baseball windup -> full 180° horizontal power swing follow-through (0.25s) with spin momentum!
 	if palayokSwingAnim > 0 then
-		local swingThrough = 1 - palayokSwingAnim
-		applyCharacterPose(char, {
-			torsoYaw = math.rad(-30 + swingThrough * 72),
-			rightArmPitch = math.rad(155 - swingThrough * 140),
-			leftArmPitch = math.rad(125 - swingThrough * 105),
-		})
+		local s = 1 - palayokSwingAnim
+		local eased = 1 - (1 - s) * (1 - s) * (1 - s)
+		setFullBodyPose({
+			waist = Vector3.new(math.rad(20 - 46 * eased), math.rad(-45 + 180 * eased), math.rad(-10 + 28 * eased)),
+			neck = Vector3.new(math.rad(14 * eased), math.rad(-68 * eased), 0),
+			rightShoulder = Vector3.new(math.rad(164 - 72 * eased), math.rad(16 + 54 * eased), math.rad(-12 - 36 * eased)),
+			leftShoulder = Vector3.new(math.rad(160 - 74 * eased), math.rad(-16 + 68 * eased), math.rad(12 + 24 * eased)),
+			rightHip = Vector3.new(math.rad(22 - 52 * eased), 0, 0),
+			leftHip = Vector3.new(math.rad(28 + 14 * eased), 0, 0),
+			rightKnee = Vector3.new(math.rad(-32 - 26 * eased), 0, 0),
+			leftKnee = Vector3.new(math.rad(-36), 0, 0),
+		}, 34)
 	else
-		applyCharacterPose(char, {
-			torsoYaw = math.rad(-18),
-			rightArmPitch = math.rad(155),
-			leftArmPitch = math.rad(130),
-		})
+		local breathe = math.sin(palayokClock * 4.5) * 4
+		setFullBodyPose({
+			waist = Vector3.new(math.rad(20 + breathe * 0.5), math.rad(-42), math.rad(-8)),
+			neck = Vector3.new(math.rad(-6), math.rad(36), 0),
+			rightShoulder = Vector3.new(math.rad(164 + breathe), math.rad(16), math.rad(-12)),
+			leftShoulder = Vector3.new(math.rad(160 + breathe), math.rad(-16), math.rad(12)),
+			rightHip = Vector3.new(math.rad(22), 0, 0),
+			leftHip = Vector3.new(math.rad(28), 0, 0),
+			rightKnee = Vector3.new(math.rad(-32), 0, 0),
+			leftKnee = Vector3.new(math.rad(-36), 0, 0),
+		}, 18)
 	end
 
 	ensureThirdPersonCamera(camera, hum, Vector3.new(1.5, 2.2, 0), dt)
@@ -2636,13 +3153,13 @@ local function checkPlazaPads()
 		local curStage = shopState.houseStage or 1
 		local nextStage = GameConfig.getBahayStage(curStage + 1)
 		if nextStage then
-			hud:setPlazaPrompt(nil, string.format("UPGRADE BAHAY (Php %d)! [E]", nextStage.cost))
+			hud:setPlazaPrompt(nil, string.format("UPGRADE BAHAY (%s)! [E]", formatPhp(nextStage.cost)))
 		else
 			hud:setPlazaPrompt(nil, "MAX STAGE: FIESTA MANSION!")
 		end
 	elseif nearbyLotCollect and now >= padLockUntil then
 		local stored = shopState.lotStoredPhp or 0
-		hud:setPlazaPrompt(nil, string.format("COLLECT Php %d! [E]", stored))
+		hud:setPlazaPrompt(nil, string.format("COLLECT %s! [E]", formatPhp(stored)))
 	elseif foundPedestal and shopState.equippedTrophy and now >= padLockUntil then
 		hud:setPlazaPrompt(nil, "PLACE TROPHY ON PEDESTAL #" .. tostring(foundPedestal) .. "! [E]")
 	elseif nearbyGacha and now >= padLockUntil then
@@ -2674,6 +3191,9 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 		houseStage: number?,
 		lotStoredPhp: number?,
 		lotPhpPerMin: number?,
+		unlockedGames: { [string]: boolean }?,
+		gameStats: { [string]: any }?,
+		displayedTrophies: { any }?,
 	}
 	if typeof(payload.barya) == "number" then
 		shopState.barya = payload.barya
@@ -2711,6 +3231,15 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 	if typeof(payload.lotPhpPerMin) == "number" then
 		shopState.lotPhpPerMin = payload.lotPhpPerMin
 	end
+	if typeof(payload.unlockedGames) == "table" then
+		unlockedGames = payload.unlockedGames
+	end
+	if typeof(payload.gameStats) == "table" then
+		gameStats = payload.gameStats
+	end
+	if typeof(payload.displayedTrophies) == "table" then
+		displayedTrophies = payload.displayedTrophies
+	end
 	if rangeNeedsRefresh and inOpenRange then
 		updateRangeMaxBar(nil)
 		local maxRangeStuds = getCurrentMaxRangeStuds()
@@ -2726,8 +3255,56 @@ SyncData.OnClientEvent:Connect(function(data: unknown)
 	if prevTrophy ~= nil and shopState.equippedTrophy == nil then
 		resetCharacterPose(localPlayer.Character)
 	end
-	hud:updateShopState(shopState)
+	pushHudState()
 	updateEquipBestVisibility(nil)
+end)
+
+UnlockGame.OnClientEvent:Connect(function(data: unknown)
+	if typeof(data) ~= "table" then
+		return
+	end
+	local res = data :: {
+		ok: boolean?,
+		gameId: string?,
+		message: string?,
+	}
+	if res.ok then
+		if typeof(res.gameId) == "string" and res.gameId ~= "" then
+			unlockedGames[res.gameId] = true
+			pushHudState()
+		end
+		hud:pulsePhpCounter()
+		hud:showToast(
+			if typeof(res.message) == "string" and res.message ~= "" then res.message else "Game Unlocked!",
+			GameConfig.Colors.LeafGreen
+		)
+	elseif typeof(res.message) == "string" and res.message ~= "" then
+		hud:showToast(res.message, GameConfig.Colors.FiestaRed)
+	end
+end)
+
+EquipBestTrophies.OnClientEvent:Connect(function(data: unknown)
+	if typeof(data) ~= "table" then
+		return
+	end
+	local res = data :: {
+		ok: boolean?,
+		placedCount: number?,
+		maxSlots: number?,
+		lotPhpPerMin: number?,
+	}
+	local placed = res.placedCount or 0
+	local maxSlots = res.maxSlots or 2
+	local rate = res.lotPhpPerMin or 0
+	if res.ok and placed > 0 then
+		hud:pulsePhpCounter()
+		hud:showToast(
+			string.format("Equipped Best Trophies (%d/%d) · +%s/min!", placed, maxSlots, formatPhp(rate)),
+			GameConfig.Colors.LeafGreen
+		)
+	else
+		hud:showToast("No trophies to equip yet! Smash a Gacha Palayok!", GameConfig.Colors.SunYellow)
+	end
 end)
 
 OpenPalayok.OnClientEvent:Connect(function(data: unknown)
@@ -2899,9 +3476,9 @@ CollectLotIncome.OnClientEvent:Connect(function(data: unknown)
 		end)
 	end
 
-	spawnFloatingTextCue(startOrigin + Vector3.new(0, 1.5, 0), "+Php " .. tostring(amount), GameConfig.Colors.SunYellow)
+	spawnFloatingTextCue(startOrigin + Vector3.new(0, 1.5, 0), "+" .. formatPhp(amount), GameConfig.Colors.SunYellow)
 	hud:pulsePhpCounter()
-	hud:showToast(string.format("Collected Php %d from Gate Chest!", amount), GameConfig.Colors.LeafGreen)
+	hud:showToast(string.format("Collected %s from Gate Chest!", formatPhp(amount)), GameConfig.Colors.LeafGreen)
 end)
 
 RangeHit.OnClientEvent:Connect(function(data: unknown)
@@ -3120,13 +3697,6 @@ hud:onTrophyPlaceClicked(function(trophyId: TrophyId)
 	)
 end)
 
-hud:onGameSelected(function(id: MinigameId)
-	if activeGame then
-		exitMinigame()
-	end
-	enterMinigame(id)
-end)
-
 hud:onShopItemClicked(function(itemId: ShopItemId)
 	local result = BuyItem:InvokeServer(itemId)
 	if typeof(result) == "table" then
@@ -3146,7 +3716,7 @@ hud:onShopItemClicked(function(itemId: ShopItemId)
 		if typeof(res.equipped) == "table" then
 			shopState.equipped = res.equipped
 		end
-		hud:updateShopState(shopState)
+		pushHudState()
 		if typeof(res.message) == "string" then
 			hud:showToast(
 				res.message,
@@ -3285,6 +3855,8 @@ updateEquipBestVisibility(nil)
 
 	localPlayer.CharacterAdded:Connect(function(char: Model)
 		leaveOpenRange()
+		cachedRig = nil
+		resetCharacterPose(char, true)
 		task.spawn(alignSpawnCameraToBoulevard, char)
 	end)
 	localPlayer:GetAttributeChangedSignal("ClaimedLot"):Connect(function()
@@ -3389,6 +3961,172 @@ updateEquipBestVisibility(nil)
 		spawnAirRing(warpCF.Position, GameConfig.Colors.SunYellow, 2.5, 14, 0.42)
 		hud:showToast("Warped to Fiesta Arena!", GameConfig.Colors.SunYellow)
 	end
+
+	-- =========================================================================
+	-- WORLD MAP TELEPORTER, GAME UNLOCK & [TEMP QA] INFINITE MONEY HANDLERS
+	-- =========================================================================
+	local function resolveMapWaypoint(waypointId: string): (CFrame?, string?)
+		if waypointId == "MyBahay" then
+			local claimedLotId = getClaimedLotId()
+			local lotDef = if claimedLotId then GameConfig.getResidentialLot(claimedLotId) else nil
+			if lotDef then
+				return lotDef.homeReturnCFrame, lotDef.label
+			end
+			return nil, nil
+		end
+
+		local cfgAny = GameConfig :: any
+		local waypoints = cfgAny.MapWaypoints
+		if typeof(waypoints) == "table" then
+			local direct = waypoints[waypointId]
+			if typeof(direct) == "table" then
+				local cf: CFrame? = if typeof(direct.cframe) == "CFrame"
+					then direct.cframe
+					elseif typeof(direct.warpCFrame) == "CFrame" then direct.warpCFrame
+					elseif typeof(direct.pos) == "Vector3" then CFrame.new(direct.pos)
+					else nil
+				local label: string = if typeof(direct.label) == "string"
+					then direct.label
+					elseif typeof(direct.name) == "string" then direct.name
+					else waypointId
+				if cf then
+					return cf, label
+				end
+			end
+			for _, wp in ipairs(waypoints) do
+				if typeof(wp) == "table" and wp.id == waypointId then
+					local cf: CFrame? = if typeof(wp.cframe) == "CFrame"
+						then wp.cframe
+						elseif typeof(wp.warpCFrame) == "CFrame" then wp.warpCFrame
+						elseif typeof(wp.pos) == "Vector3" then CFrame.new(wp.pos)
+						else nil
+					local label: string = if typeof(wp.label) == "string"
+						then wp.label
+						elseif typeof(wp.name) == "string" then wp.name
+						else waypointId
+					if cf then
+						return cf, label
+					end
+				end
+			end
+		end
+
+		-- Fallback lookup from GameProgression / Minigames / Environment
+		local progression = cfgAny.GameProgression
+		if typeof(progression) == "table" and typeof(progression[waypointId]) == "table" then
+			local pDef = progression[waypointId]
+			if typeof(pDef.warpCFrame) == "CFrame" then
+				return pDef.warpCFrame, (if typeof(pDef.title) == "string" then pDef.title else waypointId)
+			end
+		end
+		if waypointId == "OpenRange" then
+			local z = GameConfig.OpenRange.FiringLineZ + 6
+			return CFrame.lookAt(
+				Vector3.new(0, GameConfig.OpenRange.BaseY + 3.2, z),
+				Vector3.new(0, GameConfig.OpenRange.BaseY + 3.2, z - 40)
+			), "Open Fiesta Range"
+		end
+		local mgDef = GameConfig.getMinigame(waypointId)
+		if mgDef then
+			local p = mgDef.entryPadPos + Vector3.new(0, 3.0, 0)
+			return CFrame.lookAt(p, Vector3.new(mgDef.centerPos.X, p.Y, mgDef.centerPos.Z)), mgDef.title
+		end
+		return nil, nil
+	end
+
+	local function teleportToMapWaypoint(waypointId: string)
+		leaveOpenRange()
+		if inTraining then
+			exitTraining()
+		end
+		if activeGame then
+			exitMinigame()
+		end
+		resetCharacterPose(localPlayer.Character, true)
+
+		local targetCF, label = resolveMapWaypoint(waypointId)
+		if not targetCF then
+			if waypointId == "MyBahay" then
+				hud:showToast("No Bahay lot claimed yet!", GameConfig.Colors.SunYellow)
+			else
+				hud:showToast("Waypoint unavailable: " .. waypointId, GameConfig.Colors.FiestaRed)
+			end
+			return
+		end
+
+		local _, hum, hrp = getCharParts()
+		if not hrp then
+			return
+		end
+
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.CFrame = targetCF
+
+		local camera = Workspace.CurrentCamera
+		if camera and hum then
+			local pos = targetCF.Position
+			local forward = targetCF.LookVector
+			local camPos = pos - forward * 14 + Vector3.new(0, 5.5, 0)
+			frameInitialThirdPersonCamera(
+				camera,
+				hum,
+				Vector3.zero,
+				CFrame.lookAt(camPos, pos + forward * 12 + Vector3.new(0, 1.5, 0))
+			)
+		end
+
+		playGoldenTeleportFlash()
+		spawnAirRing(targetCF.Position, GameConfig.Colors.SunYellow, 2.5, 14, 0.42)
+		hud:showToast("Warped to " .. (label or waypointId) .. "!", GameConfig.Colors.SunYellow)
+	end
+
+	-- Wire HUD callbacks (supports both module-level FiestaHUD.set* and instance hud:set*)
+	local hudModuleAny = FiestaHUD :: any
+	local hudInstAny = hud :: any
+
+	-- [TEMP QA TEST HELPER - REMOVE BEFORE RELEASE]
+	local function handleAddInfiniteMoney()
+		AddInfiniteMoney:FireServer()
+		hud:pulsePhpCounter()
+		hud:showToast("+100T Php [TEMP QA]", GameConfig.Colors.SunYellow)
+	end
+	if type(hudModuleAny.setAddInfiniteMoneyHandler) == "function" then
+		hudModuleAny.setAddInfiniteMoneyHandler(handleAddInfiniteMoney)
+	end
+	if type(hudInstAny.setAddInfiniteMoneyHandler) == "function" then
+		hudInstAny:setAddInfiniteMoneyHandler(handleAddInfiniteMoney)
+	end
+
+	local function handleUnlockGame(gameId: string)
+		UnlockGame:FireServer(gameId)
+	end
+	if type(hudModuleAny.setUnlockGameHandler) == "function" then
+		hudModuleAny.setUnlockGameHandler(handleUnlockGame)
+	end
+	if type(hudInstAny.setUnlockGameHandler) == "function" then
+		hudInstAny:setUnlockGameHandler(handleUnlockGame)
+	end
+
+	if type(hudModuleAny.setMapTeleportHandler) == "function" then
+		hudModuleAny.setMapTeleportHandler(teleportToMapWaypoint)
+	end
+	if type(hudInstAny.setMapTeleportHandler) == "function" then
+		hudInstAny:setMapTeleportHandler(teleportToMapWaypoint)
+	end
+
+	-- Re-bind game selector so selecting OpenRange teleports cleanly to the Open Fiesta Range
+	hud:onGameSelected(function(id: MinigameId)
+		local idStr = id :: string
+		if idStr == "OpenRange" then
+			teleportToMapWaypoint("OpenRange")
+			return
+		end
+		if activeGame then
+			exitMinigame()
+		end
+		enterMinigame(id)
+	end)
 
 	local wiredTeleporterPads: { [BasePart]: boolean } = {}
 	local wiredTeleporterPrompts: { [ProximityPrompt]: boolean } = {}
@@ -3517,6 +4255,10 @@ updateEquipBestVisibility(nil)
 	end)
 	FiestaHUD.setMusicMuted(false)
 	playClassicalTrack(1)
+
+	RunService.Stepped:Connect(function(_elapsed: number, dt: number)
+		stepFullBodyAnimator(math.min(dt, 0.05))
+	end)
 
 	RunService.RenderStepped:Connect(function(dt: number)
 		local clampedDt = math.min(dt, 0.05)
