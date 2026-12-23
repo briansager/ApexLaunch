@@ -194,6 +194,8 @@ export type FiestaHUDController = {
 	isMapOpen: (self: FiestaHUDController) -> boolean,
 	setStatsOpen: (self: FiestaHUDController, isOpen: boolean) -> (),
 	isStatsOpen: (self: FiestaHUDController) -> boolean,
+	isDetailsOpen: (self: FiestaHUDController) -> boolean,
+	openDetailsModal: (self: FiestaHUDController) -> (),
 	isAnyModalOpen: (self: FiestaHUDController) -> boolean,
 	playGachaReveal: (self: FiestaHUDController, result: GachaRevealPayload, onContinue: (() -> ())?) -> (),
 	playGachaSpectacleUI: (self: FiestaHUDController, payload: GachaRevealPayload, onContinue: (() -> ())?) -> (),
@@ -919,9 +921,51 @@ local function createVectorIcon(kind: string, parent: Instance, size: UDim2?, po
 		makeVecPart(root, UDim2.fromScale(0.22, 0.30), UDim2.fromScale(0.38, 0.24), C.SunYellow, 12, 2.4, C.DarkOutline, -8, 2)
 		makeVecPart(root, UDim2.fromScale(0.22, 0.30), UDim2.fromScale(0.62, 0.24), C.SunYellow, 12, 2.4, C.DarkOutline, 8, 2)
 		makeVecPart(root, UDim2.fromScale(0.22, 0.28), UDim2.fromScale(0.83, 0.44), C.SunYellow, 12, 2.4, C.DarkOutline, 24, 2)
+	elseif kind == "clover" then
+		-- 4-leaf lucky clover + golden center star sparkle
+		local leafGreen = Color3.fromRGB(46, 212, 108)
+		makeVecPart(root, UDim2.fromScale(0.14, 0.36), UDim2.fromScale(0.50, 0.78), Color3.fromRGB(22, 148, 68), 4, 1.8, C.DarkOutline, 14, 1)
+		makeVecPart(root, UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.32, 0.32), leafGreen, 18, 2.2, C.DarkOutline, 0, 2)
+		makeVecPart(root, UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.68, 0.32), leafGreen, 18, 2.2, C.DarkOutline, 0, 2)
+		makeVecPart(root, UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.32, 0.62), leafGreen, 18, 2.2, C.DarkOutline, 0, 2)
+		makeVecPart(root, UDim2.fromScale(0.42, 0.42), UDim2.fromScale(0.68, 0.62), leafGreen, 18, 2.2, C.DarkOutline, 0, 2)
+		makeVecPart(root, UDim2.fromScale(0.28, 0.28), UDim2.fromScale(0.50, 0.47), C.SunYellow, 3, 1.6, C.DarkOutline, 45, 4)
+		makeVecPart(root, UDim2.fromScale(0.22, 0.22), UDim2.fromScale(0.50, 0.47), Color3.fromRGB(255, 248, 196), 3, 0, nil, 0, 5)
 	end
 
 	return root
+end
+
+local function createDetailsPillButton(
+	parent: Instance,
+	name: string,
+	pos: UDim2,
+	anchor: Vector2,
+	width: number,
+	height: number,
+	textSize: number?,
+	zIndex: number?
+): TextButton
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.AnchorPoint = anchor
+	btn.Position = pos
+	btn.Size = UDim2.fromOffset(width, height)
+	btn.BackgroundColor3 = Color3.fromRGB(34, 186, 86)
+	btn.BorderSizePixel = 0
+	btn.AutoButtonColor = true
+	btn.Text = "DETAILS"
+	btn.TextSize = textSize or 15
+	if zIndex then
+		btn.ZIndex = zIndex
+	end
+	styleBoldText(btn, Enum.Font.FredokaOne)
+	btn.TextColor3 = C.White
+	btn.Parent = parent
+	addCorner(btn, 10)
+	addStroke(btn, 2.6, C.SunYellow)
+	attachButtonBounce(btn)
+	return btn
 end
 
 local function createLuckDiePip(parent: Instance, diceTier: string, dieSize: number, order: number): Frame
@@ -2070,6 +2114,7 @@ type GearShopWidgets = {
 	modal: Frame,
 	modalScale: UIScale,
 	closeBtn: TextButton,
+	detailsBtn: TextButton,
 	scroller: ScrollingFrame,
 	cards: { GearCardWidgets },
 	previews: { ViewportPreview },
@@ -2144,19 +2189,40 @@ local function buildGearShopModal(screenGui: ScreenGui): GearShopWidgets
 	hLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	hLayout.Parent = scroller
 
-	local footer = Instance.new("TextLabel")
+	local footer = Instance.new("Frame")
+	footer.Name = "GearShopFooter"
 	footer.AnchorPoint = Vector2.new(0.5, 1)
-	footer.Position = UDim2.new(0.5, 0, 1, -10)
-	footer.Size = UDim2.new(1, -28, 0, 28)
+	footer.Position = UDim2.new(0.5, 0, 1, -8)
+	footer.Size = UDim2.new(1, -28, 0, 32)
 	footer.BackgroundColor3 = PALETTE.DarkPill
 	footer.BorderSizePixel = 0
-	footer.Text = "Better dice = bigger rewards & better mutations!"
-	footer.TextSize = 15
-	styleBoldText(footer, Enum.Font.Cartoon)
-	footer.TextColor3 = C.SunYellow
 	footer.Parent = modal
 	addCorner(footer, 10)
 	addStroke(footer, 2, C.SunYellow)
+
+	local footerLbl = Instance.new("TextLabel")
+	footerLbl.Name = "GearShopFooterLabel"
+	footerLbl.BackgroundTransparency = 1
+	footerLbl.Position = UDim2.fromOffset(12, 0)
+	footerLbl.Size = UDim2.new(1, -118, 1, 0)
+	footerLbl.Text = "Better dice = bigger rewards & better mutations!"
+	footerLbl.TextSize = 14
+	footerLbl.TextXAlignment = Enum.TextXAlignment.Left
+	footerLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	styleBoldText(footerLbl, Enum.Font.Cartoon)
+	footerLbl.TextColor3 = C.SunYellow
+	footerLbl.Parent = footer
+
+	local detailsBtn = createDetailsPillButton(
+		footer,
+		"GearShopDetailsButton",
+		UDim2.new(1, -4, 0.5, 0),
+		Vector2.new(1, 0.5),
+		94,
+		24,
+		13,
+		3
+	)
 
 	local cards: { GearCardWidgets } = {}
 	local previews: { ViewportPreview } = {}
@@ -2311,6 +2377,7 @@ local function buildGearShopModal(screenGui: ScreenGui): GearShopWidgets
 		modal = modal,
 		modalScale = modalScale,
 		closeBtn = closeBtn,
+		detailsBtn = detailsBtn,
 		scroller = scroller,
 		cards = cards,
 		previews = previews,
@@ -2501,6 +2568,7 @@ type RangeOverlayWidgets = {
 	zoomFill: Frame,
 	zoomKnob: Frame,
 	leaveBtn: TextButton,
+	detailsBtn: TextButton,
 }
 
 local function buildScopeReticle(layer: Frame): Frame
@@ -2761,6 +2829,18 @@ local function buildRangeOverlay(screenGui: ScreenGui): RangeOverlayWidgets
 	sLbl.TextColor3 = C.Cream
 	sLbl.Parent = zoomPanel
 
+	-- Top-Left DETAILS Button (cleanly clear of center biome banner, left zoom slider, and top-right E LEAVE)
+	local detailsBtn = createDetailsPillButton(
+		layer,
+		"RangeDetailsButton",
+		UDim2.new(0, 18, 0, 16),
+		Vector2.new(0, 0),
+		106,
+		42,
+		17,
+		12
+	)
+
 	-- Top-Right E LEAVE Button
 	local leaveBtn = Instance.new("TextButton")
 	leaveBtn.Name = "RangeLeaveButton"
@@ -2792,6 +2872,7 @@ local function buildRangeOverlay(screenGui: ScreenGui): RangeOverlayWidgets
 		zoomFill = zoomFill,
 		zoomKnob = zoomKnob,
 		leaveBtn = leaveBtn,
+		detailsBtn = detailsBtn,
 	}
 end
 
@@ -4580,6 +4661,7 @@ type GachaRowWidgets = {
 type GachaModalWidgets = {
 	modal: Frame,
 	closeBtn: TextButton,
+	detailsBtn: TextButton,
 	rows: { [string]: GachaRowWidgets },
 	previews: { ViewportPreview },
 }
@@ -4613,12 +4695,24 @@ local function buildGachaModal(
 	local title = Instance.new("TextLabel")
 	title.BackgroundTransparency = 1
 	title.Position = UDim2.fromOffset(18, 0)
-	title.Size = UDim2.new(1, -76, 1, 0)
+	title.Size = UDim2.new(1, -162, 1, 0)
 	title.Text = "GACHA PALAYOK!"
-	title.TextSize = 26
+	title.TextSize = 24
+	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	styleBoldText(title, Enum.Font.FredokaOne)
 	title.Parent = banner
+
+	local detailsBtn = createDetailsPillButton(
+		banner,
+		"GachaDetailsButton",
+		UDim2.new(1, -56, 0.5, 0),
+		Vector2.new(1, 0.5),
+		88,
+		34,
+		14,
+		3
+	)
 
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.AnchorPoint = Vector2.new(1, 0.5)
@@ -4733,9 +4827,322 @@ local function buildGachaModal(
 	return {
 		modal = modal,
 		closeBtn = closeBtn,
+		detailsBtn = detailsBtn,
 		rows = rows,
 		previews = previews,
 	}
+end
+
+type OddsRowData = {
+	id: string,
+	label: string,
+	multText: string,
+	color: Color3,
+	avgText: string,
+	maxText: string,
+	luckyText: string,
+}
+
+type OddsTableData = {
+	gearName: string,
+	diceSummary: string,
+	avgLuck: number,
+	maxLuck: number,
+	luckyLuck: number,
+	mutations: { OddsRowData },
+	sizes: { OddsRowData },
+}
+
+type DetailsOddsWidgets = {
+	modal: Frame,
+	modalScale: UIScale,
+	closeBtn: TextButton,
+	activeGearLbl: TextLabel,
+	tableScroll: ScrollingFrame,
+}
+
+local DETAILS_RULE_LINES: { string } = {
+	"1. Every shot rolls your equipped Tirador's Luck Dice and multiplies them together.",
+	"2. Higher Luck boosts Mutation & Size Tier odds for bigger Php/s multipliers.",
+	"3. Better Gear in the Shop unlocks more dice slots and higher-tier dice.",
+	"4. Caught Folklore roam your yard and auto-earn Php/s automatically!",
+}
+
+local function buildDetailsOddsModal(screenGui: ScreenGui): DetailsOddsWidgets
+	local modal = Instance.new("Frame")
+	modal.Name = "DetailsOddsModal"
+	modal.AnchorPoint = Vector2.new(0.5, 0.5)
+	modal.Position = UDim2.fromScale(0.5, 0.5)
+	modal.Size = UDim2.fromScale(0.84, 0.84)
+	modal.BackgroundColor3 = Color3.fromRGB(22, 25, 32)
+	modal.BorderSizePixel = 0
+	modal.Visible = false
+	modal.ZIndex = 56
+	modal.Parent = screenGui
+	addCorner(modal, 20)
+	addStroke(modal, 3.6, C.SunYellow)
+	addSizeConstraint(modal, Vector2.new(440, 320), Vector2.new(760, 510))
+	local modalScale = ensureUIScale(modal)
+
+	-- Vibrant Green/Gold Header Bar
+	local banner = Instance.new("Frame")
+	banner.Name = "DetailsHeaderBanner"
+	banner.Size = UDim2.new(1, 0, 0, 54)
+	banner.BackgroundColor3 = Color3.fromRGB(24, 156, 74)
+	banner.BorderSizePixel = 0
+	banner.Parent = modal
+	addCorner(banner, 18)
+	addStroke(banner, 3, C.SunYellow)
+
+	createVectorIcon("clover", banner, UDim2.fromOffset(36, 36), UDim2.new(0, 14, 0.5, 0), Vector2.new(0, 0.5))
+
+	local title = Instance.new("TextLabel")
+	title.Name = "DetailsHeaderTitle"
+	title.BackgroundTransparency = 1
+	title.Position = UDim2.fromOffset(58, 0)
+	title.Size = UDim2.new(1, -116, 1, 0)
+	title.Text = "LUCKY TIRADOR & ODDS"
+	title.TextSize = 24
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextTruncate = Enum.TextTruncate.AtEnd
+	styleBoldText(title, Enum.Font.FredokaOne)
+	title.TextColor3 = C.SunYellow
+	title.Parent = banner
+
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Name = "DetailsCloseButton"
+	closeBtn.AnchorPoint = Vector2.new(1, 0.5)
+	closeBtn.Position = UDim2.new(1, -10, 0.5, 0)
+	closeBtn.Size = UDim2.fromOffset(38, 38)
+	closeBtn.BackgroundColor3 = C.FiestaRed
+	closeBtn.BorderSizePixel = 0
+	closeBtn.AutoButtonColor = true
+	closeBtn.Text = "X"
+	closeBtn.TextSize = 21
+	styleBoldText(closeBtn, Enum.Font.FredokaOne)
+	closeBtn.Parent = banner
+	addCorner(closeBtn, 12)
+	addStroke(closeBtn, 2.6)
+	attachButtonBounce(closeBtn)
+
+	-- Concise 4-Line Rule Summary + Dynamic Gold Active-Dice Status Line
+	local summaryCard = Instance.new("Frame")
+	summaryCard.Name = "OddsSummaryCard"
+	summaryCard.Position = UDim2.fromOffset(14, 62)
+	summaryCard.Size = UDim2.new(1, -28, 0, 108)
+	summaryCard.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+	summaryCard.BorderSizePixel = 0
+	summaryCard.Parent = modal
+	addCorner(summaryCard, 12)
+	addStroke(summaryCard, 2, Color3.fromRGB(66, 74, 94))
+
+	for lineIdx, ruleText in ipairs(DETAILS_RULE_LINES) do
+		local ruleLbl = Instance.new("TextLabel")
+		ruleLbl.Name = "RuleLine_" .. tostring(lineIdx)
+		ruleLbl.BackgroundTransparency = 1
+		ruleLbl.Position = UDim2.fromOffset(12, 6 + (lineIdx - 1) * 18)
+		ruleLbl.Size = UDim2.new(1, -24, 0, 17)
+		ruleLbl.Font = Enum.Font.SourceSansBold
+		ruleLbl.Text = ruleText
+		ruleLbl.TextColor3 = Color3.fromRGB(228, 234, 246)
+		ruleLbl.TextSize = 13
+		ruleLbl.TextXAlignment = Enum.TextXAlignment.Left
+		ruleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		ruleLbl.Parent = summaryCard
+	end
+
+	local activeGearLbl = Instance.new("TextLabel")
+	activeGearLbl.Name = "ActiveGearDiceStatus"
+	activeGearLbl.AnchorPoint = Vector2.new(0, 1)
+	activeGearLbl.Position = UDim2.new(0, 12, 1, -6)
+	activeGearLbl.Size = UDim2.new(1, -24, 0, 22)
+	activeGearLbl.BackgroundTransparency = 1
+	activeGearLbl.Text = "ACTIVE GEAR: Kawayan Tirador • 1 Die (Bronze)"
+	activeGearLbl.TextSize = 14
+	activeGearLbl.TextXAlignment = Enum.TextXAlignment.Left
+	activeGearLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	styleBoldText(activeGearLbl, Enum.Font.FredokaOne)
+	activeGearLbl.TextColor3 = Color3.fromRGB(255, 209, 42)
+	activeGearLbl.Parent = summaryCard
+
+	-- Sticky Column Headers Bar
+	local colHeader = Instance.new("Frame")
+	colHeader.Name = "OddsColumnHeaders"
+	colHeader.Position = UDim2.fromOffset(14, 178)
+	colHeader.Size = UDim2.new(1, -28, 0, 30)
+	colHeader.BackgroundColor3 = Color3.fromRGB(34, 40, 52)
+	colHeader.BorderSizePixel = 0
+	colHeader.Parent = modal
+	addCorner(colHeader, 9)
+	addStroke(colHeader, 2, Color3.fromRGB(82, 92, 118))
+
+	local function makeColHdr(name: string, text: string, xScale: number, wScale: number, col: Color3, alignLeft: boolean)
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = name
+		lbl.BackgroundTransparency = 1
+		lbl.Position = UDim2.new(xScale, if alignLeft then 10 else 0, 0, 0)
+		lbl.Size = UDim2.new(wScale, if alignLeft then -12 else 0, 1, 0)
+		lbl.Text = text
+		lbl.TextSize = 12
+		lbl.TextXAlignment = if alignLeft then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+		lbl.TextTruncate = Enum.TextTruncate.AtEnd
+		styleBoldText(lbl, Enum.Font.FredokaOne)
+		lbl.TextColor3 = col
+		lbl.Parent = colHeader
+	end
+
+	makeColHdr("ColTier", "TIER", 0.00, 0.37, C.White, true)
+	makeColHdr("ColAvg", "Average Shot", 0.37, 0.21, Color3.fromRGB(214, 222, 238), false)
+	makeColHdr("ColMax", "Best Roll (All Max)", 0.58, 0.22, PALETTE.GreenText, false)
+	makeColHdr("ColLucky", "Lucky Shot", 0.80, 0.20, Color3.fromRGB(255, 209, 42), false)
+
+	-- Scrollable Live Probability Table
+	local tableScroll = Instance.new("ScrollingFrame")
+	tableScroll.Name = "OddsTableScroll"
+	tableScroll.Position = UDim2.fromOffset(14, 214)
+	tableScroll.Size = UDim2.new(1, -28, 1, -226)
+	tableScroll.BackgroundColor3 = Color3.fromRGB(16, 19, 25)
+	tableScroll.BorderSizePixel = 0
+	tableScroll.CanvasSize = UDim2.fromOffset(0, 0)
+	tableScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	tableScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+	tableScroll.ScrollBarThickness = 7
+	tableScroll.Parent = modal
+	addCorner(tableScroll, 12)
+	addStroke(tableScroll, 2, Color3.fromRGB(56, 64, 82))
+	addPadding(tableScroll, 6, 12, 6, 8)
+
+	local tableLayout = Instance.new("UIListLayout")
+	tableLayout.Padding = UDim.new(0, 4)
+	tableLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	tableLayout.Parent = tableScroll
+
+	return {
+		modal = modal,
+		modalScale = modalScale,
+		closeBtn = closeBtn,
+		activeGearLbl = activeGearLbl,
+		tableScroll = tableScroll,
+	}
+end
+
+local function populateDetailsOddsTable(detailsUI: DetailsOddsWidgets, gearId: string)
+	for _, child in ipairs(detailsUI.tableScroll:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+
+	local odds: OddsTableData? = nil
+	if type(CfgAny.computeOddsTable) == "function" then
+		local ok, res = pcall(CfgAny.computeOddsTable, gearId)
+		if ok and type(res) == "table" then
+			odds = res :: OddsTableData
+		end
+	end
+
+	if not odds then
+		detailsUI.activeGearLbl.Text = "ACTIVE GEAR: " .. tostring(gearId)
+		return
+	end
+
+	detailsUI.activeGearLbl.Text = string.format("ACTIVE GEAR: %s • %s", odds.gearName, odds.diceSummary)
+
+	local order = 0
+	local function addSectionHeader(titleText: string)
+		order += 1
+		local sec = Instance.new("Frame")
+		sec.Name = "Section_" .. tostring(order)
+		sec.Size = UDim2.new(1, 0, 0, 26)
+		sec.BackgroundColor3 = Color3.fromRGB(38, 44, 58)
+		sec.BorderSizePixel = 0
+		sec.LayoutOrder = order
+		sec.Parent = detailsUI.tableScroll
+		addCorner(sec, 7)
+		addStroke(sec, 1.5, C.SunYellow)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.BackgroundTransparency = 1
+		lbl.Position = UDim2.fromOffset(10, 0)
+		lbl.Size = UDim2.new(1, -20, 1, 0)
+		lbl.Text = titleText
+		lbl.TextSize = 13
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		styleBoldText(lbl, Enum.Font.FredokaOne)
+		lbl.TextColor3 = Color3.fromRGB(255, 209, 42)
+		lbl.Parent = sec
+	end
+
+	local function addOddsRow(row: OddsRowData, rowIndex: number)
+		order += 1
+		local rowFrame = Instance.new("Frame")
+		rowFrame.Name = "OddsRow_" .. tostring(row.id)
+		rowFrame.Size = UDim2.new(1, 0, 0, 28)
+		rowFrame.BackgroundColor3 = if rowIndex % 2 == 1
+			then Color3.fromRGB(26, 30, 40)
+			else Color3.fromRGB(21, 24, 33)
+		rowFrame.BorderSizePixel = 0
+		rowFrame.LayoutOrder = order
+		rowFrame.Parent = detailsUI.tableScroll
+		addCorner(rowFrame, 6)
+
+		local tierText = row.label
+		if row.multText and row.multText ~= "" and not string.find(tierText, "(", 1, true) then
+			tierText = string.format("%s %s", tierText, row.multText)
+		end
+
+		local tierLbl = Instance.new("TextLabel")
+		tierLbl.BackgroundTransparency = 1
+		tierLbl.Position = UDim2.fromOffset(10, 0)
+		tierLbl.Size = UDim2.new(0.37, -12, 1, 0)
+		tierLbl.Text = tierText
+		tierLbl.TextSize = 13
+		tierLbl.TextXAlignment = Enum.TextXAlignment.Left
+		tierLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		styleBoldText(tierLbl, Enum.Font.FredokaOne)
+		tierLbl.TextColor3 = row.color or C.White
+		tierLbl.Parent = rowFrame
+
+		local avgLbl = Instance.new("TextLabel")
+		avgLbl.BackgroundTransparency = 1
+		avgLbl.Position = UDim2.fromScale(0.37, 0)
+		avgLbl.Size = UDim2.fromScale(0.21, 1)
+		avgLbl.Font = Enum.Font.SourceSansBold
+		avgLbl.Text = row.avgText
+		avgLbl.TextColor3 = Color3.fromRGB(224, 230, 242)
+		avgLbl.TextSize = 14
+		avgLbl.Parent = rowFrame
+
+		local maxLbl = Instance.new("TextLabel")
+		maxLbl.BackgroundTransparency = 1
+		maxLbl.Position = UDim2.fromScale(0.58, 0)
+		maxLbl.Size = UDim2.fromScale(0.22, 1)
+		maxLbl.Font = Enum.Font.SourceSansBold
+		maxLbl.Text = row.maxText
+		maxLbl.TextColor3 = PALETTE.GreenText
+		maxLbl.TextSize = 14
+		maxLbl.Parent = rowFrame
+
+		local luckyLbl = Instance.new("TextLabel")
+		luckyLbl.BackgroundTransparency = 1
+		luckyLbl.Position = UDim2.fromScale(0.80, 0)
+		luckyLbl.Size = UDim2.fromScale(0.20, 1)
+		luckyLbl.Text = row.luckyText
+		luckyLbl.TextSize = 14
+		styleBoldText(luckyLbl, Enum.Font.FredokaOne)
+		luckyLbl.TextColor3 = Color3.fromRGB(255, 209, 42)
+		luckyLbl.Parent = rowFrame
+	end
+
+	addSectionHeader("MUTATION / VARIANT")
+	for idx, row in ipairs(odds.mutations) do
+		addOddsRow(row, idx)
+	end
+
+	addSectionHeader("SIZE TIER")
+	for idx, row in ipairs(odds.sizes) do
+		addOddsRow(row, idx)
+	end
 end
 
 type BannersAndPromptsWidgets = {
@@ -5073,6 +5480,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 	local revealUI = buildRevealUI(screenGui)
 	local promptsUI = buildBannersAndPrompts(screenGui)
 	local statsUI = buildStatsModal(screenGui)
+	local detailsUI = buildDetailsOddsModal(screenGui)
 
 	local closeAllModals: () -> ()
 	local gamesUI = buildGamesModal(screenGui, function(gid: MinigameId)
@@ -5206,6 +5614,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			rightDrawer.drawer,
 			mapUI.modal,
 			statsUI.modal,
+			detailsUI.modal,
 		}
 		for _, f in ipairs(allFrames) do
 			MODAL_MOTION.Serials[f] = (MODAL_MOTION.Serials[f] or 0) + 1
@@ -5974,6 +6383,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			then indexUI.modalScale
 			elseif frame == gearShopUI.modal then gearShopUI.modalScale
 			elseif frame == gamesUI.modal then gamesUI.modalScale
+			elseif frame == detailsUI.modal then detailsUI.modalScale
 			elseif isDrawer then rightDrawer.drawerScale
 			else nil
 		if isOpen then
@@ -6134,6 +6544,24 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 	gachaUI.closeBtn.MouseButton1Click:Connect(function()
 		openModal(gachaUI.modal, false)
+	end)
+
+	local function refreshDetailsModal()
+		populateDetailsOddsTable(detailsUI, hudState.latestEquippedGearId)
+	end
+
+	rangeOverlayUI.detailsBtn.MouseButton1Click:Connect(function()
+		local isOpen = detailsUI.modal.Visible and not MODAL_MOTION.Closing[detailsUI.modal]
+		openModal(detailsUI.modal, not isOpen, refreshDetailsModal)
+	end)
+	gachaUI.detailsBtn.MouseButton1Click:Connect(function()
+		openModal(detailsUI.modal, true, refreshDetailsModal)
+	end)
+	gearShopUI.detailsBtn.MouseButton1Click:Connect(function()
+		openModal(detailsUI.modal, true, refreshDetailsModal)
+	end)
+	detailsUI.closeBtn.MouseButton1Click:Connect(function()
+		openModal(detailsUI.modal, false)
 	end)
 
 	topRight.plazaBtn.MouseButton1Click:Connect(function()
@@ -6471,6 +6899,9 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			end
 			if indexUI.modal.Visible then
 				refreshTabbedIndex()
+			end
+			if detailsUI.modal.Visible then
+				refreshDetailsModal()
 			end
 		end,
 
@@ -7012,6 +7443,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			return statsUI.modal.Visible
 		end,
 
+		isDetailsOpen = function(_self: FiestaHUDController): boolean
+			return detailsUI.modal.Visible
+		end,
+		openDetailsModal = function(_self: FiestaHUDController)
+			openModal(detailsUI.modal, true, refreshDetailsModal)
+		end,
+
 		isAnyModalOpen = function(_self: FiestaHUDController): boolean
 			return gearShopUI.modal.Visible
 				or gamesUI.modal.Visible
@@ -7020,6 +7458,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 				or rightDrawer.drawer.Visible
 				or mapUI.modal.Visible
 				or statsUI.modal.Visible
+				or detailsUI.modal.Visible
 				or hatchUI.overlay.Visible
 				or revealUI.overlay.Visible
 		end,

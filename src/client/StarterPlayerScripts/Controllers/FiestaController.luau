@@ -591,8 +591,9 @@ local function buildFirstPersonBatViewmodel(parent: Instance, reachMult: number?
 	return model
 end
 
-local function spawnPalayokShatterVFX(potPos: Vector3)
+local function spawnPalayokShatterVFX(potPos: Vector3, reachMult: number?)
 	local parentContainer: Instance = activeVfxFolder or Workspace
+	local spreadScale = math.clamp(reachMult or 1.0, 1.0, 2.0)
 	local clayColors = {
 		Color3.fromRGB(194, 96, 46),
 		Color3.fromRGB(168, 78, 36),
@@ -613,8 +614,8 @@ local function spawnPalayokShatterVFX(potPos: Vector3)
 		shard.Anchored = false
 		local angle = (i / 16) * math.pi * 2 + (i % 2) * 0.2
 		local elev = 0.35 + (i % 4) * 0.22
-		local spd = 20 + (i % 4) * 6.5
-		shard.CFrame = CFrame.new(potPos + Vector3.new(math.cos(angle) * 0.8, (i % 3 - 1) * 0.5, math.sin(angle) * 0.8))
+		local spd = (20 + (i % 4) * 6.5) * spreadScale
+		shard.CFrame = CFrame.new(potPos + Vector3.new(math.cos(angle) * 0.8 * spreadScale, (i % 3 - 1) * 0.5, math.sin(angle) * 0.8 * spreadScale))
 			* CFrame.Angles(angle, elev, i * 0.7)
 		shard.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * spd, spd * elev + 8, math.sin(angle) * spd)
 		shard.AssemblyAngularVelocity = Vector3.new(12 + (i % 5) * 3, -14 + (i % 3) * 7, 11)
@@ -639,9 +640,9 @@ local function spawnPalayokShatterVFX(potPos: Vector3)
 		conf.CanCollide = false
 		conf.Anchored = false
 		local angle = (i / 18) * math.pi * 2
-		local spd = 14 + (i % 5) * 4.5
+		local spd = (14 + (i % 5) * 4.5) * spreadScale
 		conf.CFrame = CFrame.new(potPos) * CFrame.Angles(i * 0.5, angle, i * 0.3)
-		conf.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * spd, 12 + (i % 4) * 5, math.sin(angle) * spd)
+		conf.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * spd, (12 + (i % 4) * 5) * (0.85 + 0.15 * spreadScale), math.sin(angle) * spd)
 		conf.AssemblyAngularVelocity = Vector3.new(16, 12, -14)
 		conf.Parent = parentContainer
 		Debris:AddItem(conf, 1.55)
@@ -3592,6 +3593,9 @@ local function isAnyModalOpen(): boolean
 	if type(hudAny.isMyTrophiesOpen) == "function" and hudAny:isMyTrophiesOpen() then
 		return true
 	end
+	if type(hudAny.isDetailsOpen) == "function" and hudAny:isDetailsOpen() then
+		return true
+	end
 	return hud:isShopOpen()
 		or hud:isGamesOpen()
 		or hud:isIndexOpen()
@@ -4937,9 +4941,9 @@ local function handleMinigameAction()
 			triggerFovPop(9.5)
 			updatePalayokVisual(palayokState.angle, false)
 			local groundPos = Vector3.new(potPos.X, GameConfig.Plaza.FloorTopY + 0.4, potPos.Z)
-			spawnAirRing(groundPos, GameConfig.Colors.SunYellow, 3.0, 18.0, 0.35)
-			spawnAirRing(potPos, GameConfig.Colors.FiestaRed, 2.2, 13.0, 0.35)
-			spawnPalayokShatterVFX(potPos)
+			spawnAirRing(groundPos, GameConfig.Colors.SunYellow, 3.0 * palayokReachMult, 18.0 * palayokReachMult, 0.35)
+			spawnAirRing(potPos, GameConfig.Colors.FiestaRed, 2.2 * palayokReachMult, 13.0 * palayokReachMult, 0.35)
+			spawnPalayokShatterVFX(potPos, palayokReachMult)
 
 			local reward = GameConfig.Minigames.HampasPalayok.baseReward + (palayokState.streak - 1) * 14
 			awardPlayerBarya("HampasPalayok", reward, "SMASH! x" .. tostring(palayokState.streak), palayokState.streak, potPos)

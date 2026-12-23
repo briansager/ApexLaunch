@@ -288,6 +288,26 @@ export type BahayStageDef = {
 	accentColor: Color3,
 }
 
+export type OddsRowDef = {
+	id: string,
+	label: string,
+	multText: string,
+	color: Color3,
+	avgText: string,
+	maxText: string,
+	luckyText: string,
+}
+
+export type OddsTableResult = {
+	gearName: string,
+	diceSummary: string,
+	avgLuck: number,
+	maxLuck: number,
+	luckyLuck: number,
+	mutations: { OddsRowDef },
+	sizes: { OddsRowDef },
+}
+
 local GameConfig = {}
 
 GameConfig.GameTitle = "BARANGAY FIESTA!"
@@ -876,7 +896,7 @@ GameConfig.TrophyVariants = {
 	Silver = {
 		id = "Silver",
 		label = "SILVER",
-		multiplier = 1.25,
+		multiplier = 1.5,
 		scale = 1.05,
 		weight = 20,
 		color = Color3.fromRGB(206, 218, 232),
@@ -884,7 +904,7 @@ GameConfig.TrophyVariants = {
 	Golden = {
 		id = "Golden",
 		label = "GOLDEN",
-		multiplier = 1.6,
+		multiplier = 2.5,
 		scale = 1.12,
 		weight = 11,
 		color = Color3.fromRGB(255, 209, 42),
@@ -892,7 +912,7 @@ GameConfig.TrophyVariants = {
 	Crystal = {
 		id = "Crystal",
 		label = "CRYSTAL",
-		multiplier = 2.2,
+		multiplier = 5.0,
 		scale = 1.2,
 		weight = 5,
 		color = Color3.fromRGB(112, 224, 255),
@@ -900,7 +920,7 @@ GameConfig.TrophyVariants = {
 	Bathala = {
 		id = "Bathala",
 		label = "BATHALA",
-		multiplier = 3.5,
+		multiplier = 10.0,
 		scale = 1.3,
 		weight = 2,
 		color = Color3.fromRGB(45, 245, 216),
@@ -3349,7 +3369,7 @@ GameConfig.SizeTiers = {
 	Big = {
 		id = "Big",
 		label = "BIG",
-		mult = 1.4,
+		mult = 2.0,
 		scale = 1.35,
 		oddsText = "1 in 31",
 		oddsDenom = 31,
@@ -3358,7 +3378,7 @@ GameConfig.SizeTiers = {
 	Large = {
 		id = "Large",
 		label = "LARGE",
-		mult = 1.9,
+		mult = 3.0,
 		scale = 1.75,
 		oddsText = "1 in 80",
 		oddsDenom = 80,
@@ -3367,7 +3387,7 @@ GameConfig.SizeTiers = {
 	Huge = {
 		id = "Huge",
 		label = "HUGE",
-		mult = 2.6,
+		mult = 5.0,
 		scale = 2.3,
 		oddsText = "1 in 280",
 		oddsDenom = 280,
@@ -3376,7 +3396,7 @@ GameConfig.SizeTiers = {
 	Massive = {
 		id = "Massive",
 		label = "MASSIVE",
-		mult = 3.5,
+		mult = 10.0,
 		scale = 3.0,
 		oddsText = "1 in 1,440",
 		oddsDenom = 1440,
@@ -3385,7 +3405,7 @@ GameConfig.SizeTiers = {
 	Gigantic = {
 		id = "Gigantic",
 		label = "GIGANTIC",
-		mult = 4.5,
+		mult = 25.0,
 		scale = 3.6,
 		oddsText = "1 in 11,400",
 		oddsDenom = 11400,
@@ -3394,7 +3414,7 @@ GameConfig.SizeTiers = {
 	Colossal = {
 		id = "Colossal",
 		label = "COLOSSAL",
-		mult = 6.0,
+		mult = 50.0,
 		scale = 4.2,
 		oddsText = "1 in 34,800",
 		oddsDenom = 34800,
@@ -4205,6 +4225,164 @@ GameConfig.PenSlotTiers = {
 
 function GameConfig.getPenSlotTier(tier: number): PenSlotTierDef?
 	return GameConfig.PenSlotTiers[tier]
+end
+
+-- ============================================================================
+-- DYNAMIC LIVE ODDS CALCULATOR (DETAILS MODAL)
+-- ============================================================================
+local function formatIntWithCommas(n: number): string
+	local rounded = math.max(1, math.floor(n + 0.5))
+	local formatted = tostring(rounded)
+	while true do
+		local nextStr, count = string.gsub(formatted, "^(-?%d+)(%d%d%d)", "%1,%2")
+		formatted = nextStr
+		if count == 0 then
+			break
+		end
+	end
+	return formatted
+end
+
+local function formatOddsProbability(prob: number): string
+	local clamped = math.clamp(prob, 0, 1)
+	if clamped <= 0 then
+		return "0%"
+	end
+	if clamped >= 0.01 then
+		return string.format("%.1f%%", clamped * 100)
+	end
+	local denom = math.max(2, math.floor((1 / clamped) + 0.5))
+	return "1 in " .. formatIntWithCommas(denom)
+end
+
+local function formatOddsMult(mult: number): string
+	if math.floor(mult) == mult then
+		return "x" .. tostring(math.floor(mult))
+	end
+	local formatted = string.format("%.2f", mult):gsub("%.?0+$", "")
+	return "x" .. formatted
+end
+
+local function computeMutationProbs(totalLuck: number): { [string]: number }
+	local luckBoost = math.sqrt(math.max(1, totalLuck))
+	local checks: { { id: string, baseDenom: number, cap: number } } = {
+		{ id = "Bathala", baseDenom = 1200, cap = 0.25 },
+		{ id = "Crystal", baseDenom = 260, cap = 0.35 },
+		{ id = "Golden", baseDenom = 48, cap = 0.45 },
+		{ id = "Silver", baseDenom = 14, cap = 0.55 },
+	}
+	local probs: { [string]: number } = {}
+	local remaining = 1.0
+	for _, entry in ipairs(checks) do
+		local rawChance = math.min(entry.cap, luckBoost / entry.baseDenom)
+		probs[entry.id] = remaining * rawChance
+		remaining *= (1 - rawChance)
+	end
+	probs.Normal = remaining
+	return probs
+end
+
+local function computeSizeProbs(totalLuck: number): { [string]: number }
+	local luckMult = math.max(1, totalLuck)
+	local checkOrder: { SizeTierId } = { "Colossal", "Gigantic", "Massive", "Huge", "Large", "Big" }
+	local probs: { [string]: number } = {}
+	local remaining = 1.0
+	for _, tierId in ipairs(checkOrder) do
+		local tierDef = GameConfig.SizeTiers[tierId]
+		if tierDef and tierDef.oddsDenom > 0 then
+			local cap = if tierId == "Big" or tierId == "Large" then 0.58 else 0.45
+			local rawChance = math.min(cap, luckMult / tierDef.oddsDenom)
+			probs[tierId] = remaining * rawChance
+			remaining *= (1 - rawChance)
+		end
+	end
+	probs.Normal = remaining
+	return probs
+end
+
+function GameConfig.computeOddsTable(gearId: string?): OddsTableResult
+	local gear = if gearId then GameConfig.getGear(gearId) else nil
+	local activeGear = gear or GameConfig.Gear.KawayanTirador
+
+	local avgLuck = 1.0
+	local maxLuck = 1.0
+	local diceNames: { string } = {}
+	for _, dieTier in ipairs(activeGear.diceSlots) do
+		local dieDef = GameConfig.DiceMults[dieTier]
+		if dieDef then
+			avgLuck *= (dieDef.minMult + dieDef.maxMult) / 2
+			maxLuck *= dieDef.maxMult
+		end
+		table.insert(diceNames, dieTier)
+	end
+	local luckyLuck = maxLuck * 2.0
+
+	local diceCount = #diceNames
+	local diceSummary = if diceCount == 1
+		then "1 Die (" .. diceNames[1] .. ")"
+		else tostring(diceCount) .. " Dice (" .. table.concat(diceNames, ", ") .. ")"
+
+	local mutAvg = computeMutationProbs(avgLuck)
+	local mutMax = computeMutationProbs(maxLuck)
+	local mutLucky = computeMutationProbs(luckyLuck)
+
+	local mutationRows: { OddsRowDef } = {}
+	for _, variantId in ipairs(GameConfig.TrophyVariantOrder) do
+		local vDef = GameConfig.TrophyVariants[variantId]
+		local multText = formatOddsMult(vDef.multiplier) .. " Php/s"
+		local label = if variantId == "Normal"
+			then "Normal"
+			else variantId .. " (" .. multText .. ")"
+		table.insert(mutationRows, {
+			id = variantId,
+			label = label,
+			multText = multText,
+			color = vDef.color,
+			avgText = formatOddsProbability(mutAvg[variantId] or 0),
+			maxText = formatOddsProbability(mutMax[variantId] or 0),
+			luckyText = formatOddsProbability(mutLucky[variantId] or 0),
+		})
+	end
+
+	local sizeAvg = computeSizeProbs(avgLuck)
+	local sizeMax = computeSizeProbs(maxLuck)
+	local sizeLucky = computeSizeProbs(luckyLuck)
+
+	local sizeDisplayNames: { [SizeTierId]: string } = {
+		Normal = "Normal",
+		Big = "BIG!",
+		Large = "LARGE!",
+		Huge = "HUGE!",
+		Massive = "MASSIVE!!",
+		Gigantic = "GIGANTIC!!",
+		Colossal = "COLOSSAL!!!",
+	}
+
+	local sizeRows: { OddsRowDef } = {}
+	for _, tierId in ipairs(GameConfig.SizeTierOrder) do
+		local sDef = GameConfig.SizeTiers[tierId]
+		local multText = formatOddsMult(sDef.mult)
+		local displayName = sizeDisplayNames[tierId] or tierId
+		table.insert(sizeRows, {
+			id = tierId,
+			label = displayName .. " (" .. multText .. ")",
+			multText = multText,
+			color = sDef.color,
+			avgText = formatOddsProbability(sizeAvg[tierId] or 0),
+			maxText = formatOddsProbability(sizeMax[tierId] or 0),
+			luckyText = formatOddsProbability(sizeLucky[tierId] or 0),
+		})
+	end
+
+	return {
+		gearName = activeGear.name,
+		diceSummary = diceSummary,
+		avgLuck = avgLuck,
+		maxLuck = maxLuck,
+		luckyLuck = luckyLuck,
+		mutations = mutationRows,
+		sizes = sizeRows,
+	}
 end
 
 return GameConfig
