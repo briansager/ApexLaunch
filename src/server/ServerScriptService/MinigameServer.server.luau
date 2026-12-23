@@ -38,6 +38,17 @@ local UnlockGame = Remotes:WaitForChild("UnlockGame") :: RemoteEvent
 -- [TEMP QA TEST HELPER - REMOVE BEFORE RELEASE]
 local AddInfiniteMoney = Remotes:WaitForChild("AddInfiniteMoney") :: RemoteEvent
 
+-- Shoot-an-Animal / Fiesta Range progression & pen remotes (grouped to keep top-level locals lean)
+local SimRemotes = {
+	BuyGear = Remotes:WaitForChild("BuyGear") :: RemoteEvent,
+	EquipGear = Remotes:WaitForChild("EquipGear") :: RemoteEvent,
+	UpgradeDummy = Remotes:WaitForChild("UpgradeDummy") :: RemoteEvent,
+	UpgradePenSlots = Remotes:WaitForChild("UpgradePenSlots") :: RemoteEvent,
+	SellTrophy = Remotes:WaitForChild("SellTrophy") :: RemoteEvent,
+	PickUpTrophy = Remotes:WaitForChild("PickUpTrophy") :: RemoteEvent,
+	EquipTrail = Remotes:WaitForChild("EquipTrail") :: RemoteEvent,
+}
+
 type TrophyEntry = {
 	level: number,
 	bestVariant: string,
@@ -95,12 +106,57 @@ type PlacedPedestalEntry = {
 	ratePerMin: number,
 }
 
-type AnimatedLotStatue = {
-	holder: Folder,
+type TrophyInstance = {
+	uid: string,
+	trophyId: string,
+	variantId: string,
+	sizeTier: string,
+	phpPerSec: number,
+	equippedSlot: number?,
+}
+
+type UnlockAlert = {
+	kind: string,
+	targetId: string,
+	title: string,
+	cost: number,
+}
+
+type WingPartEntry = {
+	part: BasePart,
+	restLocalCF: CFrame,
+	sideSign: number,
+}
+
+type AnimatedPenTrophy = {
+	lotId: number,
 	model: Model,
-	baseCF: CFrame,
+	lotCF: CFrame,
+	groundY: number,
+	pivotHeightOffset: number,
+	minX: number,
+	maxX: number,
+	minZ: number,
+	maxZ: number,
+	posX: number,
+	posZ: number,
+	targetX: number,
+	targetZ: number,
+	headingYaw: number,
+	moveBlend: number,
+	pauseUntil: number,
+	turnUntil: number,
+	currentCF: CFrame,
+	moveStyle: string,
+	speed: number,
+	hoverHeight: number,
+	bounceAmp: number,
 	phaseOffset: number,
 	startTime: number,
+	celebrateStart: number,
+	celebrateUntil: number,
+	celebrateSpinDir: number,
+	wingParts: { WingPartEntry },
 }
 
 type PlayerProfile = {
@@ -108,6 +164,14 @@ type PlayerProfile = {
 	throwPower: number,
 	owned: { [string]: boolean },
 	equipped: { [string]: boolean },
+	ownedGear: { [string]: boolean },
+	equippedGearId: string,
+	dummyStage: number,
+	penSlotTier: number,
+	unlockedTrails: { [string]: boolean },
+	equippedTrailId: string?,
+	trophyInstances: { TrophyInstance },
+	discoveredTrophies: { [string]: boolean },
 	trophies: { [string]: TrophyEntry },
 	equippedTrophy: string?,
 	unlockedGames: { [string]: boolean },
@@ -130,14 +194,18 @@ type PlayerProfile = {
 local profiles: { [Player]: PlayerProfile } = {}
 local placedPedestals: { [number]: PlacedPedestalEntry } = {}
 local lotOwners: { [number]: Player } = {}
-local animatedLotStatues: { [string]: AnimatedLotStatue } = {}
+local animatedPenTrophies: { [string]: AnimatedPenTrophy } = {}
+local trophyUidCounter = 0
 local assignLotToPlayer: (player: Player) -> ()
 local refreshLotVisuals: (lotId: number) -> ()
+local spawnPenTrophy: (profile: PlayerProfile, slotIdx: number, inst: TrophyInstance) -> boolean
+local clearPenSlot: (lotId: number, slotIdx: number) -> ()
+local rebuildLotDummyModel: (lotId: number, dummyStage: number) -> ()
 local rebuildLotVisuals: (
 	lotIndex: number,
 	stage: number,
 	ownerName: string?,
-	ratePerMin: number?,
+	ratePerSec: number?,
 	playPopTween: boolean?
 ) -> ()
 
@@ -146,24 +214,133 @@ local function getStageBonusRange(profile: PlayerProfile): number
 	return if stageDef then stageDef.bonusRange else 0
 end
 
-local function computeLotPhpPerMin(profile: PlayerProfile): number
-	local stageDef = GameConfig.getBahayStage(profile.houseStage)
-	local baseRate = if stageDef then stageDef.basePhpPerMin else 0
-	local incomeMult = if stageDef then stageDef.incomeMult else 1
-	local trophyRate = 0
-	for _, entry in pairs(profile.lotTrophies) do
-		trophyRate += entry.ratePerMin
-	end
-	local setBonus = GameConfig.computeSetBonus(profile.trophies)
-	return math.floor((baseRate + trophyRate) * incomeMult * (1 + setBonus) + 0.5)
+local function getEquippedGear(profile: PlayerProfile): GameConfig.GearDef?
+	return GameConfig.getGear(profile.equippedGearId) or GameConfig.getGear("KawayanTirador")
 end
 
-local function countPlacedLotTrophies(profile: PlayerProfile): number
+local function getEffectiveBonusRange(profile: PlayerProfile): number
+	local gear = getEquippedGear(profile)
+	local gearBonus = if gear then gear.rangeBonus else 0
+	return getStageBonusRange(profile) + gearBonus
+end
+
+local function getMaxPenSlots(profile: PlayerProfile): number
+	local tierDef = GameConfig.getPenSlotTier(profile.penSlotTier)
+	return if tierDef then tierDef.slots else 4
+end
+
+local function findBiomeByIdOrTrail(idOrTrail: string): GameConfig.BiomeDef?
+	local byId = GameConfig.getBiome(idOrTrail)
+	if byId then
+		return byId
+	end
+	for _, biomeId in ipairs(GameConfig.BiomeOrder) do
+		local b = GameConfig.getBiome(biomeId)
+		if b and b.trailId == idOrTrail then
+			return b
+		end
+	end
+	return nil
+end
+
+local function getEquippedTrailBonus(profile: PlayerProfile): number
+	if not profile.equippedTrailId then
+		return 0
+	end
+	local biome = findBiomeByIdOrTrail(profile.equippedTrailId)
+	return if biome then biome.trailBonus else 0
+end
+
+local function computeLotPhpPerSec(profile: PlayerProfile): number
+	local stageDef = GameConfig.getBahayStage(profile.houseStage)
+	local incomeMult = if stageDef then stageDef.incomeMult else 1
+	local trophyRate = 0
+	for _, inst in ipairs(profile.trophyInstances) do
+		if inst.equippedSlot ~= nil then
+			trophyRate += inst.phpPerSec
+		end
+	end
+	if trophyRate <= 0 then
+		return 0
+	end
+	local setBonus = GameConfig.computeSetBonus(profile.trophies)
+	local trailBonus = getEquippedTrailBonus(profile)
+	return math.max(1, math.floor(trophyRate * incomeMult * (1 + setBonus + trailBonus) + 0.5))
+end
+
+local function computeLotPhpPerMin(profile: PlayerProfile): number
+	return computeLotPhpPerSec(profile) * 60
+end
+
+local function countEquippedPenTrophies(profile: PlayerProfile): number
 	local count = 0
-	for _ in pairs(profile.lotTrophies) do
-		count += 1
+	for _, inst in ipairs(profile.trophyInstances) do
+		if inst.equippedSlot ~= nil then
+			count += 1
+		end
 	end
 	return count
+end
+
+local function findFreePenSlot(profile: PlayerProfile): number?
+	local maxSlots = getMaxPenSlots(profile)
+	local used: { [number]: boolean } = {}
+	for _, inst in ipairs(profile.trophyInstances) do
+		if inst.equippedSlot ~= nil then
+			used[inst.equippedSlot] = true
+		end
+	end
+	for slot = 1, maxSlots do
+		if not used[slot] then
+			return slot
+		end
+	end
+	return nil
+end
+
+local function computeUnlockAlerts(profile: PlayerProfile): { UnlockAlert }
+	local alerts: { UnlockAlert } = {}
+	local barya = profile.baryaValue.Value
+
+	local nextDummy = GameConfig.getDummyStage(profile.dummyStage + 1)
+	if nextDummy and barya >= nextDummy.cost then
+		table.insert(alerts, {
+			kind = "Dummy",
+			targetId = tostring(nextDummy.stage),
+			title = "NEW DUMMY UNLOCKED!",
+			cost = nextDummy.cost,
+		})
+	end
+
+	local nextPen = GameConfig.getPenSlotTier(profile.penSlotTier + 1)
+	if nextPen and barya >= nextPen.cost then
+		table.insert(alerts, {
+			kind = "PenSlots",
+			targetId = tostring(nextPen.tier),
+			title = "NEW PEN SIZE UNLOCKED!",
+			cost = nextPen.cost,
+		})
+	end
+
+	local bestAffordableGear: GameConfig.GearDef? = nil
+	for _, gearId in ipairs(GameConfig.GearOrder) do
+		if not profile.ownedGear[gearId] then
+			local gear = GameConfig.getGear(gearId)
+			if gear and barya >= gear.cost then
+				bestAffordableGear = gear
+			end
+		end
+	end
+	if bestAffordableGear then
+		table.insert(alerts, {
+			kind = "Gear",
+			targetId = bestAffordableGear.id,
+			title = "NEW GEAR UNLOCKED!",
+			cost = bestAffordableGear.cost,
+		})
+	end
+
+	return alerts
 end
 
 type DisplayedTrophySyncEntry = {
@@ -179,19 +356,18 @@ type DisplayedTrophySyncEntry = {
 
 local function buildDisplayedTrophiesPayload(profile: PlayerProfile): { DisplayedTrophySyncEntry }
 	local list: { DisplayedTrophySyncEntry } = {}
-	for slotIdx = 1, 8 do
-		local placed = profile.lotTrophies[slotIdx]
-		if placed then
-			local rate = GameConfig.computeTrophyRate(placed.trophyId, placed.variantId, placed.level)
+	for _, inst in ipairs(profile.trophyInstances) do
+		if inst.equippedSlot ~= nil then
+			local ratePerMin = inst.phpPerSec * 60
 			table.insert(list, {
-				slot = slotIdx,
-				slotIdx = slotIdx,
-				trophyId = placed.trophyId,
-				variant = placed.variantId,
-				variantId = placed.variantId,
-				level = placed.level,
-				rate = rate,
-				ratePerMin = rate,
+				slot = inst.equippedSlot,
+				slotIdx = inst.equippedSlot,
+				trophyId = inst.trophyId,
+				variant = inst.variantId,
+				variantId = inst.variantId,
+				level = 1,
+				rate = ratePerMin,
+				ratePerMin = ratePerMin,
 			})
 		end
 	end
@@ -212,19 +388,31 @@ local function pushSync(player: Player)
 	if profile.lotId and refreshLotVisuals then
 		refreshLotVisuals(profile.lotId)
 	end
+	local lotPerSec = computeLotPhpPerSec(profile)
 	SyncData:FireClient(player, {
 		barya = profile.baryaValue.Value,
 		throwPower = profile.throwPower,
-		maxRange = GameConfig.getMaxRangeStuds(profile.throwPower, getStageBonusRange(profile)),
+		maxRange = GameConfig.getMaxRangeStuds(profile.throwPower, getEffectiveBonusRange(profile)),
 		owned = profile.owned,
 		equipped = profile.equipped,
+		ownedGear = profile.ownedGear,
+		equippedGearId = profile.equippedGearId,
+		dummyStage = profile.dummyStage,
+		penSlotTier = profile.penSlotTier,
+		maxPenSlots = getMaxPenSlots(profile),
+		unlockedTrails = profile.unlockedTrails,
+		equippedTrailId = profile.equippedTrailId,
+		trophyInstances = profile.trophyInstances,
+		discoveredTrophies = profile.discoveredTrophies,
+		unlockAlerts = computeUnlockAlerts(profile),
 		trophies = profile.trophies,
 		equippedTrophy = profile.equippedTrophy,
 		lotId = profile.lotId,
 		houseStage = profile.houseStage,
 		lotStoredPhp = math.floor(profile.lotStoredPhp),
-		lotPhpPerMin = computeLotPhpPerMin(profile),
-		lotPlacedCount = countPlacedLotTrophies(profile),
+		lotPhpPerSec = lotPerSec,
+		lotPhpPerMin = lotPerSec * 60,
+		lotPlacedCount = countEquippedPenTrophies(profile),
 		displayedTrophies = buildDisplayedTrophiesPayload(profile),
 		unlockedGames = profile.unlockedGames,
 		gameStats = profile.gameStats,
@@ -286,21 +474,26 @@ local function createTrophyVisualModel(
 		end
 	end
 
-	-- Preserve variant & rarity sparkles/glow for Golden, Giant, Legendary, Mythic, and Celestial trophies
+	-- Preserve variant & rarity sparkles/glow for Golden, Crystal, Bathala, Giant, Legendary, Mythic, and Celestial folklore
 	local trophyDef = GameConfig.getTrophy(trophyId)
 	local variantDef = GameConfig.getTrophyVariant(variantId)
 	local rarityDef = if trophyDef then GameConfig.Rarities[trophyDef.rarity] else nil
 	local rarityColor = if rarityDef then rarityDef.color else GameConfig.Colors.SunYellow
-	local isGolden = (variantDef.id == "Golden")
-	local isGiant = (variantDef.id == "Giant")
+	local isSpecialVariant = (
+		variantDef.id == "Golden"
+		or variantDef.id == "Crystal"
+		or variantDef.id == "Bathala"
+		or variantDef.id == "Giant"
+	)
 	local isHighRarity = trophyDef ~= nil
 		and (trophyDef.rarity == "Legendary" or trophyDef.rarity == "Mythic" or trophyDef.rarity == "Celestial")
 
-	if isGolden or isGiant or isHighRarity then
-		local auraColor = if trophyDef and (trophyDef.rarity == "Mythic" or trophyDef.rarity == "Celestial")
-			then rarityColor
-			elseif isGolden then GameConfig.Colors.SunYellow
-			elseif isGiant then variantDef.color
+	if isSpecialVariant or isHighRarity then
+		local auraColor = if variantDef.id == "Bathala" or variantDef.id == "Crystal"
+			then variantDef.color
+			elseif trophyDef and (trophyDef.rarity == "Mythic" or trophyDef.rarity == "Celestial") then rarityColor
+			elseif variantDef.id == "Golden" then GameConfig.Colors.SunYellow
+			elseif variantDef.id == "Giant" then variantDef.color
 			else rarityColor
 
 		if resolvedRoot:FindFirstChildOfClass("Sparkles") == nil then
@@ -311,9 +504,10 @@ local function createTrophyVisualModel(
 		if resolvedRoot:FindFirstChildOfClass("PointLight") == nil then
 			local light = Instance.new("PointLight")
 			light.Color = auraColor
-			light.Brightness = if trophyDef and (trophyDef.rarity == "Mythic" or trophyDef.rarity == "Celestial")
+			light.Brightness = if variantDef.id == "Bathala"
+					or (trophyDef and (trophyDef.rarity == "Mythic" or trophyDef.rarity == "Celestial"))
 				then 2.0
-				elseif isGolden or isGiant then 1.7
+				elseif isSpecialVariant then 1.7
 				else 1.5
 			light.Range = 12 * math.max(scaleMult * variantDef.scale, 0.75)
 			light.Parent = resolvedRoot
@@ -582,6 +776,38 @@ local function applyCosmeticsToCharacter(player: Player, character: Model)
 			attBot:Destroy()
 		end)
 	end
+
+	-- 7. Biome Index Completion Trail (equippedTrailId)
+	if profile.equippedTrailId then
+		local biome = findBiomeByIdOrTrail(profile.equippedTrailId)
+		local trailColor = if biome then biome.trailColor else GameConfig.Colors.SunYellow
+		local attTop = Instance.new("Attachment")
+		attTop.Position = Vector3.new(0, 1.4, 0.65)
+		attTop.Parent = hrp
+
+		local attBot = Instance.new("Attachment")
+		attBot.Position = Vector3.new(0, -1.4, 0.65)
+		attBot.Parent = hrp
+
+		local biomeTrail = Instance.new("Trail")
+		biomeTrail.Name = "BiomeIndexTrail"
+		biomeTrail.Attachment0 = attTop
+		biomeTrail.Attachment1 = attBot
+		biomeTrail.Lifetime = 0.85
+		biomeTrail.LightEmission = 0.9
+		biomeTrail.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, trailColor),
+			ColorSequenceKeypoint.new(0.5, GameConfig.Colors.White),
+			ColorSequenceKeypoint.new(1, trailColor),
+		})
+		biomeTrail.Transparency = NumberSequence.new(0.08, 1)
+		biomeTrail.Parent = cosmetics
+
+		cosmetics.Destroying:Connect(function()
+			attTop:Destroy()
+			attBot:Destroy()
+		end)
+	end
 end
 
 local function positionCharacterAtClaimedLot(player: Player, character: Model)
@@ -639,10 +865,21 @@ local function setupPlayer(player: Player)
 		throwPower = 0,
 		owned = {},
 		equipped = {},
+		ownedGear = {
+			KawayanTirador = true,
+		},
+		equippedGearId = "KawayanTirador",
+		dummyStage = 1,
+		penSlotTier = 1,
+		unlockedTrails = {},
+		equippedTrailId = nil,
+		trophyInstances = {},
+		discoveredTrophies = {},
 		trophies = {},
 		equippedTrophy = nil,
 		unlockedGames = {
 			TumbangPreso = true,
+			OpenRange = true,
 		},
 		gameStats = {
 			TumbangPreso = { level = 1, bestStreak = 0, hits = 0, statValue = 0 },
@@ -931,30 +1168,31 @@ if completeMinigameInst and completeMinigameInst:IsA("RemoteEvent") then
 	end)
 end
 
--- Server-validated Throw Power handler (works seamlessly for both Personal PlotTrainer_1..6 & Plaza TrainingCorner)
+-- Server-validated Throw Power handler (uses DummyStages[profile.dummyStage].gainPerShot + Bahay trainMult)
 TrainPower.OnServerEvent:Connect(function(player: Player, isBonusTap: unknown)
 	local profile = profiles[player]
 	if not profile then
 		return
 	end
 	local now = os.clock()
-	local cfg = GameConfig.ZoneGeometry.TrainingCorner
+	local dummyDef = GameConfig.getDummyStage(profile.dummyStage)
+	local baseGain = if dummyDef then dummyDef.gainPerShot else GameConfig.ZoneGeometry.TrainingCorner.AutoGainPerThrow
 	local stageDef = GameConfig.getBahayStage(profile.houseStage)
 	local trainMult = if stageDef then stageDef.trainMult else 1
 	if isBonusTap == true then
-		if now - profile.lastTrainBonus < 0.75 then
+		if now - profile.lastTrainBonus < 0.55 then
 			return
 		end
 		profile.lastTrainBonus = now
-		local gain = math.max(1, math.floor(cfg.BonusTapGain * trainMult + 0.5))
-		profile.throwPower = math.min(profile.throwPower + gain, 9999)
+		local gain = math.max(1, math.floor(baseGain * 2 * trainMult + 0.5))
+		profile.throwPower = math.min(profile.throwPower + gain, 999999)
 	else
-		if now - profile.lastTrainAuto < 0.85 then
+		if now - profile.lastTrainAuto < 0.65 then
 			return
 		end
 		profile.lastTrainAuto = now
-		local gain = math.max(1, math.floor(cfg.AutoGainPerThrow * trainMult + 0.5))
-		profile.throwPower = math.min(profile.throwPower + gain, 9999)
+		local gain = math.max(1, math.floor(baseGain * trainMult + 0.5))
+		profile.throwPower = math.min(profile.throwPower + gain, 999999)
 	end
 
 	-- Sync training progress into TumbangPreso & OpenRange stat trackers
@@ -973,26 +1211,164 @@ TrainPower.OnServerEvent:Connect(function(player: Player, isBonusTap: unknown)
 	pushSync(player)
 end)
 
--- Simultaneous Multi-Player Open Fiesta Range server validation (per-player 0.28s cooldown, zero lockouts)
-local RANGE_HIT_COOLDOWN = 0.28
-RangeHit.OnServerEvent:Connect(function(player: Player, targetPart: unknown, _reportedDist: unknown)
-	local profile = profiles[player]
-	if not profile then
-		return
+local function recordDiscoveredAndCheckTrail(profile: PlayerProfile, trophyId: string, fallbackBiome: GameConfig.BiomeDef?): (GameConfig.BiomeDef?, string?)
+	profile.discoveredTrophies[trophyId] = true
+	local trophyDef = GameConfig.getTrophy(trophyId)
+	local biome: GameConfig.BiomeDef? = if trophyDef and trophyDef.biomeId then GameConfig.getBiome(trophyDef.biomeId) else nil
+	if not biome then
+		biome = fallbackBiome
+	end
+	local newlyUnlockedTrail: string? = nil
+	if biome and biome.trailId and not profile.unlockedTrails[biome.trailId] then
+		local allFound = true
+		for _, tid in ipairs(biome.trophyIds) do
+			if not profile.discoveredTrophies[tid] then
+				allFound = false
+				break
+			end
+		end
+		if allFound then
+			profile.unlockedTrails[biome.trailId] = true
+			newlyUnlockedTrail = biome.trailId
+		end
+	end
+	return biome, newlyUnlockedTrail
+end
+
+local function grantTrophyInstance(
+	profile: PlayerProfile,
+	trophyId: string,
+	sizeTierId: string,
+	variantId: string?
+): TrophyInstance
+	local vId = variantId or "Normal"
+	local phpPerSec = GameConfig.computeTrophyRatePerSec(trophyId, sizeTierId, vId, 1)
+	trophyUidCounter += 1
+	local uid = "tr_" .. tostring(trophyUidCounter)
+	local inst: TrophyInstance = {
+		uid = uid,
+		trophyId = trophyId,
+		variantId = vId,
+		sizeTier = sizeTierId,
+		phpPerSec = phpPerSec,
+		equippedSlot = nil,
+	}
+	table.insert(profile.trophyInstances, inst)
+
+	-- Keep legacy profile.trophies map in sync for set bonuses & compatibility
+	local existing = profile.trophies[trophyId]
+	if existing then
+		existing.count += 1
+		existing.level = math.min(existing.level + 1, 10)
+	else
+		profile.trophies[trophyId] = {
+			level = 1,
+			bestVariant = vId,
+			count = 1,
+		}
 	end
 
-	if not profile.unlockedGames["OpenRange"] then
-		UnlockGame:FireClient(player, {
-			ok = false,
-			locked = true,
-			gameId = "OpenRange",
-			message = "Unlock OPEN FIESTA RANGE in GAMES first!",
-		})
-		RangeHit:FireClient(player, {
-			ok = false,
-			locked = true,
-			message = "OPEN RANGE LOCKED! UNLOCK IN GAMES",
-		})
+	-- Auto-equip into an open pen slot if available
+	local freeSlot = findFreePenSlot(profile)
+	if freeSlot then
+		inst.equippedSlot = freeSlot
+		spawnPenTrophy(profile, freeSlot, inst)
+	end
+
+	return inst
+end
+
+local function rollSizeTierWithLuck(totalLuck: number, stageLuckBonus: number): GameConfig.SizeTierDef
+	local luckMult = math.max(1, totalLuck) * (1 + math.max(0, stageLuckBonus))
+	local checkOrder = { "Colossal", "Gigantic", "Massive", "Huge", "Large", "Big" }
+	for _, tierId in ipairs(checkOrder) do
+		local tierDef = GameConfig.getSizeTier(tierId)
+		if tierDef and tierDef.id == tierId and tierDef.oddsDenom > 0 then
+			local cap = if tierId == "Big" or tierId == "Large" then 0.58 else 0.45
+			local chance = math.min(cap, luckMult / tierDef.oddsDenom)
+			if math.random() < chance then
+				return tierDef
+			end
+		end
+	end
+	return GameConfig.getSizeTier("Normal")
+end
+
+local function rollVariantWithLuck(totalLuck: number, stageLuckBonus: number): GameConfig.TrophyVariantDef
+	local luckBoost = math.sqrt(math.max(1, totalLuck)) * (1 + math.max(0, stageLuckBonus))
+	local variantChecks: { { id: string, baseDenom: number, cap: number } } = {
+		{ id = "Bathala", baseDenom = 1200, cap = 0.25 },
+		{ id = "Crystal", baseDenom = 260, cap = 0.35 },
+		{ id = "Golden", baseDenom = 48, cap = 0.45 },
+		{ id = "Silver", baseDenom = 14, cap = 0.55 },
+	}
+	for _, entry in ipairs(variantChecks) do
+		local vDef = GameConfig.getTrophyVariant(entry.id)
+		if vDef and vDef.id == entry.id then
+			local chance = math.min(entry.cap, luckBoost / entry.baseDenom)
+			if math.random() < chance then
+				return vDef
+			end
+		end
+	end
+	return GameConfig.getTrophyVariant("Normal")
+end
+
+local RARITY_BASE_WEIGHTS: { [string]: number } = {
+	Common = 100,
+	Uncommon = 70,
+	Rare = 45,
+	Epic = 24,
+	Legendary = 12,
+	Mythic = 5,
+	Celestial = 2,
+}
+
+local function pickBiomeTrophyWithLuck(biome: GameConfig.BiomeDef, totalLuck: number): string
+	local ids = biome.trophyIds
+	if #ids == 0 then
+		return "BambooSipa"
+	end
+	local luckLog = math.log10(math.max(1, totalLuck) + 1)
+	local totalW = 0
+	local weights: { number } = {}
+	for i, tid in ipairs(ids) do
+		local tDef = GameConfig.getTrophy(tid)
+		local rarity = if tDef then tDef.rarity else "Common"
+		local w = RARITY_BASE_WEIGHTS[rarity] or 50
+		if rarity == "Rare" then
+			w *= (1 + luckLog * 0.4)
+		elseif rarity == "Epic" then
+			w *= (1 + luckLog * 0.9)
+		elseif rarity == "Legendary" then
+			w *= (1 + luckLog * 1.6)
+		elseif rarity == "Mythic" then
+			w *= (1 + luckLog * 2.5)
+		elseif rarity == "Celestial" then
+			w *= (1 + luckLog * 3.5)
+		end
+		weights[i] = w
+		totalW += w
+	end
+	if totalW <= 0 then
+		return ids[math.random(1, #ids)]
+	end
+	local roll = math.random() * totalW
+	local acc = 0
+	for i, tid in ipairs(ids) do
+		acc += weights[i]
+		if roll <= acc then
+			return tid
+		end
+	end
+	return ids[#ids]
+end
+
+-- Simultaneous Multi-Player Fiesta Range Shot + 5-Die Multiplicative Luck + 7-Tier Size & Variant Roll
+local RANGE_HIT_COOLDOWN = 0.28
+RangeHit.OnServerEvent:Connect(function(player: Player, rawDistOrPart: unknown, rawTargetTrophyId: unknown)
+	local profile = profiles[player]
+	if not profile then
 		return
 	end
 
@@ -1002,79 +1378,141 @@ RangeHit.OnServerEvent:Connect(function(player: Player, targetPart: unknown, _re
 		return
 	end
 
-	if typeof(targetPart) ~= "Instance" or not targetPart:IsA("BasePart") then
+	local distStuds: number
+	local targetTrophyId: string? = if typeof(rawTargetTrophyId) == "string" and rawTargetTrophyId ~= "" then rawTargetTrophyId else nil
+	local targetPos: Vector3? = nil
+
+	if typeof(rawDistOrPart) == "number" then
+		if rawDistOrPart ~= rawDistOrPart or rawDistOrPart < 0 or rawDistOrPart == math.huge then
+			return
+		end
+		distStuds = rawDistOrPart
+	elseif typeof(rawDistOrPart) == "Instance" and rawDistOrPart:IsA("BasePart") then
+		distStuds = math.abs(rawDistOrPart.Position.Z - GameConfig.OpenRange.FiringLineZ)
+		targetPos = rawDistOrPart.Position
+		local attrTid = rawDistOrPart:GetAttribute("TrophyId")
+		if typeof(attrTid) == "string" and attrTid ~= "" then
+			targetTrophyId = attrTid
+		end
+	else
 		return
 	end
 
-	local world = Workspace:FindFirstChild("BarangayWorld")
-	local openRange = if world then world:FindFirstChild("OpenFiestaRange") else nil
-	if not openRange or not targetPart:IsDescendantOf(openRange) then
-		return
-	end
-	if targetPart:GetAttribute("RangeTarget") ~= true then
-		return
-	end
-
-	profile.lastRangeHit = now
-
-	local targetDist = math.abs(targetPart.Position.Z - GameConfig.OpenRange.FiringLineZ)
-	local stageDef = GameConfig.getBahayStage(profile.houseStage)
-	local bonusRange = if stageDef then stageDef.bonusRange else 0
-	local maxRange = GameConfig.getMaxRangeStuds(profile.throwPower, bonusRange)
-
-	if targetDist > maxRange then
+	local maxRangeStuds = GameConfig.getMaxRangeStuds(profile.throwPower, getEffectiveBonusRange(profile))
+	if distStuds > maxRangeStuds + 6 then
 		profile.rangeStreak = 0
 		RangeHit:FireClient(player, {
 			ok = false,
 			outOfRange = true,
-			targetPos = targetPart.Position,
-			maxRange = maxRange,
-			targetDist = math.floor(targetDist),
+			targetPos = targetPos,
+			maxRange = maxRangeStuds,
+			targetDist = math.floor(distStuds + 0.5),
 			message = "OUT OF RANGE! TRAIN MORE POWER",
 		})
 		return
 	end
 
+	profile.lastRangeHit = now
 	if now - prevHitTime <= 5 then
 		profile.rangeStreak = math.min(profile.rangeStreak + 1, 10)
 	else
 		profile.rangeStreak = 1
 	end
 
-	local zone = GameConfig.getRangeZone(targetDist)
-	local rawPhp: number = zone.phpReward
-
-	local luckBonus = if stageDef then stageDef.luckBonus else 0
-	local effectiveStreak = profile.rangeStreak + math.floor(luckBonus * 20 + 0.5)
-	local bonusRarity = GameConfig.rollBonusRarity(effectiveStreak)
-	if not bonusRarity and luckBonus > 0 and math.random() < luckBonus then
-		bonusRarity = GameConfig.Rarities.Rare
+	-- 1. Roll up to 5 Luck Dice from equipped gear and MULTIPLY them together (d1 * d2 * ...)
+	local gear = getEquippedGear(profile)
+	local diceResults: { { tier: string, mult: number } } = {}
+	local totalLuck = 1
+	if gear and #gear.diceSlots > 0 then
+		local dieCount = math.min(5, #gear.diceSlots)
+		for i = 1, dieCount do
+			local dieTier = gear.diceSlots[i]
+			local dieDef = (GameConfig.DiceMults :: { [string]: { minMult: number, maxMult: number } })[dieTier]
+			local minM = if dieDef then math.max(1, dieDef.minMult) else 1
+			local maxM = if dieDef then math.max(minM, dieDef.maxMult) else 2
+			local rolled = math.random(minM, maxM)
+			table.insert(diceResults, { tier = dieTier, mult = rolled })
+			totalLuck *= rolled
+		end
+	else
+		local rolled = math.random(1, 2)
+		table.insert(diceResults, { tier = "Wood", mult = rolled })
+		totalLuck = rolled
 	end
-	local bonusRarityLabel: string? = nil
-	if bonusRarity then
-		rawPhp = rawPhp * bonusRarity.multiplier
-		bonusRarityLabel = bonusRarity.label
+	totalLuck = math.max(1, totalLuck)
+
+	-- 2. Roll 7-tier SizeTier + 5-tier Variant boosted by multiplicative totalLuck + Bahay stage luck bonus
+	local stageDef = GameConfig.getBahayStage(profile.houseStage)
+	local stageLuckBonus = if stageDef then stageDef.luckBonus else 0
+	local sizeTier = rollSizeTierWithLuck(totalLuck, stageLuckBonus)
+	local variantDef = rollVariantWithLuck(totalLuck, stageLuckBonus)
+
+	-- 3. Resolve biome & folklore trophyId (prefer valid targetTrophyId in biome or reachable biomes; otherwise luck-weighted roll)
+	local biome = GameConfig.getBiomeForDist(distStuds)
+	local chosenTrophyId: string? = nil
+	if targetTrophyId then
+		local candidateDef = GameConfig.getTrophy(targetTrophyId)
+		if candidateDef then
+			local candidateBiome = if candidateDef.biomeId then GameConfig.getBiome(candidateDef.biomeId) else nil
+			if candidateBiome and (candidateBiome.id == biome.id or candidateBiome.minDist <= maxRangeStuds + 6) then
+				chosenTrophyId = targetTrophyId
+			end
+		end
+	end
+	if not chosenTrophyId then
+		chosenTrophyId = pickBiomeTrophyWithLuck(biome, totalLuck)
 	end
 
-	local tierMult = recordGameProgress(player, profile, "OpenRange", now, prevHitTime, targetDist)
-	rawPhp = rawPhp * tierMult
+	local finalTrophyId = chosenTrophyId :: string
+	local trophyDef = GameConfig.getTrophy(finalTrophyId) or GameConfig.Trophies.BambooSipa
+	local inst = grantTrophyInstance(profile, trophyDef.id, sizeTier.id, variantDef.id)
+	local resolvedBiome, unlockedTrailId = recordDiscoveredAndCheckTrail(profile, trophyDef.id, biome)
+	local finalBiome = resolvedBiome or biome
 
-	if profile.owned["GoldenTsinelas"] then
-		rawPhp = rawPhp * 1.15
-	end
-
-	local finalPhp = math.max(1, math.floor(rawPhp + 0.5))
-	profile.baryaValue.Value += finalPhp
+	recordGameProgress(player, profile, "OpenRange", now, prevHitTime, distStuds)
 	pushSync(player)
 
 	RangeHit:FireClient(player, {
 		ok = true,
 		outOfRange = false,
-		targetPos = targetPart.Position,
-		amount = finalPhp,
-		zoneName = zone.name,
-		rarity = bonusRarityLabel,
+		targetPos = targetPos,
+		targetDist = math.floor(distStuds + 0.5),
+		diceResults = diceResults,
+		totalLuck = totalLuck,
+		sizeTier = sizeTier.id,
+		sizeLabel = sizeTier.label,
+		oddsText = sizeTier.oddsText,
+		variantId = variantDef.id,
+		variantLabel = variantDef.label,
+		trophyId = trophyDef.id,
+		trophyName = trophyDef.name,
+		rarity = trophyDef.rarity,
+		phpPerSec = inst.phpPerSec,
+		uid = inst.uid,
+		equippedSlot = inst.equippedSlot,
+		biomeId = finalBiome.id,
+		biomeName = finalBiome.name,
+		unlockedTrailId = unlockedTrailId,
 	})
+
+	if
+		(
+			trophyDef.rarity == "Mythic"
+			or trophyDef.rarity == "Celestial"
+			or sizeTier.id == "Massive"
+			or sizeTier.id == "Gigantic"
+			or sizeTier.id == "Colossal"
+			or variantDef.id == "Bathala"
+		) and (now - profile.lastAnnouncement >= 6)
+	then
+		profile.lastAnnouncement = now
+		MythicAnnouncement:FireAllClients({
+			playerName = player.DisplayName,
+			trophyName = trophyDef.name,
+			rarity = trophyDef.rarity,
+			variantLabel = sizeTier.label,
+		})
+	end
 end)
 
 -- Server-validated Barya payout handler
@@ -1261,8 +1699,11 @@ end
 
 local VARIANT_RANK: { [string]: number } = {
 	Normal = 1,
-	Golden = 2,
-	Giant = 3,
+	Silver = 2,
+	Golden = 3,
+	Crystal = 4,
+	Giant = 4,
+	Bathala = 5,
 }
 
 OpenPalayok.OnServerEvent:Connect(function(player: Player, rawCrateId: unknown)
@@ -1322,7 +1763,10 @@ OpenPalayok.OnServerEvent:Connect(function(player: Player, rawCrateId: unknown)
 		}
 	end
 
-	local ratePerMin = GameConfig.computeTrophyRate(trophyDef.id, variantDef.id, newLevel)
+	local gachaSizeTier = if variantDef.id == "Giant" then "Large" elseif variantDef.id == "Golden" then "Big" else "Normal"
+	local inst = grantTrophyInstance(profile, trophyDef.id, gachaSizeTier, variantDef.id)
+	recordDiscoveredAndCheckTrail(profile, trophyDef.id, nil)
+	local ratePerMin = inst.phpPerSec * 60
 	pushSync(player)
 
 	OpenPalayok:FireClient(player, {
@@ -1334,7 +1778,9 @@ OpenPalayok.OnServerEvent:Connect(function(player: Player, rawCrateId: unknown)
 		variantId = variantDef.id,
 		variantLabel = variantDef.label,
 		variantMultiplier = variantDef.multiplier,
+		phpPerSec = inst.phpPerSec,
 		phpPerMin = ratePerMin,
+		uid = inst.uid,
 		isDuplicate = isDuplicate,
 		newLevel = newLevel,
 		bonusPhp = bonusPhp,
@@ -1574,7 +2020,7 @@ local function buildBahayStageGeometry(houseModel: Model, lotCF: CFrame, stage: 
 
 	local C = GameConfig.Colors
 	-- House sits in the rear half of the 76x84 lot (+Z is toward back fence at +42, -Z faces Fiesta Boulevard at -42)
-	-- Leaves a wide-open front courtyard (Z = -42..+8) for LotPedestal_1..8, UpgradePad, CollectPad, and PlotTrainer
+	-- Leaves a wide-open front grass pen (Z = -34..+4) for roaming folklore companions, UpgradePad, and PlotTrainer
 	local baseCF = lotCF * CFrame.new(0, 0.25, 22)
 
 	if effectiveStage == 1 then
@@ -2051,157 +2497,11 @@ local function updateLotSign(lotFolder: Folder, lotDef: GameConfig.ResidentialLo
 	end
 end
 
-local function formatPedestalTrophyLine(trophyId: string, variantId: string, level: number): string
-	local trophyDef = GameConfig.getTrophy(trophyId)
-	local baseName = if trophyDef then trophyDef.name else trophyId
-	local prefix = if variantId == "Golden" then "Golden " elseif variantId == "Giant" then "Giant " else ""
-	if prefix ~= "" and string.sub(baseName, 1, #prefix) == prefix then
-		prefix = ""
-	end
-	return string.format("%s%s ★%d", prefix, baseName, level)
-end
-
-local function updateLotPedestalPlaque(
-	ped: Instance,
-	slotIdx: number,
-	isUnlocked: boolean,
-	entry: PlacedPedestalEntry?
-)
-	local pedBase = ped:FindFirstChild("PedestalBase")
-	if not pedBase or not pedBase:IsA("BasePart") then
-		return
-	end
-
-	-- Hide legacy protruding PedestalNameplate so the PedestalBase front SurfaceGui plaque is completely unobstructed
-	local legacyPlate = ped:FindFirstChild("PedestalNameplate")
-	if legacyPlate and legacyPlate:IsA("BasePart") then
-		legacyPlate.Transparency = 1
-		legacyPlate.CanCollide = false
-		local oldGui = legacyPlate:FindFirstChild("PedestalGui")
-		if oldGui and oldGui:IsA("SurfaceGui") then
-			oldGui.Enabled = false
-		end
-	end
-
-	local plaqueGuiInst = pedBase:FindFirstChild("PedestalPlaqueGui")
-	local plaqueGui: SurfaceGui
-	if plaqueGuiInst and plaqueGuiInst:IsA("SurfaceGui") then
-		plaqueGui = plaqueGuiInst
-	else
-		if plaqueGuiInst then
-			plaqueGuiInst:Destroy()
-		end
-		plaqueGui = Instance.new("SurfaceGui")
-		plaqueGui.Name = "PedestalPlaqueGui"
-		plaqueGui.Face = Enum.NormalId.Front
-		plaqueGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		plaqueGui.PixelsPerStud = 48
-		plaqueGui.LightInfluence = 0
-		plaqueGui.Parent = pedBase
-	end
-	plaqueGui.Face = Enum.NormalId.Front
-	plaqueGui.Enabled = true
-
-	local frameInst = plaqueGui:FindFirstChild("PlaqueFrame")
-	local frame: Frame
-	if frameInst and frameInst:IsA("Frame") then
-		frame = frameInst
-	else
-		plaqueGui:ClearAllChildren()
-		frame = Instance.new("Frame")
-		frame.Name = "PlaqueFrame"
-		frame.Size = UDim2.fromScale(1, 1)
-		frame.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
-		frame.BorderSizePixel = 0
-		frame.Parent = plaqueGui
-
-		local stroke = Instance.new("UIStroke")
-		stroke.Name = "PlaqueStroke"
-		stroke.Thickness = 3
-		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		stroke.Color = GameConfig.Colors.SunYellow
-		stroke.Parent = frame
-
-		local line1 = Instance.new("TextLabel")
-		line1.Name = "Line1"
-		line1.BackgroundTransparency = 1
-		line1.Size = UDim2.new(1, -12, 0.52, 0)
-		line1.Position = UDim2.new(0, 6, 0.04, 0)
-		line1.Font = Enum.Font.FredokaOne
-		line1.TextScaled = true
-		line1.TextColor3 = GameConfig.Colors.White
-		line1.Text = ""
-		line1.Parent = frame
-
-		local line2 = Instance.new("TextLabel")
-		line2.Name = "Line2"
-		line2.BackgroundTransparency = 1
-		line2.Size = UDim2.new(1, -12, 0.40, 0)
-		line2.Position = UDim2.new(0, 6, 0.56, 0)
-		line2.Font = Enum.Font.SourceSansBold
-		line2.TextScaled = true
-		line2.TextColor3 = GameConfig.Colors.SunYellow
-		line2.Text = ""
-		line2.Parent = frame
-	end
-
-	local stroke = frame:FindFirstChild("PlaqueStroke")
-	local line1 = frame:FindFirstChild("Line1")
-	local line2 = frame:FindFirstChild("Line2")
-
-	if not isUnlocked then
-		frame.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
-		frame.BackgroundTransparency = 0.22
-		if stroke and stroke:IsA("UIStroke") then
-			stroke.Color = Color3.fromRGB(130, 138, 156)
-		end
-		if line1 and line1:IsA("TextLabel") then
-			line1.Text = "LOCKED"
-			line1.TextColor3 = Color3.fromRGB(190, 198, 214)
-		end
-		if line2 and line2:IsA("TextLabel") then
-			line2.Text = "Upgrade Bahay"
-			line2.TextColor3 = Color3.fromRGB(245, 158, 11)
-		end
-	elseif entry then
-		local trophyDef = GameConfig.getTrophy(entry.trophyId)
-		local rarityDef = if trophyDef then GameConfig.Rarities[trophyDef.rarity] else nil
-		local accentColor = if rarityDef then rarityDef.color else GameConfig.Colors.SunYellow
-		frame.BackgroundColor3 = Color3.fromRGB(20, 24, 36)
-		frame.BackgroundTransparency = 0.06
-		if stroke and stroke:IsA("UIStroke") then
-			stroke.Color = accentColor
-		end
-		if line1 and line1:IsA("TextLabel") then
-			line1.Text = formatPedestalTrophyLine(entry.trophyId, entry.variantId, entry.level)
-			line1.TextColor3 = GameConfig.Colors.White
-		end
-		if line2 and line2:IsA("TextLabel") then
-			line2.Text = "+" .. GameConfig.formatPhp(entry.ratePerMin) .. "/min"
-			line2.TextColor3 = GameConfig.Colors.SunYellow
-		end
-	else
-		frame.BackgroundColor3 = Color3.fromRGB(26, 34, 54)
-		frame.BackgroundTransparency = 0.10
-		if stroke and stroke:IsA("UIStroke") then
-			stroke.Color = GameConfig.Colors.SunYellow
-		end
-		if line1 and line1:IsA("TextLabel") then
-			line1.Text = string.format("SLOT %d", slotIdx)
-			line1.TextColor3 = GameConfig.Colors.SunYellow
-		end
-		if line2 and line2:IsA("TextLabel") then
-			line2.Text = "Place Trophy"
-			line2.TextColor3 = GameConfig.Colors.White
-		end
-	end
-end
-
 local function applyLotVisualState(
 	lotIndex: number,
 	stage: number,
 	ownerName: string?,
-	ratePerMin: number?,
+	ratePerSec: number?,
 	forceRebuildHouse: boolean,
 	playPopTween: boolean
 )
@@ -2217,14 +2517,14 @@ local function applyLotVisualState(
 	local resolvedOwnerName = if ownerName and ownerName ~= "" then ownerName else nil
 	local hasOwner = resolvedOwnerName ~= nil
 	local storedPhp = if hasOwner and profile then math.floor(profile.lotStoredPhp) else 0
-	local phpPerMin = if ratePerMin ~= nil
-		then math.max(0, math.floor(ratePerMin + 0.5))
-		elseif hasOwner and profile then computeLotPhpPerMin(profile)
+	local phpPerSec = if ratePerSec ~= nil
+		then math.max(0, math.floor(ratePerSec + 0.5))
+		elseif hasOwner and profile then computeLotPhpPerSec(profile)
 		else 0
+	local phpPerMin = phpPerSec * 60
 
 	local stageDef = GameConfig.getBahayStage(effectiveStage)
 	local nextStage = GameConfig.getBahayStage(effectiveStage + 1)
-	local unlockedSlots = if stageDef then stageDef.pedestalSlots else 2
 
 	-- Guarantee HouseModel is parented directly inside Lot_<lotIndex> and always populated
 	local houseModel = ensureHouseModel(lotFolder)
@@ -2248,32 +2548,93 @@ local function applyLotVisualState(
 	lotFolder:SetAttribute("OwnerName", resolvedOwnerName or "")
 	lotFolder:SetAttribute("HouseStage", effectiveStage)
 	lotFolder:SetAttribute("StoredPhp", storedPhp)
+	lotFolder:SetAttribute("PhpPerSec", phpPerSec)
 	lotFolder:SetAttribute("PhpPerMin", phpPerMin)
 
-	-- 1. Floating Avatar Portrait Pillar (AvatarBustStand)
+	-- 1. Floating Avatar Portrait Pillar (AvatarBustStand) + Circular GateOverheadSign Medallion
 	updateLotSign(lotFolder, lotDef, if hasOwner then owner else nil)
-
-	-- 2. Yard Trophy Pedestals (LotPedestal_1..8) with clean front SurfaceGui plaque (no floating BillboardGui)
-	for slotIdx = 1, 8 do
-		local ped = lotFolder:FindFirstChild("LotPedestal_" .. tostring(slotIdx))
-		if ped then
-			local isUnlocked = slotIdx <= unlockedSlots
-			ped:SetAttribute("Unlocked", isUnlocked)
-			local pedBase = ped:FindFirstChild("PedestalBase")
-			local pedRim = ped:FindFirstChild("PedestalRim")
-			if pedBase and pedBase:IsA("BasePart") then
-				pedBase.Transparency = if isUnlocked then 0 else 0.72
-				pedBase.CanCollide = isUnlocked
+	local gateSign = lotFolder:FindFirstChild("GateOverheadSign")
+	if gateSign then
+		local gateAvatar = gateSign:FindFirstChild("AvatarImage", true)
+		local gateOwnerLbl = gateSign:FindFirstChild("OwnerLabel", true)
+		local gateRateLbl = gateSign:FindFirstChild("RateLabel", true)
+		if hasOwner and owner then
+			if gateAvatar and gateAvatar:IsA("ImageLabel") then
+				gateAvatar.Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", owner.UserId)
+				gateAvatar.Visible = true
 			end
-			if pedRim and pedRim:IsA("BasePart") then
-				pedRim.Transparency = if isUnlocked then 0 else 0.80
+			if gateOwnerLbl and gateOwnerLbl:IsA("TextLabel") then
+				gateOwnerLbl.Text = owner.DisplayName
+				gateOwnerLbl.Visible = false
 			end
-			local entry = if hasOwner and profile then profile.lotTrophies[slotIdx] else nil
-			updateLotPedestalPlaque(ped, slotIdx, isUnlocked, entry)
+			if gateRateLbl and gateRateLbl:IsA("TextLabel") then
+				gateRateLbl.Text = GameConfig.formatPhpPerSec(phpPerSec)
+			end
+		else
+			if gateAvatar and gateAvatar:IsA("ImageLabel") then
+				gateAvatar.Image = ""
+				gateAvatar.Visible = false
+			end
+			if gateOwnerLbl and gateOwnerLbl:IsA("TextLabel") then
+				gateOwnerLbl.Text = lotDef.label
+				gateOwnerLbl.Visible = true
+			end
+			if gateRateLbl and gateRateLbl:IsA("TextLabel") then
+				gateRateLbl.Text = "Php 0/s"
+			end
 		end
 	end
 
-	-- 3. UpgradePad (amber when unaffordable, neon green when affordable, sky blue at max stage)
+	-- 1B. Twin Wooden Front Boards (DummyUpgradeBoard & PenSlotsBoard)
+	local dummyBoard = lotFolder:FindFirstChild("DummyUpgradeBoard")
+	if dummyBoard then
+		local titleLbl = dummyBoard:FindFirstChild("TitleLabel", true)
+		local costLbl = dummyBoard:FindFirstChild("CostLabel", true)
+		local curDummyStage = if hasOwner and profile then profile.dummyStage else 1
+		local nextDummy = GameConfig.getDummyStage(curDummyStage + 1)
+		if nextDummy then
+			if titleLbl and titleLbl:IsA("TextLabel") then
+				titleLbl.Text = string.format("DUMMY UPGRADE > %s", string.upper(nextDummy.name))
+			end
+			if costLbl and costLbl:IsA("TextLabel") then
+				costLbl.Text = GameConfig.formatPhp(nextDummy.cost)
+			end
+		else
+			if titleLbl and titleLbl:IsA("TextLabel") then
+				titleLbl.Text = "MAX DUMMY TIER!"
+			end
+			if costLbl and costLbl:IsA("TextLabel") then
+				costLbl.Text = "MAXED"
+			end
+		end
+	end
+
+	local penBoard = lotFolder:FindFirstChild("PenSlotsBoard")
+	if penBoard then
+		local titleLbl = penBoard:FindFirstChild("TitleLabel", true)
+		local costLbl = penBoard:FindFirstChild("CostLabel", true)
+		local curPenTier = if hasOwner and profile then profile.penSlotTier else 1
+		local curTierDef = GameConfig.getPenSlotTier(curPenTier)
+		local nextPenTier = GameConfig.getPenSlotTier(curPenTier + 1)
+		local curSlots = if curTierDef then curTierDef.slots else 4
+		if nextPenTier then
+			if titleLbl and titleLbl:IsA("TextLabel") then
+				titleLbl.Text = string.format("%d > %d SLOTS", curSlots, nextPenTier.slots)
+			end
+			if costLbl and costLbl:IsA("TextLabel") then
+				costLbl.Text = GameConfig.formatPhp(nextPenTier.cost)
+			end
+		else
+			if titleLbl and titleLbl:IsA("TextLabel") then
+				titleLbl.Text = string.format("%d SLOTS (MAX)", curSlots)
+			end
+			if costLbl and costLbl:IsA("TextLabel") then
+				costLbl.Text = "MAXED"
+			end
+		end
+	end
+
+	-- 2. UpgradePad (amber when unaffordable, neon green when affordable, sky blue at max stage)
 	local upgradePad = lotFolder:FindFirstChild("UpgradePad")
 	if upgradePad and upgradePad:IsA("BasePart") then
 		local upGui = upgradePad:FindFirstChild("UpgradePadGui")
@@ -2327,7 +2688,7 @@ local function applyLotVisualState(
 				titleLbl.Text = "MAX STAGE: FIESTA MANSION!"
 			end
 			if perkLblInst and perkLblInst:IsA("TextLabel") then
-				perkLblInst.Text = if stageDef then stageDef.perkLabel else "8 Pedestals · +65% Php & +10% Luck"
+				perkLblInst.Text = if stageDef then stageDef.perkLabel else "+65% Php & +10% Luck"
 			end
 			if barFill and barFill:IsA("Frame") then
 				barFill.Size = UDim2.fromScale(1, 1)
@@ -2342,40 +2703,330 @@ local function applyLotVisualState(
 					else "UPGRADE BAHAY — Php 400"
 			end
 			if perkLblInst and perkLblInst:IsA("TextLabel") then
-				perkLblInst.Text = if stage2 then stage2.perkLabel else "4 Pedestals · +15% AFK Php & Train"
+				perkLblInst.Text = if stage2 then stage2.perkLabel else "+15% Passive Php & Train"
 			end
 			if barFill and barFill:IsA("Frame") then
 				barFill.Size = UDim2.fromScale(0, 1)
 			end
 		end
 	end
+end
 
-	-- 4. CollectPad readout
-	local collectPad = lotFolder:FindFirstChild("CollectPad")
-	if collectPad and collectPad:IsA("BasePart") then
-		local colGui = collectPad:FindFirstChild("CollectPadGui")
-		local colFrame = if colGui then colGui:FindFirstChildOfClass("Frame") else nil
-		local titleLbl = if colFrame then colFrame:FindFirstChild("TitleLabel") else nil
-		local subLbl = if colFrame then colFrame:FindFirstChild("SubLabel") else nil
-		if titleLbl and titleLbl:IsA("TextLabel") then
-			titleLbl.Text = "COLLECT " .. GameConfig.formatPhp(storedPhp)
-		end
-		if subLbl and subLbl:IsA("TextLabel") then
-			local maxCap = phpPerMin * GameConfig.LotStorageMaxMinutes
-			subLbl.Text = "GATE CHEST · MAX " .. GameConfig.formatPhp(maxCap)
-		end
-		collectPad.Color = if storedPhp > 0 then GameConfig.Colors.LeafGreen else GameConfig.Colors.SunYellow
+-- ============================================================================
+-- FENCED PEN SIZE-SCALED TROPHY SPAWNING & DUMMY VISUAL UPGRADES
+-- ============================================================================
+local DUMMY_VISUAL_STYLES: { [number]: { color: Color3, accent: Color3, material: Enum.Material, scale: number } } = {
+	[1] = { color = GameConfig.Colors.Bamboo, accent = GameConfig.Colors.WarmWood, material = Enum.Material.Wood, scale = 1.0 },
+	[2] = { color = Color3.fromRGB(194, 96, 46), accent = GameConfig.Colors.SunYellow, material = Enum.Material.Sandstone, scale = 1.06 },
+	[3] = { color = Color3.fromRGB(116, 76, 42), accent = GameConfig.Colors.LeafGreen, material = Enum.Material.WoodPlanks, scale = 1.12 },
+	[4] = { color = Color3.fromRGB(168, 162, 152), accent = GameConfig.Colors.SkyBlue, material = Enum.Material.Cobblestone, scale = 1.18 },
+	[5] = { color = GameConfig.Colors.SunYellow, accent = GameConfig.Colors.FiestaRed, material = Enum.Material.Metal, scale = 1.25 },
+	[6] = { color = GameConfig.Rarities.Mythic.color, accent = GameConfig.Rarities.Celestial.color, material = Enum.Material.Neon, scale = 1.32 },
+}
+
+rebuildLotDummyModel = function(lotId: number, dummyStage: number)
+	local lotFolder = getLotFolder(lotId)
+	if not lotFolder then
+		return
 	end
+	local dummyModel = lotFolder:FindFirstChild("LotDummyModel")
+	if not dummyModel then
+		return
+	end
+	local clampedStage = math.clamp(math.floor(dummyStage), 1, 6)
+	local style = DUMMY_VISUAL_STYLES[clampedStage] or DUMMY_VISUAL_STYLES[1]
+	dummyModel:SetAttribute("DummyStage", clampedStage)
+
+	for _, desc in ipairs(dummyModel:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			local baseSizeAttr = desc:GetAttribute("BaseSize")
+			if typeof(baseSizeAttr) ~= "Vector3" then
+				desc:SetAttribute("BaseSize", desc.Size)
+				baseSizeAttr = desc.Size
+			end
+			local baseSize = baseSizeAttr :: Vector3
+			desc.Size = baseSize * style.scale
+
+			local lowerName = string.lower(desc.Name)
+			if string.find(lowerName, "bull", 1, true) or string.find(lowerName, "ring", 1, true) or string.find(lowerName, "accent", 1, true) then
+				desc.Color = style.accent
+				desc.Material = Enum.Material.Neon
+			else
+				desc.Color = style.color
+				desc.Material = style.material
+			end
+		end
+	end
+end
+
+clearPenSlot = function(lotId: number, slotIdx: number)
+	animatedPenTrophies[tostring(lotId) .. "_" .. tostring(slotIdx)] = nil
+	local lotFolder = getLotFolder(lotId)
+	if not lotFolder then
+		return
+	end
+	local penTrophies = lotFolder:FindFirstChild("PenTrophies")
+	if not penTrophies then
+		return
+	end
+	local oldSlot = penTrophies:FindFirstChild("PenSlot_" .. tostring(slotIdx))
+	if oldSlot then
+		oldSlot:Destroy()
+	end
+end
+
+local function resolvePenBounds(
+	lotFolder: Folder,
+	lotDef: GameConfig.ResidentialLotDef
+): (CFrame, number, number, number, number, number)
+	local lotCF = CFrame.lookAt(lotDef.originPos, lotDef.lookAtPos)
+	local penAreaInst = lotFolder:FindFirstChild("PenArea")
+	local penArea = if penAreaInst and penAreaInst:IsA("BasePart") then penAreaInst else nil
+
+	local function readNumAttr(name: string): number?
+		if penArea then
+			local v = penArea:GetAttribute(name)
+			if typeof(v) == "number" and v == v then
+				return v
+			end
+		end
+		local lv = lotFolder:GetAttribute(name)
+		if typeof(lv) == "number" and lv == lv then
+			return lv
+		end
+		return nil
+	end
+
+	local minX = readNumAttr("PenMinLocalX")
+	local maxX = readNumAttr("PenMaxLocalX")
+	local minZ = readNumAttr("PenMinLocalZ")
+	local maxZ = readNumAttr("PenMaxLocalZ")
+	local groundY = if penArea then (penArea.Position.Y + (penArea.Size.Y * 0.5)) else (lotDef.originPos.Y + 0.4)
+
+	if minX and maxX and minZ and maxZ and maxX > minX and maxZ > minZ then
+		-- Support both lotCF-local bounds (Z centered ~ -15) and PenArea-local bounds (Z centered ~ 0)
+		local midZ = (minZ + maxZ) * 0.5
+		if penArea and math.abs(midZ) <= 5 then
+			return penArea.CFrame, groundY, minX, maxX, minZ, maxZ
+		end
+		return lotCF, groundY, minX, maxX, minZ, maxZ
+	end
+
+	if penArea then
+		local halfX = math.max(4, (penArea.Size.X * 0.5) - 3.5)
+		local halfZ = math.max(4, (penArea.Size.Z * 0.5) - 3.5)
+		return penArea.CFrame, groundY, -halfX, halfX, -halfZ, halfZ
+	end
+
+	return lotCF, groundY, -23, 23, -30, 0
+end
+
+spawnPenTrophy = function(profile: PlayerProfile, slotIdx: number, inst: TrophyInstance): boolean
+	if not profile.lotId then
+		return false
+	end
+	local lotId = profile.lotId
+	local lotFolder = getLotFolder(lotId)
+	local lotDef = GameConfig.getResidentialLot(lotId)
+	if not lotFolder or not lotDef then
+		return false
+	end
+
+	local trophyDef = GameConfig.getTrophy(inst.trophyId)
+	if not trophyDef then
+		return false
+	end
+	local sizeTierDef = GameConfig.getSizeTier(inst.sizeTier)
+	local scale = if sizeTierDef then sizeTierDef.scale else 1.0
+	local variantId = inst.variantId or "Normal"
+	local rarityDef = GameConfig.Rarities[trophyDef.rarity]
+	local rarityColor = if rarityDef then rarityDef.color else GameConfig.Colors.SunYellow
+	local rawMoveStyle = (trophyDef :: any).moveStyle
+	local moveStyle: string = if typeof(rawMoveStyle) == "string" and rawMoveStyle ~= "" then rawMoveStyle else "stride"
+	local owner = lotOwners[lotId]
+	local ownerUserId = if owner then owner.UserId else 0
+
+	clearPenSlot(lotId, slotIdx)
+
+	local penTrophies = lotFolder:FindFirstChild("PenTrophies")
+	if not penTrophies then
+		local created = Instance.new("Folder")
+		created.Name = "PenTrophies"
+		created.Parent = lotFolder
+		penTrophies = created
+	end
+
+	local penCF, groundY, minX, maxX, minZ, maxZ = resolvePenBounds(lotFolder, lotDef)
+	-- Spread initial positions nicely across the open grass pen with slight jitter
+	local margin = math.clamp(scale * 1.1, 1.5, 5.0)
+	local effMinX = math.min(minX + margin, (minX + maxX) * 0.5 - 1)
+	local effMaxX = math.max(maxX - margin, (minX + maxX) * 0.5 + 1)
+	local effMinZ = math.min(minZ + margin, (minZ + maxZ) * 0.5 - 1)
+	local effMaxZ = math.max(maxZ - margin, (minZ + maxZ) * 0.5 + 1)
+	local colFrac = (((slotIdx - 1) % 4) + 0.5) / 4
+	local rowFrac = (math.floor((slotIdx - 1) / 4) + 0.5) / 4
+	local startX = math.clamp(
+		effMinX + (effMaxX - effMinX) * colFrac + (math.random() - 0.5) * 3.0,
+		effMinX,
+		effMaxX
+	)
+	local startZ = math.clamp(
+		effMinZ + (effMaxZ - effMinZ) * rowFrac + (math.random() - 0.5) * 2.5,
+		effMinZ,
+		effMaxZ
+	)
+	local targetX = effMinX + math.random() * (effMaxX - effMinX)
+	local targetZ = effMinZ + math.random() * (effMaxZ - effMinZ)
+
+	local model, root = createTrophyVisualModel(trophyDef.id, variantId, scale, true, penTrophies)
+	model.Name = "PenSlot_" .. tostring(slotIdx)
+	model:SetAttribute("OwnerUserId", ownerUserId)
+	model:SetAttribute("TrophyUid", inst.uid)
+	model:SetAttribute("TrophyId", inst.trophyId)
+	model:SetAttribute("VariantId", variantId)
+	model:SetAttribute("PhpPerSec", inst.phpPerSec)
+	model:SetAttribute("SizeTier", inst.sizeTier)
+	model:SetAttribute("MoveStyle", moveStyle)
+
+	local spawnWorldXZ = (penCF * CFrame.new(startX, 0, startZ)).Position
+	local surfaceCF = CFrame.new(spawnWorldXZ.X, groundY, spawnWorldXZ.Z) * penCF.Rotation
+	local uprightBaseCF, bboxSize = computePedestalPivotCFrame(model, surfaceCF, 0.06)
+	local pivotHeightOffset = uprightBaseCF.Position.Y - groundY
+
+	local isAerial = (moveStyle == "fly" or moveStyle == "float")
+	local hoverHeight = if moveStyle == "fly"
+		then (6.2 + (slotIdx % 5) * 0.85)
+		elseif moveStyle == "float" then (4.2 + (slotIdx % 4) * 0.9)
+		else 0
+	local initialYaw = math.atan2(-(targetX - startX), -(targetZ - startZ))
+	local initialCF = CFrame.new(spawnWorldXZ.X, groundY + pivotHeightOffset + hoverHeight, spawnWorldXZ.Z)
+		* penCF.Rotation
+		* CFrame.Angles(0, initialYaw, 0)
+	model:PivotTo(initialCF)
+
+	-- Cache any child Wing* parts for rhythmic flap oscillation
+	local wingParts: { WingPartEntry } = {}
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			if string.find(desc.Name, "Wing", 1, true) ~= nil and string.find(desc.Name, "Helm", 1, true) == nil then
+				local restLocalCF = initialCF:ToObjectSpace(desc.CFrame)
+				local sideSign = if restLocalCF.Position.X < 0 then 1 else -1
+				table.insert(wingParts, {
+					part = desc,
+					restLocalCF = restLocalCF,
+					sideSign = sideSign,
+				})
+			end
+		end
+	end
+
+	-- Compact overhead BillboardGui (MaxDistance = 42) showing Name + SizeTag + +Php/s
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "PenTrophyLabel"
+	bb.Adornee = root
+	bb.AlwaysOnTop = false
+	bb.MaxDistance = 42
+	bb.Size = UDim2.fromOffset(168, 52)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, math.max(bboxSize.Y * 0.58, 1.4) + 1.35, 0)
+	bb.Parent = root
+
+	local nameLbl = Instance.new("TextLabel")
+	nameLbl.Name = "NameLabel"
+	nameLbl.BackgroundTransparency = 1
+	nameLbl.Size = UDim2.fromScale(1, 0.52)
+	nameLbl.Position = UDim2.fromScale(0, 0)
+	nameLbl.Font = Enum.Font.FredokaOne
+	nameLbl.TextScaled = true
+	nameLbl.TextColor3 = GameConfig.Colors.White
+	local varPrefix = if variantId ~= "Normal" then (variantId .. " ") else ""
+	nameLbl.Text = varPrefix .. trophyDef.name
+	nameLbl.Parent = bb
+
+	local nameStroke = Instance.new("UIStroke")
+	nameStroke.Thickness = 2.4
+	nameStroke.Color = GameConfig.Colors.DarkOutline
+	nameStroke.Parent = nameLbl
+
+	local rateLbl = Instance.new("TextLabel")
+	rateLbl.Name = "RateLabel"
+	rateLbl.BackgroundTransparency = 1
+	rateLbl.Size = UDim2.fromScale(1, 0.46)
+	rateLbl.Position = UDim2.fromScale(0, 0.52)
+	rateLbl.Font = Enum.Font.SourceSansBold
+	rateLbl.TextScaled = true
+	rateLbl.TextColor3 = if inst.sizeTier ~= "Normal" and sizeTierDef then sizeTierDef.color else GameConfig.Colors.LeafGreen
+	local sizePrefix = if inst.sizeTier ~= "Normal" and sizeTierDef then (sizeTierDef.label .. " · ") else ""
+	rateLbl.Text = string.format("%s+%s", sizePrefix, GameConfig.formatPhpPerSec(inst.phpPerSec))
+	rateLbl.Parent = bb
+
+	local rateStroke = Instance.new("UIStroke")
+	rateStroke.Thickness = 2
+	rateStroke.Color = GameConfig.Colors.DarkOutline
+	rateStroke.Parent = rateLbl
+
+	if rarityDef and (trophyDef.rarity == "Epic" or trophyDef.rarity == "Legendary" or trophyDef.rarity == "Mythic" or trophyDef.rarity == "Celestial" or scale >= 1.75) then
+		if root:FindFirstChildOfClass("PointLight") == nil then
+			local light = Instance.new("PointLight")
+			light.Color = rarityColor
+			light.Brightness = 1.5
+			light.Range = 10 * math.max(scale * 0.7, 1)
+			light.Parent = root
+		end
+	end
+
+	local baseSpeed = if moveStyle == "fly"
+		then (7.2 + (slotIdx % 4) * 0.8)
+		elseif moveStyle == "float" then (4.6 + (slotIdx % 4) * 0.5)
+		elseif moveStyle == "hop" then (5.2 + (slotIdx % 4) * 0.5)
+		else (4.4 + (slotIdx % 4) * 0.45)
+	local sizeSpeedScale = math.clamp(1.15 / math.pow(math.max(scale, 0.8), 0.25), 0.65, 1.15)
+	local bounceAmp = if moveStyle == "hop"
+		then math.clamp(1.15 * math.sqrt(math.max(scale, 0.6)), 0.95, 2.1)
+		elseif isAerial then (if moveStyle == "fly" then 1.15 else 0.85)
+		else math.clamp(0.45 * math.sqrt(math.max(scale, 0.6)), 0.38, 1.05)
+
+	animatedPenTrophies[tostring(lotId) .. "_" .. tostring(slotIdx)] = {
+		lotId = lotId,
+		model = model,
+		lotCF = penCF,
+		groundY = groundY,
+		pivotHeightOffset = pivotHeightOffset,
+		minX = effMinX,
+		maxX = effMaxX,
+		minZ = effMinZ,
+		maxZ = effMaxZ,
+		posX = startX,
+		posZ = startZ,
+		targetX = targetX,
+		targetZ = targetZ,
+		headingYaw = initialYaw,
+		moveBlend = if isAerial then 1 else 0,
+		pauseUntil = 0,
+		turnUntil = 0,
+		currentCF = initialCF,
+		moveStyle = moveStyle,
+		speed = baseSpeed * sizeSpeedScale,
+		hoverHeight = hoverHeight,
+		bounceAmp = bounceAmp,
+		phaseOffset = slotIdx * 1.17,
+		startTime = os.clock(),
+		celebrateStart = 0,
+		celebrateUntil = 0,
+		celebrateSpinDir = if (slotIdx % 2 == 0) then 1 else -1,
+		wingParts = wingParts,
+	}
+
+	return true
 end
 
 rebuildLotVisuals = function(
 	lotIndex: number,
 	stage: number,
 	ownerName: string?,
-	ratePerMin: number?,
+	ratePerSec: number?,
 	playPopTween: boolean?
 )
-	applyLotVisualState(lotIndex, stage, ownerName, ratePerMin, true, playPopTween == true)
+	applyLotVisualState(lotIndex, stage, ownerName, ratePerSec, true, playPopTween == true)
 end
 
 refreshLotVisuals = function(lotId: number)
@@ -2383,8 +3034,8 @@ refreshLotVisuals = function(lotId: number)
 	local profile = if owner then profiles[owner] else nil
 	local stage = if profile then profile.houseStage else 1
 	local ownerName = if owner then owner.DisplayName else nil
-	local ratePerMin = if profile then computeLotPhpPerMin(profile) else 0
-	applyLotVisualState(lotId, stage, ownerName, ratePerMin, false, false)
+	local ratePerSec = if profile then computeLotPhpPerSec(profile) else 0
+	applyLotVisualState(lotId, stage, ownerName, ratePerSec, false, false)
 end
 
 assignLotToPlayer = function(player: Player)
@@ -2416,7 +3067,8 @@ assignLotToPlayer = function(player: Player)
 	local world = Workspace:FindFirstChild("BarangayWorld")
 	local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
 	if lotsRoot then
-		rebuildLotVisuals(claimedLotId, 1, player.DisplayName, computeLotPhpPerMin(profile), false)
+		rebuildLotVisuals(claimedLotId, 1, player.DisplayName, computeLotPhpPerSec(profile), false)
+		rebuildLotDummyModel(claimedLotId, profile.dummyStage)
 		pushSync(player)
 		return
 	end
@@ -2433,7 +3085,8 @@ assignLotToPlayer = function(player: Player)
 		if profiles[player] ~= profile or player.Parent ~= Players or lotOwners[claimedLotId] ~= player then
 			return
 		end
-		rebuildLotVisuals(claimedLotId, profile.houseStage, player.DisplayName, computeLotPhpPerMin(profile), false)
+		rebuildLotVisuals(claimedLotId, profile.houseStage, player.DisplayName, computeLotPhpPerSec(profile), false)
+		rebuildLotDummyModel(claimedLotId, profile.dummyStage)
 		pushSync(player)
 	end)
 end
@@ -2458,21 +3111,11 @@ local function releasePlayerLot(player: Player)
 	end
 	local lotFolder = getLotFolder(lotId)
 	if lotFolder then
-		for slotIdx = 1, 8 do
-			animatedLotStatues[tostring(lotId) .. "_" .. tostring(slotIdx)] = nil
-			local ped = lotFolder:FindFirstChild("LotPedestal_" .. tostring(slotIdx))
-			if ped then
-				local mounted = ped:FindFirstChild("MountedTrophy")
-				if mounted then
-					mounted:Destroy()
-				end
-				local pedRim = ped:FindFirstChild("PedestalRim")
-				if pedRim and pedRim:IsA("BasePart") then
-					pedRim.Color = GameConfig.Colors.SunYellow
-				end
-			end
+		for slotIdx = 1, 16 do
+			clearPenSlot(lotId, slotIdx)
 		end
 	end
+	rebuildLotDummyModel(lotId, 1)
 	rebuildLotVisuals(lotId, 1, nil, 0, false)
 end
 
@@ -2501,7 +3144,7 @@ UpgradeBahay.OnServerEvent:Connect(function(player: Player)
 	profile.baryaValue.Value -= nextStage.cost
 	profile.houseStage = nextStage.stage
 
-	rebuildLotVisuals(profile.lotId, profile.houseStage, player.DisplayName, computeLotPhpPerMin(profile), true)
+	rebuildLotVisuals(profile.lotId, profile.houseStage, player.DisplayName, computeLotPhpPerSec(profile), true)
 	pushSync(player)
 	UpgradeBahay:FireClient(player, {
 		ok = true,
@@ -2516,164 +3159,9 @@ UpgradeBahay.OnServerEvent:Connect(function(player: Player)
 	})
 end)
 
-local function clearLotPedestalSlot(profile: PlayerProfile, lotId: number, slotIdx: number, isUnlocked: boolean)
-	profile.lotTrophies[slotIdx] = nil
-	animatedLotStatues[tostring(lotId) .. "_" .. tostring(slotIdx)] = nil
-
-	local lotFolder = getLotFolder(lotId)
-	local ped = if lotFolder then lotFolder:FindFirstChild("LotPedestal_" .. tostring(slotIdx)) else nil
-	if not ped then
-		return
-	end
-	local oldMounted = ped:FindFirstChild("MountedTrophy")
-	if oldMounted then
-		oldMounted:Destroy()
-	end
-	local pedRim = ped:FindFirstChild("PedestalRim")
-	if pedRim and pedRim:IsA("BasePart") then
-		pedRim.Color = GameConfig.Colors.SunYellow
-	end
-	updateLotPedestalPlaque(ped, slotIdx, isUnlocked, nil)
-end
-
-local function mountLotPedestalTrophy(
-	player: Player,
-	profile: PlayerProfile,
-	slotIdx: number,
-	trophyId: string,
-	variantId: string,
-	level: number
-): boolean
-	if not profile.lotId then
-		return false
-	end
-	local trophyDef = GameConfig.getTrophy(trophyId)
-	local variantDef = GameConfig.getTrophyVariant(variantId)
-	if not trophyDef or not variantDef then
-		return false
-	end
-
-	local rate = GameConfig.computeTrophyRate(trophyId, variantId, level)
-	local placedEntry: PlacedPedestalEntry = {
-		owner = player,
-		trophyId = trophyId,
-		variantId = variantId,
-		level = level,
-		ratePerMin = rate,
-	}
-	profile.lotTrophies[slotIdx] = placedEntry
-
-	local lotFolder = getLotFolder(profile.lotId)
-	local ped = if lotFolder then lotFolder:FindFirstChild("LotPedestal_" .. tostring(slotIdx)) else nil
-	local pedBase = if ped then ped:FindFirstChild("PedestalBase") else nil
-	local pedRim = if ped then ped:FindFirstChild("PedestalRim") else nil
-	local rarityDef = GameConfig.Rarities[trophyDef.rarity]
-	if pedRim and pedRim:IsA("BasePart") and rarityDef then
-		pedRim.Color = rarityDef.color
-	end
-
-	if ped and pedBase and pedBase:IsA("BasePart") then
-		local animKey = tostring(profile.lotId) .. "_" .. tostring(slotIdx)
-		animatedLotStatues[animKey] = nil
-
-		local oldMounted = ped:FindFirstChild("MountedTrophy")
-		if oldMounted then
-			oldMounted:Destroy()
-		end
-		local holder = Instance.new("Folder")
-		holder.Name = "MountedTrophy"
-		holder.Parent = ped
-
-		local rarityColor = if rarityDef then rarityDef.color else GameConfig.Colors.SunYellow
-
-		-- Glowing neon rarity ring at the statue base
-		local rarityRing = Instance.new("Part")
-		rarityRing.Name = "RarityRing"
-		rarityRing.Shape = Enum.PartType.Cylinder
-		rarityRing.Size = Vector3.new(0.24, 4.5, 4.5)
-		rarityRing.Color = rarityColor
-		rarityRing.Material = Enum.Material.Neon
-		rarityRing.Anchored = true
-		rarityRing.CanCollide = false
-		rarityRing.Transparency = 0
-		rarityRing.CFrame = pedBase.CFrame * CFrame.new(0, 1.06, 0) * CFrame.Angles(0, 0, math.pi / 2)
-		rarityRing.Parent = holder
-
-		-- Large 1.25x scale 3D display statue (no floating BillboardGui — readout lives on PedestalPlaqueGui)
-		local model, root = createTrophyVisualModel(trophyDef.id, variantDef.id, 1.25, true, holder)
-		if rarityDef then
-			if root:FindFirstChildOfClass("PointLight") == nil then
-				local auraLight = Instance.new("PointLight")
-				auraLight.Color = rarityColor
-				auraLight.Brightness = 1.4
-				auraLight.Range = 14
-				auraLight.Parent = root
-			end
-			if trophyDef.rarity == "Epic" and root:FindFirstChildOfClass("Sparkles") == nil then
-				local auraSparkles = Instance.new("Sparkles")
-				auraSparkles.SparkleColor = rarityColor
-				auraSparkles.Parent = root
-			end
-		end
-
-		-- Compute exact bounding-box resting CFrame atop the pedestal & rarity ring (0.32 clearance absorbs ±0.28 bob)
-		local surfaceTopY = pedBase.Position.Y + (pedBase.Size.Y * 0.5)
-		if pedRim and pedRim:IsA("BasePart") then
-			surfaceTopY = math.max(surfaceTopY, pedRim.Position.Y + (pedRim.Size.Y * 0.5))
-		end
-		surfaceTopY = math.max(surfaceTopY, rarityRing.Position.Y + (rarityRing.Size.X * 0.5))
-		local surfaceCF = CFrame.new(pedBase.Position.X, surfaceTopY, pedBase.Position.Z) * pedBase.CFrame.Rotation
-		local uprightBaseCF = computePedestalPivotCFrame(model, surfaceCF, 0.32)
-
-		-- Upright base CFrame above pedestal + 0.25s bounce drop tween
-		model:PivotTo(uprightBaseCF * CFrame.new(0, 2.2, 0))
-		local startPivot = model:GetPivot()
-		local bounceInfo = TweenInfo.new(0.25, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out)
-		for _, desc in ipairs(model:GetDescendants()) do
-			if desc:IsA("BasePart") then
-				local rel = startPivot:ToObjectSpace(desc.CFrame)
-				TweenService:Create(desc, bounceInfo, { CFrame = uprightBaseCF * rel }):Play()
-			end
-		end
-
-		-- Update front SurfaceGui plaque cleanly
-		updateLotPedestalPlaque(ped, slotIdx, true, placedEntry)
-
-		-- Register for lightweight ~15Hz gentle rotate & bob loop right after drop settles
-		animatedLotStatues[animKey] = {
-			holder = holder,
-			model = model,
-			baseCF = uprightBaseCF,
-			phaseOffset = slotIdx * 0.85,
-			startTime = os.clock() + 0.28,
-		}
-	end
-
-	return true
-end
-
-PlaceLotTrophy.OnServerEvent:Connect(function(player: Player, rawSlotIndex: unknown, rawTrophyId: unknown)
-	local profile = profiles[player]
-	if not profile or not profile.lotId or lotOwners[profile.lotId] ~= player then
-		return
-	end
-	if typeof(rawSlotIndex) ~= "number" or rawSlotIndex ~= rawSlotIndex or typeof(rawTrophyId) ~= "string" then
-		return
-	end
-	local slotIdx = math.floor(rawSlotIndex)
-	local stageDef = GameConfig.getBahayStage(profile.houseStage)
-	local maxSlots = if stageDef then stageDef.pedestalSlots else 0
-	if slotIdx < 1 or slotIdx > maxSlots then
-		return
-	end
-	local trophyEntry = profile.trophies[rawTrophyId]
-	if not trophyEntry then
-		return
-	end
-
-	if mountLotPedestalTrophy(player, profile, slotIdx, rawTrophyId, trophyEntry.bestVariant, trophyEntry.level) then
-		pushSync(player)
-	end
+-- Legacy pedestal placement remote retained as a safe no-op (companions roam freely in open fenced pens)
+PlaceLotTrophy.OnServerEvent:Connect(function(_player: Player, _rawSlotIndex: unknown, _rawTrophyId: unknown)
+	return
 end)
 
 EquipBestTrophies.OnServerEvent:Connect(function(player: Player)
@@ -2688,131 +3176,638 @@ EquipBestTrophies.OnServerEvent:Connect(function(player: Player)
 	profile.lastEquipBest = now
 
 	local lotId = profile.lotId
-	local stageDef = GameConfig.getBahayStage(profile.houseStage)
-	local maxSlots = if stageDef then stageDef.pedestalSlots else 2
+	local maxPenSlots = getMaxPenSlots(profile)
 
-	type CandidateTrophy = {
-		trophyId: string,
-		variantId: string,
-		level: number,
-		ratePerMin: number,
-	}
-
-	local candidates: { CandidateTrophy } = {}
-	for trophyId, entry in pairs(profile.trophies) do
-		local rate = GameConfig.computeTrophyRate(trophyId, entry.bestVariant, entry.level)
-		if rate > 0 then
-			local copies = math.clamp(math.floor(entry.count), 1, maxSlots)
-			for _ = 1, copies do
-				table.insert(candidates, {
-					trophyId = trophyId,
-					variantId = entry.bestVariant,
-					level = entry.level,
-					ratePerMin = rate,
-				})
-			end
+	-- Sort trophyInstances by phpPerSec descending (tie-break by uid ascending)
+	table.sort(profile.trophyInstances, function(a: TrophyInstance, b: TrophyInstance): boolean
+		if a.phpPerSec ~= b.phpPerSec then
+			return a.phpPerSec > b.phpPerSec
 		end
-	end
-
-	table.sort(candidates, function(a: CandidateTrophy, b: CandidateTrophy): boolean
-		if a.ratePerMin ~= b.ratePerMin then
-			return a.ratePerMin > b.ratePerMin
-		end
-		if a.level ~= b.level then
-			return a.level > b.level
-		end
-		return a.trophyId < b.trophyId
+		return a.uid < b.uid
 	end)
 
+	-- Clear all pen slots and re-equip top maxPenSlots
+	for slotIdx = 1, 16 do
+		clearPenSlot(lotId, slotIdx)
+	end
+	for _, inst in ipairs(profile.trophyInstances) do
+		inst.equippedSlot = nil
+	end
+
 	local placedCount = 0
-	for slotIdx = 1, 8 do
-		local isUnlocked = slotIdx <= maxSlots
-		local pick = if isUnlocked then candidates[slotIdx] else nil
-		if pick then
-			if mountLotPedestalTrophy(player, profile, slotIdx, pick.trophyId, pick.variantId, pick.level) then
-				placedCount += 1
-			end
-		else
-			clearLotPedestalSlot(profile, lotId, slotIdx, isUnlocked)
+	for i, inst in ipairs(profile.trophyInstances) do
+		if i > maxPenSlots then
+			break
+		end
+		inst.equippedSlot = i
+		if spawnPenTrophy(profile, i, inst) then
+			placedCount += 1
 		end
 	end
 
+	local lotPerSec = computeLotPhpPerSec(profile)
 	pushSync(player)
 	EquipBestTrophies:FireClient(player, {
 		ok = placedCount > 0,
 		placedCount = placedCount,
-		maxSlots = maxSlots,
-		lotPhpPerMin = computeLotPhpPerMin(profile),
+		maxSlots = maxPenSlots,
+		lotPhpPerSec = lotPerSec,
+		lotPhpPerMin = lotPerSec * 60,
 	})
 end)
 
+-- ============================================================================
+-- GEAR, DUMMY, PEN SLOTS, SELL, PICKUP & TRAIL REMOTE HANDLERS
+-- ============================================================================
+do
+	local function handleUpgradeDummy(player: Player)
+		local profile = profiles[player]
+		if not profile then
+			return
+		end
+		local nextDummy = GameConfig.getDummyStage(profile.dummyStage + 1)
+		if not nextDummy then
+			SimRemotes.UpgradeDummy:FireClient(player, { ok = false, message = "Training Dummy is already at Max Tier!" })
+			return
+		end
+		if profile.baryaValue.Value < nextDummy.cost then
+			SimRemotes.UpgradeDummy:FireClient(player, {
+				ok = false,
+				message = string.format(
+					"Need %s more for %s!",
+					GameConfig.formatPhp(nextDummy.cost - profile.baryaValue.Value),
+					nextDummy.name
+				),
+			})
+			return
+		end
+		profile.baryaValue.Value -= nextDummy.cost
+		profile.dummyStage = nextDummy.stage
+		if profile.lotId then
+			rebuildLotDummyModel(profile.lotId, profile.dummyStage)
+		end
+		pushSync(player)
+		SimRemotes.UpgradeDummy:FireClient(player, {
+			ok = true,
+			dummyStage = nextDummy.stage,
+			name = nextDummy.name,
+			gainPerShot = nextDummy.gainPerShot,
+			message = string.format("Upgraded to %s (+%d Power/shot)!", nextDummy.name, nextDummy.gainPerShot),
+		})
+	end
+
+	local function handleUpgradePenSlots(player: Player)
+		local profile = profiles[player]
+		if not profile then
+			return
+		end
+		local nextTier = GameConfig.getPenSlotTier(profile.penSlotTier + 1)
+		if not nextTier then
+			SimRemotes.UpgradePenSlots:FireClient(player, { ok = false, message = "Pen Capacity is already at Max Slots!" })
+			return
+		end
+		if profile.baryaValue.Value < nextTier.cost then
+			SimRemotes.UpgradePenSlots:FireClient(player, {
+				ok = false,
+				message = string.format(
+					"Need %s more for %d Pen Slots!",
+					GameConfig.formatPhp(nextTier.cost - profile.baryaValue.Value),
+					nextTier.slots
+				),
+			})
+			return
+		end
+		profile.baryaValue.Value -= nextTier.cost
+		profile.penSlotTier = nextTier.tier
+		pushSync(player)
+		SimRemotes.UpgradePenSlots:FireClient(player, {
+			ok = true,
+			penSlotTier = nextTier.tier,
+			maxPenSlots = nextTier.slots,
+			message = string.format("Expanded Pen to %d Slots!", nextTier.slots),
+		})
+	end
+
+	SimRemotes.BuyGear.OnServerEvent:Connect(function(player: Player, rawGearId: unknown)
+		local profile = profiles[player]
+		if not profile or typeof(rawGearId) ~= "string" then
+			return
+		end
+		local gear = GameConfig.getGear(rawGearId)
+		if not gear then
+			SimRemotes.BuyGear:FireClient(player, { ok = false, message = "Unknown gear!" })
+			return
+		end
+		if profile.ownedGear[gear.id] then
+			profile.equippedGearId = gear.id
+			pushSync(player)
+			SimRemotes.BuyGear:FireClient(player, {
+				ok = true,
+				gearId = gear.id,
+				equipped = true,
+				message = "Equipped " .. gear.name .. "!",
+			})
+			return
+		end
+		if profile.baryaValue.Value < gear.cost then
+			SimRemotes.BuyGear:FireClient(player, {
+				ok = false,
+				gearId = gear.id,
+				message = string.format("Need %s more for %s!", GameConfig.formatPhp(gear.cost - profile.baryaValue.Value), gear.name),
+			})
+			return
+		end
+		profile.baryaValue.Value -= gear.cost
+		profile.ownedGear[gear.id] = true
+		profile.equippedGearId = gear.id
+		pushSync(player)
+		SimRemotes.BuyGear:FireClient(player, {
+			ok = true,
+			gearId = gear.id,
+			bought = true,
+			message = "Bought & Equipped " .. gear.name .. "!",
+		})
+	end)
+
+	SimRemotes.EquipGear.OnServerEvent:Connect(function(player: Player, rawGearId: unknown)
+		local profile = profiles[player]
+		if not profile or typeof(rawGearId) ~= "string" then
+			return
+		end
+		local gear = GameConfig.getGear(rawGearId)
+		if not gear or not profile.ownedGear[gear.id] then
+			SimRemotes.EquipGear:FireClient(player, { ok = false, message = "You do not own that gear yet!" })
+			return
+		end
+		profile.equippedGearId = gear.id
+		pushSync(player)
+		SimRemotes.EquipGear:FireClient(player, {
+			ok = true,
+			gearId = gear.id,
+			message = "Equipped " .. gear.name .. "!",
+		})
+	end)
+
+	SimRemotes.UpgradeDummy.OnServerEvent:Connect(handleUpgradeDummy)
+	SimRemotes.UpgradePenSlots.OnServerEvent:Connect(handleUpgradePenSlots)
+
+	SimRemotes.SellTrophy.OnServerEvent:Connect(function(player: Player, rawUid: unknown)
+		local profile = profiles[player]
+		if not profile or typeof(rawUid) ~= "string" then
+			return
+		end
+		local foundIdx: number? = nil
+		local foundInst: TrophyInstance? = nil
+		for i, inst in ipairs(profile.trophyInstances) do
+			if inst.uid == rawUid then
+				foundIdx = i
+				foundInst = inst
+				break
+			end
+		end
+		if not foundIdx or not foundInst then
+			SimRemotes.SellTrophy:FireClient(player, { ok = false, message = "Trophy not found!" })
+			return
+		end
+		if foundInst.equippedSlot ~= nil and profile.lotId then
+			clearPenSlot(profile.lotId, foundInst.equippedSlot)
+		end
+		local sellValue = math.max(25, math.floor(foundInst.phpPerSec * 15))
+		table.remove(profile.trophyInstances, foundIdx)
+		profile.baryaValue.Value += sellValue
+		pushSync(player)
+		SimRemotes.SellTrophy:FireClient(player, {
+			ok = true,
+			uid = rawUid,
+			amount = sellValue,
+			message = string.format("Sold for +%s!", GameConfig.formatPhp(sellValue)),
+		})
+	end)
+
+	SimRemotes.PickUpTrophy.OnServerEvent:Connect(function(player: Player, rawUid: unknown)
+		local profile = profiles[player]
+		if not profile or typeof(rawUid) ~= "string" then
+			return
+		end
+		local foundInst: TrophyInstance? = nil
+		for _, inst in ipairs(profile.trophyInstances) do
+			if inst.uid == rawUid then
+				foundInst = inst
+				break
+			end
+		end
+		if not foundInst then
+			SimRemotes.PickUpTrophy:FireClient(player, { ok = false, message = "Trophy not found!" })
+			return
+		end
+		if foundInst.equippedSlot ~= nil then
+			-- Pick up from pen -> carried/unequipped in hotbar
+			if profile.lotId then
+				clearPenSlot(profile.lotId, foundInst.equippedSlot)
+			end
+			foundInst.equippedSlot = nil
+			pushSync(player)
+			SimRemotes.PickUpTrophy:FireClient(player, {
+				ok = true,
+				uid = rawUid,
+				placed = false,
+				message = "Picked up trophy!",
+			})
+		else
+			-- Place into first open pen slot
+			local freeSlot = findFreePenSlot(profile)
+			if not freeSlot then
+				SimRemotes.PickUpTrophy:FireClient(player, {
+					ok = false,
+					uid = rawUid,
+					message = "Pen is full! Upgrade Pen Slots or Pick Up a trophy first.",
+				})
+				return
+			end
+			foundInst.equippedSlot = freeSlot
+			spawnPenTrophy(profile, freeSlot, foundInst)
+			pushSync(player)
+			SimRemotes.PickUpTrophy:FireClient(player, {
+				ok = true,
+				uid = rawUid,
+				placed = true,
+				slot = freeSlot,
+				message = string.format("Placed in Pen Slot #%d!", freeSlot),
+			})
+		end
+	end)
+
+	SimRemotes.EquipTrail.OnServerEvent:Connect(function(player: Player, rawBiomeId: unknown)
+		local profile = profiles[player]
+		if not profile or typeof(rawBiomeId) ~= "string" then
+			return
+		end
+		if rawBiomeId == "" then
+			profile.equippedTrailId = nil
+			if player.Character then
+				applyCosmeticsToCharacter(player, player.Character)
+			end
+			pushSync(player)
+			SimRemotes.EquipTrail:FireClient(player, { ok = true, equippedTrailId = nil, message = "Trail unequipped." })
+			return
+		end
+		local biome = findBiomeByIdOrTrail(rawBiomeId)
+		if not biome then
+			SimRemotes.EquipTrail:FireClient(player, { ok = false, message = "Unknown biome trail!" })
+			return
+		end
+		if not profile.unlockedTrails[biome.trailId] then
+			SimRemotes.EquipTrail:FireClient(player, {
+				ok = false,
+				biomeId = biome.id,
+				message = string.format("Discover all 8 items in %s to unlock %s!", biome.name, biome.trailName),
+			})
+			return
+		end
+		if profile.equippedTrailId == biome.trailId then
+			profile.equippedTrailId = nil
+		else
+			profile.equippedTrailId = biome.trailId
+		end
+		if player.Character then
+			applyCosmeticsToCharacter(player, player.Character)
+		end
+		pushSync(player)
+		SimRemotes.EquipTrail:FireClient(player, {
+			ok = true,
+			biomeId = biome.id,
+			equippedTrailId = profile.equippedTrailId,
+			message = if profile.equippedTrailId then ("Equipped " .. biome.trailName .. "!") else "Trail unequipped.",
+		})
+	end)
+
+	-- Wire world ProximityPrompts on DummyUpgradeBoard & PenSlotsBoard for all 6 lots
+	task.spawn(function()
+		local world = Workspace:WaitForChild("BarangayWorld", 15)
+		local lotsRoot = if world then world:WaitForChild("ResidentialLots", 15) else nil
+		if not lotsRoot then
+			return
+		end
+		for lotIdx = 1, #GameConfig.ResidentialLots do
+			local lotFolder = lotsRoot:FindFirstChild("Lot_" .. tostring(lotIdx))
+			if lotFolder then
+				local dummyPrompt = lotFolder:FindFirstChild("DummyUpgradePrompt", true)
+				if dummyPrompt and dummyPrompt:IsA("ProximityPrompt") then
+					dummyPrompt.Triggered:Connect(function(player: Player)
+						if lotOwners[lotIdx] == player then
+							handleUpgradeDummy(player)
+						end
+					end)
+				end
+				local penPrompt = lotFolder:FindFirstChild("PenSlotsPrompt", true)
+				if penPrompt and penPrompt:IsA("ProximityPrompt") then
+					penPrompt.Triggered:Connect(function(player: Player)
+						if lotOwners[lotIdx] == player then
+							handleUpgradePenSlots(player)
+						end
+					end)
+				end
+			end
+		end
+	end)
+end
+
+-- Safe no-op/fallback: Php/s auto-collects directly into each player's wallet every 1.0s
 CollectLotIncome.OnServerEvent:Connect(function(player: Player)
 	local profile = profiles[player]
 	if not profile or not profile.lotId or lotOwners[profile.lotId] ~= player then
 		return
 	end
 	local collected = math.floor(profile.lotStoredPhp)
-	if collected <= 0 then
-		CollectLotIncome:FireClient(player, { ok = false, amount = 0, lotId = profile.lotId })
-		return
-	end
 	profile.lotStoredPhp = 0
-	profile.baryaValue.Value += collected
-	pushSync(player)
-	CollectLotIncome:FireClient(player, { ok = true, amount = collected, lotId = profile.lotId })
+	if collected > 0 then
+		profile.baryaValue.Value += collected
+		pushSync(player)
+	end
+	CollectLotIncome:FireClient(player, {
+		ok = true,
+		amount = collected,
+		autoCollect = true,
+		lotId = profile.lotId,
+	})
 end)
 
--- Lightweight ~15Hz server-side animation loop that gently rotates & bobs all mounted yard trophy statues
-local statueAnimAccum = 0
-RunService.Heartbeat:Connect(function(dt: number)
-	statueAnimAccum += dt
-	if statueAnimAccum < (1 / 15) then
+-- Trigger a staggered celebration bounce pulse on 1-3 roaming yard creatures for a lot
+local function triggerLotCelebrationPulse(lotId: number)
+	local lotEntries: { AnimatedPenTrophy } = {}
+	for _, penEntry in pairs(animatedPenTrophies) do
+		if penEntry.lotId == lotId and penEntry.model.Parent ~= nil then
+			table.insert(lotEntries, penEntry)
+		end
+	end
+	local total = #lotEntries
+	if total == 0 then
 		return
 	end
-	statueAnimAccum = 0
+
+	local pulseCount = math.min(total, math.random(1, 3))
 	local now = os.clock()
-	for key, entry in pairs(animatedLotStatues) do
-		if entry.holder.Parent == nil or entry.model.Parent == nil then
-			animatedLotStatues[key] = nil
-		elseif now >= entry.startTime then
-			local bobY = math.sin(now * 2.2 + entry.phaseOffset) * 0.28
-			local yaw = (now - entry.startTime) * 0.85 + entry.phaseOffset
-			entry.model:PivotTo(entry.baseCF * CFrame.new(0, bobY, 0) * CFrame.Angles(0, yaw, 0))
+	for i = 1, pulseCount do
+		local pickIdx = math.random(i, total)
+		local chosen = lotEntries[pickIdx]
+		lotEntries[pickIdx] = lotEntries[i]
+		lotEntries[i] = chosen
+
+		local stagger = (i - 1) * 0.08
+		chosen.celebrateStart = now + stagger
+		chosen.celebrateUntil = now + stagger + 0.38
+		chosen.celebrateSpinDir = if (i % 2 == 0) then -1 else 1
+	end
+end
+
+local function stepPenTrophyAnimation(penEntry: AnimatedPenTrophy, now: number, stepDt: number)
+	local t = (now - penEntry.startTime) + penEntry.phaseOffset
+	local isFly = (penEntry.moveStyle == "fly")
+	local isFloat = (penEntry.moveStyle == "float")
+	local isAerial = (isFly or isFloat)
+	local isHop = (penEntry.moveStyle == "hop")
+
+	local dx = penEntry.targetX - penEntry.posX
+	local dz = penEntry.targetZ - penEntry.posZ
+	local dist = math.sqrt(dx * dx + dz * dz)
+	local arrivalRadius = if isFly then 2.4 elseif isFloat then 1.8 else 1.25
+
+	if dist < arrivalRadius then
+		if not isAerial and penEntry.pauseUntil == 0 then
+			penEntry.pauseUntil = now + 0.55 + math.random() * 1.25
+		elseif now >= penEntry.pauseUntil then
+			penEntry.pauseUntil = 0
+			local spanX = math.max(1, penEntry.maxX - penEntry.minX)
+			local spanZ = math.max(1, penEntry.maxZ - penEntry.minZ)
+			local nextX = penEntry.minX + math.random() * spanX
+			local nextZ = penEntry.minZ + math.random() * spanZ
+			-- Retry once if the random waypoint is very close to current spot
+			if (nextX - penEntry.posX) ^ 2 + (nextZ - penEntry.posZ) ^ 2 < 20 then
+				nextX = penEntry.minX + math.random() * spanX
+				nextZ = penEntry.minZ + math.random() * spanZ
+			end
+			penEntry.targetX = nextX
+			penEntry.targetZ = nextZ
+			if not isAerial then
+				penEntry.turnUntil = now + 0.32
+			end
+			dx = nextX - penEntry.posX
+			dz = nextZ - penEntry.posZ
+			dist = math.sqrt(dx * dx + dz * dz)
+		end
+	end
+
+	local targetYaw = if dist > 0.15 then math.atan2(-dx, -dz) else penEntry.headingYaw
+	local yawDiff = (targetYaw - penEntry.headingYaw + math.pi) % (math.pi * 2) - math.pi
+	local maxTurnRate = if isFly then 2.6 elseif isFloat then 3.2 else 7.5
+	local maxYawStep = maxTurnRate * stepDt
+	local appliedYawDelta = math.clamp(yawDiff, -maxYawStep, maxYawStep)
+
+	local isTurnAnticipation = (not isAerial) and (now < penEntry.turnUntil) and (now >= penEntry.pauseUntil)
+	local isMoving = false
+	local turnRate = 0
+
+	if isFly then
+		penEntry.headingYaw += appliedYawDelta
+		turnRate = appliedYawDelta / math.max(stepDt, 0.02)
+		local fwdX = -math.sin(penEntry.headingYaw)
+		local fwdZ = -math.cos(penEntry.headingYaw)
+		local step = penEntry.speed * stepDt
+		penEntry.posX = math.clamp(penEntry.posX + fwdX * step, penEntry.minX, penEntry.maxX)
+		penEntry.posZ = math.clamp(penEntry.posZ + fwdZ * step, penEntry.minZ, penEntry.maxZ)
+		penEntry.moveBlend = 1
+		isMoving = true
+	elseif isFloat then
+		penEntry.headingYaw += appliedYawDelta
+		turnRate = appliedYawDelta / math.max(stepDt, 0.02)
+		local step = math.min(dist, penEntry.speed * stepDt)
+		if dist > 0.05 then
+			penEntry.posX = math.clamp(penEntry.posX + (dx / dist) * step, penEntry.minX, penEntry.maxX)
+			penEntry.posZ = math.clamp(penEntry.posZ + (dz / dist) * step, penEntry.minZ, penEntry.maxZ)
+		end
+		penEntry.moveBlend = 1
+		isMoving = true
+	elseif isTurnAnticipation then
+		penEntry.headingYaw += appliedYawDelta
+		turnRate = appliedYawDelta / math.max(stepDt, 0.02)
+		penEntry.moveBlend = math.max(0, penEntry.moveBlend - stepDt * 3.0)
+	elseif now >= penEntry.pauseUntil and dist >= arrivalRadius then
+		penEntry.headingYaw += appliedYawDelta
+		turnRate = appliedYawDelta / math.max(stepDt, 0.02)
+		local step = math.min(dist, penEntry.speed * stepDt)
+		penEntry.posX = math.clamp(penEntry.posX + (dx / dist) * step, penEntry.minX, penEntry.maxX)
+		penEntry.posZ = math.clamp(penEntry.posZ + (dz / dist) * step, penEntry.minZ, penEntry.maxZ)
+		isMoving = true
+	end
+
+	local prevBlend = penEntry.moveBlend
+	if not isAerial then
+		if isMoving then
+			penEntry.moveBlend = math.min(1, penEntry.moveBlend + stepDt * 4.0)
+		else
+			penEntry.moveBlend = math.max(0, penEntry.moveBlend - stepDt * 5.0)
+		end
+	end
+	local accel = math.max(0, (penEntry.moveBlend - prevBlend) / math.max(stepDt, 0.02))
+
+	local renderX = penEntry.posX
+	local renderZ = penEntry.posZ
+	local yOffset = 0
+	local pitch = 0
+	local bankRoll = 0
+	local extraYaw = 0
+
+	if isFly then
+		local swoopWave = math.sin(t * 1.15) * 1.65
+		local flapPulse = math.sin(t * 7.2) * 0.34
+		yOffset = math.clamp(penEntry.hoverHeight + swoopWave + flapPulse, 4.5, 11.0)
+		bankRoll = math.clamp(turnRate * 0.42 + math.sin(t * 1.35) * math.rad(5), -math.rad(34), math.rad(34))
+		pitch = math.cos(t * 1.15) * math.rad(13) - math.rad(6)
+	elseif isFloat then
+		-- Graceful sinusoidal S-curve weave (lateral slither + undulating pitch/roll)
+		local slitherWave = math.sin(t * 2.4)
+		local rightX = math.cos(penEntry.headingYaw)
+		local rightZ = -math.sin(penEntry.headingYaw)
+		renderX = math.clamp(penEntry.posX + rightX * slitherWave * 1.35, penEntry.minX, penEntry.maxX)
+		renderZ = math.clamp(penEntry.posZ + rightZ * slitherWave * 1.35, penEntry.minZ, penEntry.maxZ)
+		yOffset = penEntry.hoverHeight + math.sin(t * 1.9) * penEntry.bounceAmp + math.cos(t * 2.4) * 0.25
+		pitch = math.sin(t * 2.4 - 0.7) * math.rad(10)
+		bankRoll = math.cos(t * 2.4) * math.rad(14) + math.clamp(turnRate * 0.22, -math.rad(14), math.rad(14))
+		extraYaw = math.cos(t * 2.4) * math.rad(14)
+	elseif isTurnAnticipation then
+		local anticFrac = 1 - math.clamp((penEntry.turnUntil - now) / 0.32, 0, 1)
+		yOffset = math.sin(anticFrac * math.pi) * 0.36
+		pitch = -math.sin(anticFrac * math.pi) * math.rad(8)
+		bankRoll = math.clamp(turnRate * 0.14, -math.rad(12), math.rad(12))
+	elseif isHop then
+		local blend = penEntry.moveBlend
+		if blend > 0.05 then
+			local hopPhase = t * 5.6
+			yOffset = math.abs(math.sin(hopPhase)) * penEntry.bounceAmp * blend
+			pitch = math.cos(hopPhase) * math.rad(11) * blend
+				- math.rad(6) * blend
+				- math.clamp(accel * math.rad(3.5), 0, math.rad(10))
+			bankRoll = math.sin(hopPhase * 0.5) * math.rad(7) * blend
+		else
+			yOffset = math.abs(math.sin(t * 2.4)) * (penEntry.bounceAmp * 0.22)
+		end
+	else
+		-- Ground "stride": energetic directional stride with hop arcs, acceleration lean & side-to-side waddle
+		local blend = penEntry.moveBlend
+		if blend > 0.05 then
+			local stridePhase = t * 5.2
+			local strideArc = math.abs(math.sin(stridePhase))
+			yOffset = strideArc * penEntry.bounceAmp * blend
+			pitch = -math.rad(7) * blend
+				- math.clamp(accel * math.rad(4.2), 0, math.rad(11))
+				+ strideArc * math.rad(4) * blend
+			bankRoll = math.sin(stridePhase) * math.rad(9) * blend
+		else
+			yOffset = math.sin(t * 2.2) * 0.08 + 0.08
+			bankRoll = math.sin(t * 1.4) * math.rad(2.5)
+		end
+	end
+
+	local worldXZ = (penEntry.lotCF * CFrame.new(renderX, 0, renderZ)).Position
+	local desiredPos = Vector3.new(worldXZ.X, penEntry.groundY + penEntry.pivotHeightOffset + yOffset, worldXZ.Z)
+	local desiredCF = CFrame.new(desiredPos)
+		* penEntry.lotCF.Rotation
+		* CFrame.Angles(0, penEntry.headingYaw + extraYaw, 0)
+		* CFrame.Angles(pitch, 0, bankRoll)
+
+	local lerpAlpha = math.clamp(stepDt * (if isFly then 7.0 elseif isFloat then 6.5 else 9.0), 0.16, 0.62)
+	penEntry.currentCF = penEntry.currentCF:Lerp(desiredCF, lerpAlpha)
+
+	-- Auto-collect celebration bounce pulse (extra upward pop + quick spin/squash feel)
+	local pivotCF = penEntry.currentCF
+	local isCelebrating = (now >= penEntry.celebrateStart and now < penEntry.celebrateUntil)
+	if isCelebrating then
+		local dur = math.max(0.01, penEntry.celebrateUntil - penEntry.celebrateStart)
+		local u = math.clamp((now - penEntry.celebrateStart) / dur, 0, 1)
+		local popArc = math.sin(u * math.pi)
+		local smoothU = u * u * (3 - 2 * u)
+		local celebrateY = popArc * (if isFly then 1.65 else 1.85)
+		local celebrateYaw = penEntry.celebrateSpinDir * smoothU * (math.pi * 2)
+		local celebratePitch = math.sin(u * math.pi * 2) * math.rad(14)
+		pivotCF = (CFrame.new(0, celebrateY, 0) * penEntry.currentCF) * CFrame.Angles(celebratePitch, celebrateYaw, 0)
+	end
+
+	penEntry.model:PivotTo(pivotCF)
+
+	-- Gentle rhythmic oscillation of any child Wing* parts
+	if #penEntry.wingParts > 0 then
+		local flapAmp = if isCelebrating
+			then math.rad(32)
+			elseif isFly then math.rad(22)
+			else math.rad(12)
+		local flapAngle = math.sin(t * 7.2) * flapAmp
+		for _, wing in ipairs(penEntry.wingParts) do
+			if wing.part.Parent ~= nil then
+				wing.part.CFrame = pivotCF * wing.restLocalCF * CFrame.Angles(0, 0, wing.sideSign * flapAngle)
+			end
+		end
+	end
+end
+
+-- Lightweight ~20Hz server-side roaming folklore AI inside each fenced grass pen
+local penAnimAccum = 0
+RunService.Heartbeat:Connect(function(dt: number)
+	penAnimAccum += dt
+	if penAnimAccum < (1 / 20) then
+		return
+	end
+	local stepDt = math.min(penAnimAccum, 0.15)
+	penAnimAccum = 0
+	local now = os.clock()
+
+	for key, penEntry in pairs(animatedPenTrophies) do
+		if penEntry.model.Parent == nil then
+			animatedPenTrophies[key] = nil
+		else
+			stepPenTrophyAnimation(penEntry, now, stepDt)
 		end
 	end
 end)
 
--- Capped passive Php/min income tick every 10 seconds for placed Showcase trophies & Residential Lot Gate Chests
+-- Auto-Collect Php/s every 1.0 second directly into each lot owner's wallet (+ 10s public Showcase pedestals)
 task.spawn(function()
+	local tickCount = 0
 	while true do
-		task.wait(10)
-		local playerRates: { [Player]: number } = {}
-		for _, placed in pairs(placedPedestals) do
-			if placed.owner.Parent == Players then
-				playerRates[placed.owner] = (playerRates[placed.owner] or 0) + placed.ratePerMin
-			end
-		end
-		for player, rawPerMin in pairs(playerRates) do
-			local profile = profiles[player]
-			if profile then
-				local setBonus = GameConfig.computeSetBonus(profile.trophies)
-				local boostedPerMin = rawPerMin * (1 + setBonus)
-				local tickPhp = math.max(1, math.floor(boostedPerMin / 6 + 0.5))
-				profile.baryaValue.Value += tickPhp
-				pushSync(player)
-			end
-		end
+		task.wait(1)
+		tickCount += 1
 
-		-- Tick Residential Lot gate chest storage (capped at 15 minutes of production)
+		-- Automatically deposit lotPhpPerSec directly into profile.baryaValue.Value every 1.0s
 		for _, owner in pairs(lotOwners) do
 			local profile = profiles[owner]
 			if profile and owner.Parent == Players then
-				local lotPerMin = computeLotPhpPerMin(profile)
-				local maxStorage = lotPerMin * GameConfig.LotStorageMaxMinutes
-				if lotPerMin > 0 and profile.lotStoredPhp < maxStorage then
-					profile.lotStoredPhp = math.min(profile.lotStoredPhp + (lotPerMin / 6), maxStorage)
+				local lotPerSec = computeLotPhpPerSec(profile)
+				profile.lotStoredPhp = 0
+				if lotPerSec > 0 then
+					profile.baryaValue.Value += lotPerSec
+					if profile.lotId ~= nil then
+						triggerLotCelebrationPulse(profile.lotId)
+					end
+					pushSync(owner)
 				end
-				pushSync(owner)
+			end
+		end
+
+		if tickCount % 10 == 0 then
+			local playerRates: { [Player]: number } = {}
+			for _, placed in pairs(placedPedestals) do
+				if placed.owner.Parent == Players then
+					playerRates[placed.owner] = (playerRates[placed.owner] or 0) + placed.ratePerMin
+				end
+			end
+			for player, rawPerMin in pairs(playerRates) do
+				local profile = profiles[player]
+				if profile then
+					local setBonus = GameConfig.computeSetBonus(profile.trophies)
+					local boostedPerMin = rawPerMin * (1 + setBonus)
+					local tickPhp = math.max(1, math.floor(boostedPerMin / 6 + 0.5))
+					profile.baryaValue.Value += tickPhp
+					pushSync(player)
+				end
 			end
 		end
 	end

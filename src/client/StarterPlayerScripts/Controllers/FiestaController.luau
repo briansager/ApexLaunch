@@ -74,10 +74,14 @@ type RigJoints = {
 }
 
 local RANGE_ZOOM_MIN = 10
-local RANGE_ZOOM_MAX = 42
+local RANGE_ZOOM_MAX = 48
 local RANGE_ARC_SEGMENTS = 15
 local DEFAULT_FOV = 70
+local BULLET_TIME_DURATION_SEC = 0.35
+local RANGE_SCOPED_FOV_MIN = 36
 local TELEPORT_DEBOUNCE_SEC = 1.5
+local YARD_POPUP_INTERVAL_SEC = 2.5
+local YARD_POPUP_MAX_DIST = 75
 
 local activeVfxFolder: Folder? = nil
 
@@ -87,6 +91,104 @@ local function formatPhp(amount: number): string
 		return cfg.formatPhp(amount)
 	end
 	return "Php " .. tostring(math.floor(amount + 0.5))
+end
+
+local function formatPhpPerSec(amount: number): string
+	local cfg = GameConfig :: any
+	if type(cfg.formatPhpPerSec) == "function" then
+		return cfg.formatPhpPerSec(amount)
+	end
+	return formatPhp(amount) .. "/s"
+end
+
+local function getGearDefSafe(gearId: string?): any
+	if not gearId or gearId == "" then
+		return nil
+	end
+	local cfg = GameConfig :: any
+	if type(cfg.getGear) == "function" then
+		return cfg.getGear(gearId)
+	end
+	if type(cfg.Gear) == "table" then
+		return cfg.Gear[gearId]
+	end
+	return nil
+end
+
+local function getSizeTierSafe(sizeTierId: string?): any
+	local cfg = GameConfig :: any
+	if type(cfg.getSizeTier) == "function" then
+		local found = cfg.getSizeTier(sizeTierId or "Normal")
+		if found then
+			return found
+		end
+	end
+	if type(cfg.SizeTiers) == "table" then
+		return cfg.SizeTiers[sizeTierId or "Normal"] or cfg.SizeTiers.Normal
+	end
+	return {
+		id = sizeTierId or "Normal",
+		label = string.upper(sizeTierId or "Normal"),
+		mult = 1.0,
+		scale = 1.0,
+		oddsText = "1 in 6",
+		color = GameConfig.Colors.SunYellow,
+	}
+end
+
+local function getBiomeForDistSafe(distStuds: number): any
+	local cfg = GameConfig :: any
+	if type(cfg.getBiomeForDist) == "function" then
+		local b = cfg.getBiomeForDist(distStuds)
+		if b then
+			return b
+		end
+	end
+	return GameConfig.getRangeZone(distStuds)
+end
+
+local function getNextBiomeSafe(maxRangeStuds: number): (string, number)
+	local cfg = GameConfig :: any
+	if type(cfg.getNextBiome) == "function" then
+		local nb = cfg.getNextBiome(maxRangeStuds)
+		if type(nb) == "table" then
+			return tostring(nb.name or "MAX BIOME"), tonumber(nb.requiredRange or nb.minDist) or maxRangeStuds
+		end
+		return "MAX BIOME", maxRangeStuds
+	end
+	for _, z in ipairs(GameConfig.OpenRange.Zones) do
+		if maxRangeStuds < z.minDist then
+			return z.name, z.minDist
+		end
+	end
+	return "Celestial Peak", 220
+end
+
+local function getDummyStageSafe(stage: number): any
+	local cfg = GameConfig :: any
+	if type(cfg.getDummyStage) == "function" then
+		local d = cfg.getDummyStage(stage)
+		if d then
+			return d
+		end
+	end
+	if type(cfg.DummyStages) == "table" then
+		return cfg.DummyStages[stage] or cfg.DummyStages[1]
+	end
+	return {
+		stage = stage,
+		name = "Bamboo Dummy",
+		cost = 0,
+		gainPerShot = GameConfig.ZoneGeometry.TrainingCorner.AutoGainPerThrow,
+	}
+end
+
+local function waitRemoteEvent(folder: Instance, name: string): RemoteEvent?
+	local found = folder:FindFirstChild(name) or folder:WaitForChild(name, 8)
+	if found and found:IsA("RemoteEvent") then
+		return found
+	end
+	return nil
 end
 
 local function isShiftLockActive(): boolean
@@ -341,7 +443,7 @@ local function buildPitcherThrowPose(isWindup: boolean, progress01: number): Ful
 	end
 end
 
-local function spawnFloatingTextCue(worldPos: Vector3, text: string, accentColor: Color3)
+local function spawnFloatingTextCue(worldPos: Vector3, text: string, accentColor: Color3, isPunchy: boolean?)
 	local anchor = Instance.new("Part")
 	anchor.Name = "FloatingTextCue"
 	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
@@ -353,10 +455,11 @@ local function spawnFloatingTextCue(worldPos: Vector3, text: string, accentColor
 	Debris:AddItem(anchor, 0.9)
 
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(170, 38)
+	bb.Size = if isPunchy then UDim2.fromOffset(210, 48) else UDim2.fromOffset(170, 38)
 	bb.AlwaysOnTop = true
 	bb.Parent = anchor
 
+	local baseTextSize = if isPunchy then 28 else 25
 	local lbl = Instance.new("TextLabel")
 	lbl.BackgroundTransparency = 1
 	lbl.Size = UDim2.fromScale(1, 1)
@@ -365,18 +468,27 @@ local function spawnFloatingTextCue(worldPos: Vector3, text: string, accentColor
 	lbl.TextColor3 = accentColor
 	lbl.TextStrokeColor3 = GameConfig.Colors.DarkOutline
 	lbl.TextStrokeTransparency = 0
-	lbl.TextSize = 25
+	lbl.TextSize = if isPunchy then 38 else baseTextSize
 	lbl.Parent = bb
 
 	task.spawn(function()
 		local elapsed = 0
-		local duration = 0.72
+		local duration = if isPunchy then 0.78 else 0.72
 		local startPos = anchor.Position
 		while elapsed < duration and anchor.Parent do
 			local dt = RunService.RenderStepped:Wait()
 			elapsed += dt
 			local t = math.clamp(elapsed / duration, 0, 1)
-			anchor.Position = startPos + Vector3.new(0, t * 4.2, 0)
+			local rise = if isPunchy then (1 - (1 - t) * (1 - t)) * 4.8 else t * 4.2
+			anchor.Position = startPos + Vector3.new(0, rise, 0)
+			if isPunchy then
+				if t < 0.22 then
+					local popT = t / 0.22
+					lbl.TextSize = math.floor(38 - (38 - baseTextSize) * (popT * popT) + math.sin(popT * math.pi) * 4 + 0.5)
+				else
+					lbl.TextSize = baseTextSize
+				end
+			end
 			lbl.TextTransparency = if t > 0.55 then (t - 0.55) / 0.45 else 0
 			lbl.TextStrokeTransparency = if t > 0.55 then (t - 0.55) / 0.45 else 0
 		end
@@ -387,6 +499,96 @@ local function spawnFloatingPhpCue(worldPos: Vector3, amount: number, accentColo
 	spawnFloatingTextCue(worldPos, "+" .. formatPhp(amount), accentColor)
 end
 
+local function spawnYardFolkloreIncomePopups(lotId: number, playerPos: Vector3, trophyInstances: { any }?)
+	local lotDef = GameConfig.getResidentialLot(lotId)
+	if not lotDef then
+		return
+	end
+	local dx = playerPos.X - lotDef.originPos.X
+	local dz = playerPos.Z - lotDef.originPos.Z
+	if (dx * dx + dz * dz) > (YARD_POPUP_MAX_DIST * YARD_POPUP_MAX_DIST) then
+		return
+	end
+
+	local world = Workspace:FindFirstChild("BarangayWorld")
+	local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
+	local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(lotId)) else nil
+	local penTrophies = if myLot then myLot:FindFirstChild("PenTrophies") else nil
+	if not penTrophies then
+		return
+	end
+
+	local candidates: { { pos: Vector3, phpPerSec: number } } = {}
+	for _, entry in ipairs(penTrophies:GetChildren()) do
+		local rateAttr = entry:GetAttribute("PhpPerSec")
+		local model: Model? = if entry:IsA("Model") then entry else entry:FindFirstChildWhichIsA("Model")
+		if typeof(rateAttr) ~= "number" and model then
+			rateAttr = model:GetAttribute("PhpPerSec")
+		end
+		local phpPerSec = if typeof(rateAttr) == "number" then rateAttr else 0
+		if phpPerSec <= 0 and trophyInstances then
+			local uidAttr = entry:GetAttribute("TrophyUid") or (if model then model:GetAttribute("TrophyUid") else nil)
+			if typeof(uidAttr) == "string" and uidAttr ~= "" then
+				for _, inst in ipairs(trophyInstances) do
+					if typeof(inst) == "table" and inst.uid == uidAttr and typeof(inst.phpPerSec) == "number" then
+						phpPerSec = inst.phpPerSec
+						break
+					end
+				end
+			end
+		end
+
+		if phpPerSec > 0 then
+			local popupPos: Vector3? = nil
+			if model then
+				local cf, size = model:GetBoundingBox()
+				popupPos = cf.Position + Vector3.new(0, math.max(size.Y * 0.5, 1.2) + 0.35, 0)
+			else
+				local part = entry:FindFirstChildWhichIsA("BasePart", true)
+				if part then
+					popupPos = part.Position + Vector3.new(0, part.Size.Y * 0.5 + 0.5, 0)
+				end
+			end
+			if popupPos then
+				table.insert(candidates, { pos = popupPos, phpPerSec = phpPerSec })
+			end
+		end
+	end
+
+	local count = #candidates
+	if count == 0 then
+		return
+	end
+
+	local pickCount = math.min(count, math.random(1, 3))
+	local brightGreen = Color3.fromRGB(74, 222, 128)
+	local goldSparkleColors = {
+		GameConfig.Colors.SunYellow,
+		Color3.fromRGB(255, 224, 102),
+		Color3.fromRGB(255, 245, 180),
+	}
+	for i = 1, pickCount do
+		local swapIdx = math.random(i, count)
+		candidates[i], candidates[swapIdx] = candidates[swapIdx], candidates[i]
+		local picked = candidates[i]
+		local jitter = Vector3.new((math.random() - 0.5) * 1.4, 0, (math.random() - 0.5) * 1.4)
+		local popupOrigin = picked.pos + jitter
+		local sparkleOrigin = popupOrigin - Vector3.new(0, 0.35, 0)
+		local sparkleCount = math.random(4, 6)
+		local label = "+" .. formatPhpPerSec(picked.phpPerSec)
+		local delaySec = (i - 1) * 0.14
+		if delaySec <= 0 then
+			spawnFloatingTextCue(popupOrigin, label, brightGreen)
+			spawnBurst(sparkleOrigin, sparkleCount, goldSparkleColors, 7.5, 0.28, 0.65)
+		else
+			task.delay(delaySec, function()
+				spawnFloatingTextCue(popupOrigin, label, brightGreen)
+				spawnBurst(sparkleOrigin, sparkleCount, goldSparkleColors, 7.5, 0.28, 0.65)
+			end)
+		end
+	end
+end
+
 local function findRangeTargetAncestor(inst: Instance?): Instance?
 	local cur: Instance? = inst
 	while cur and cur ~= Workspace do
@@ -394,6 +596,7 @@ local function findRangeTargetAncestor(inst: Instance?): Instance?
 			or cur:GetAttribute("IsRangeTarget") == true
 			or cur:GetAttribute("RangeTargetId") ~= nil
 			or cur:GetAttribute("TargetId") ~= nil
+			or (cur:GetAttribute("TrophyId") ~= nil and cur:GetAttribute("BiomeId") ~= nil)
 		then
 			return cur
 		end
@@ -446,6 +649,584 @@ local function isDescendantOfLotTeleporter(inst: Instance): boolean
 	return false
 end
 
+-- Snappy 0.25s weapon-raise / aim-up Motor6D pose for the Fiesta Range firing deck
+local function buildRangeAimUpPose(progress01: number, breathe: number): FullBodyPose
+	local p = math.clamp(progress01, 0, 1)
+	local ease = 1 - (1 - p) * (1 - p) * (1 - p)
+	return {
+		waist = Vector3.new(math.rad(-6 * ease), math.rad(-16 * ease), 0),
+		neck = Vector3.new(math.rad(4 * ease), math.rad(16 * ease), 0),
+		rightShoulder = Vector3.new(math.rad(88 * ease + breathe * 2.2), math.rad(12 * ease), math.rad(-8 * ease)),
+		leftShoulder = Vector3.new(math.rad(76 * ease + breathe * 1.6), math.rad(-22 * ease), math.rad(14 * ease)),
+		upperBodyOnly = true,
+	}
+end
+
+-- Dramatic heavy recoil kick pose for Tirador / Fiesta Range shots:
+-- torso snapped back, launcher arm kicked high upward, front knee braced!
+local function buildRangeRecoilPose(progress01: number): FullBodyPose
+	local p = math.clamp(progress01, 0, 1)
+	local kick: number
+	if p < 0.26 then
+		local t = p / 0.26
+		kick = math.sin(t * math.pi * 0.5)
+	else
+		local t = (p - 0.26) / 0.74
+		kick = math.pow(1 - t, 1.55)
+	end
+	return {
+		waist = Vector3.new(math.rad(-6 + 34 * kick), math.rad(-16 - 18 * kick), math.rad(-12 * kick)),
+		neck = Vector3.new(math.rad(4 - 16 * kick), math.rad(16 + 14 * kick), 0),
+		rightShoulder = Vector3.new(math.rad(88 + 66 * kick), math.rad(12 + 14 * kick), math.rad(-8 - 24 * kick)),
+		leftShoulder = Vector3.new(math.rad(76 + 36 * kick), math.rad(-22 + 12 * kick), math.rad(14 + 22 * kick)),
+		leftHip = Vector3.new(math.rad(48 * kick), 0, math.rad(6 * kick)),
+		leftKnee = Vector3.new(math.rad(-64 * kick), 0, 0),
+		rightHip = Vector3.new(math.rad(-22 * kick), 0, math.rad(-6 * kick)),
+		rightKnee = Vector3.new(math.rad(-28 * kick), 0, 0),
+	}
+end
+
+-- Glowing 3D launcher muzzle flash (neon starburst + expanding ring at the launcher tip)
+local function spawnMuzzleFlash(origin: Vector3, aimDir: Vector3, accentColor: Color3)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local dir = if aimDir.Magnitude > 0.001 then aimDir.Unit else Vector3.new(0, 0, -1)
+	local basis = CFrame.lookAt(origin, origin + dir)
+
+	local flashModel = Instance.new("Model")
+	flashModel.Name = "LauncherMuzzleFlash"
+	flashModel.Parent = parentContainer
+	Debris:AddItem(flashModel, 0.24)
+
+	local core = Instance.new("Part")
+	core.Name = "MuzzleCore"
+	core.Shape = Enum.PartType.Ball
+	core.Size = Vector3.new(1.35, 1.35, 1.35)
+	core.Color = GameConfig.Colors.White
+	core.Material = Enum.Material.Neon
+	core.Transparency = 0.05
+	core.Anchored = true
+	core.CanCollide = false
+	core.CanTouch = false
+	core.CanQuery = false
+	core.CFrame = basis
+	core.Parent = flashModel
+
+	local rays: { Part } = {}
+	local rayAngles = {
+		CFrame.Angles(0, 0, 0),
+		CFrame.Angles(0, 0, math.rad(45)),
+		CFrame.Angles(0, 0, math.rad(90)),
+		CFrame.Angles(0, 0, math.rad(135)),
+	}
+	for i, rot in ipairs(rayAngles) do
+		local spike = Instance.new("Part")
+		spike.Name = "MuzzleStarSpike_" .. tostring(i)
+		spike.Size = Vector3.new(0.28, 2.8, 0.28)
+		spike.Color = if i % 2 == 1 then accentColor else GameConfig.Colors.SunYellow
+		spike.Material = Enum.Material.Neon
+		spike.Transparency = 0.08
+		spike.Anchored = true
+		spike.CanCollide = false
+		spike.CanTouch = false
+		spike.CanQuery = false
+		spike.CFrame = basis * rot
+		spike.Parent = flashModel
+		rays[i] = spike
+	end
+
+	spawnAirRing(origin + dir * 0.35, accentColor, 0.9, 5.2, 0.16)
+
+	task.spawn(function()
+		local elapsed = 0
+		local duration = 0.14
+		while elapsed < duration and flashModel.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			elapsed += dt
+			local t = math.clamp(elapsed / duration, 0, 1)
+			local pop = 1 + math.sin(t * math.pi) * 0.65
+			local coreScale = math.max(0.15, (1 - t * 0.7) * 1.45)
+			core.Size = Vector3.new(coreScale, coreScale, coreScale)
+			core.Transparency = 0.05 + t * 0.95
+			for i, spike in ipairs(rays) do
+				if spike.Parent then
+					spike.Size = Vector3.new(0.28 * (1 - t * 0.6), 2.8 * pop, 0.28 * (1 - t * 0.6))
+					spike.Transparency = 0.08 + t * 0.92
+					spike.CFrame = basis * rayAngles[i] * CFrame.Angles(0, 0, t * 0.6)
+				end
+			end
+		end
+		if flashModel.Parent then
+			flashModel:Destroy()
+		end
+	end)
+end
+
+local function attachHeldGearModel(char: Model?, gearId: string?)
+	if not char or not char.Parent then
+		return
+	end
+	local old = char:FindFirstChild("FiestaHeldGear")
+	if old then
+		old:Destroy()
+	end
+	if not gearId or gearId == "" then
+		return
+	end
+	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+	if not hand or not hand:IsA("BasePart") then
+		return
+	end
+
+	local cfg = GameConfig :: any
+	local model: Model
+	if type(cfg.buildGearModel) == "function" then
+		model = cfg.buildGearModel(gearId, 0.85)
+	else
+		model = Instance.new("Model")
+		local grip = Instance.new("Part")
+		grip.Name = "Root"
+		grip.Size = Vector3.new(0.45, 1.4, 0.45)
+		grip.Color = GameConfig.Colors.WarmWood
+		grip.Material = Enum.Material.Wood
+		grip.Parent = model
+		model.PrimaryPart = grip
+	end
+	model.Name = "FiestaHeldGear"
+
+	local root: BasePart? = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+	if not root then
+		model:Destroy()
+		return
+	end
+	model.PrimaryPart = root
+	model:PivotTo(hand.CFrame * CFrame.new(0, -0.35, -0.85) * CFrame.Angles(math.rad(-12), 0, 0))
+
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.Anchored = false
+			desc.CanCollide = false
+			desc.CanTouch = false
+			desc.CanQuery = false
+			desc.Massless = true
+			if desc ~= root then
+				local w = Instance.new("WeldConstraint")
+				w.Part0 = root
+				w.Part1 = desc
+				w.Parent = root
+			end
+		end
+	end
+
+	local handWeld = Instance.new("WeldConstraint")
+	handWeld.Part0 = hand
+	handWeld.Part1 = root
+	handWeld.Parent = root
+	model.Parent = char
+end
+
+local function spawnProjectileStreak(startPos: Vector3, endPos: Vector3, color: Color3, durationOverride: number?)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local bolt = Instance.new("Part")
+	bolt.Name = "RangeProjectileStreak"
+	bolt.Shape = Enum.PartType.Ball
+	bolt.Size = Vector3.new(1.35, 1.35, 1.35)
+	bolt.Color = color
+	bolt.Material = Enum.Material.Neon
+	bolt.Anchored = true
+	bolt.CanCollide = false
+	bolt.CanTouch = false
+	bolt.CanQuery = false
+	bolt.CFrame = CFrame.new(startPos)
+	bolt.Parent = parentContainer
+
+	local att0 = Instance.new("Attachment")
+	att0.Position = Vector3.new(0, 0.45, 0)
+	att0.Parent = bolt
+	local att1 = Instance.new("Attachment")
+	att1.Position = Vector3.new(0, -0.45, 0)
+	att1.Parent = bolt
+
+	local trail = Instance.new("Trail")
+	trail.Attachment0 = att0
+	trail.Attachment1 = att1
+	trail.Lifetime = 0.36
+	trail.LightEmission = 1
+	trail.WidthScale = NumberSequence.new(1.2, 0.05)
+	trail.Color = ColorSequence.new(color, GameConfig.Colors.White)
+	trail.Transparency = NumberSequence.new(0, 1)
+	trail.Parent = bolt
+
+	local dist = (endPos - startPos).Magnitude
+	local duration = durationOverride or math.clamp(dist / 260, 0.14, 0.34)
+	local arcHeight = math.clamp(dist * 0.06, 1.4, 8.5)
+	Debris:AddItem(bolt, duration + 0.45)
+
+	task.spawn(function()
+		local elapsed = 0
+		while elapsed < duration and bolt.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			elapsed += dt
+			local t = math.clamp(elapsed / duration, 0, 1)
+			local arcY = math.sin(t * math.pi) * arcHeight
+			bolt.CFrame = CFrame.new(startPos:Lerp(endPos, t) + Vector3.new(0, arcY, 0))
+		end
+		if bolt.Parent then
+			bolt.Transparency = 1
+		end
+	end)
+end
+
+local function spawnPalayokShatterBurst(origin: Vector3, potScale: number, accentColor: Color3, isGiantFinal: boolean)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local clayPalette = {
+		Color3.fromRGB(194, 96, 46),
+		Color3.fromRGB(224, 134, 68),
+		Color3.fromRGB(164, 76, 36),
+	}
+	local shardCount = if isGiantFinal then 14 else 12
+	local shardScale = math.clamp(0.75 + potScale * 0.22, 0.85, 2.2)
+	local shardSpeed = if isGiantFinal then 36 else 26
+
+	-- 10-14 flying clay shards arcing outward with gravity
+	for i = 1, shardCount do
+		local shard = Instance.new("Part")
+		shard.Name = "PalayokClayShard"
+		shard.Size = Vector3.new(
+			(0.65 + (i % 3) * 0.24) * shardScale,
+			(0.24 + (i % 2) * 0.14) * shardScale,
+			(0.55 + ((i + 1) % 3) * 0.22) * shardScale
+		)
+		shard.Color = clayPalette[((i - 1) % #clayPalette) + 1]
+		shard.Material = Enum.Material.Sandstone
+		shard.Anchored = false
+		shard.CanCollide = false
+		shard.CanTouch = false
+		shard.CanQuery = false
+		local angle = (i / shardCount) * math.pi * 2 + ((i % 3) - 1) * 0.18
+		local spawnOffset = Vector3.new(math.cos(angle) * (0.6 * shardScale), (i % 3) * 0.35, math.sin(angle) * (0.6 * shardScale))
+		shard.CFrame = CFrame.new(origin + spawnOffset) * CFrame.Angles(i * 0.7, angle, i * 0.4)
+		local radial = shardSpeed * (0.72 + (i % 4) * 0.18)
+		local upVel = shardSpeed * (0.75 + (i % 3) * 0.28)
+		shard.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * radial, upVel, math.sin(angle) * radial)
+		shard.AssemblyAngularVelocity = Vector3.new(11 - (i % 5) * 3, 14, -9 + (i % 4) * 4)
+		shard.Parent = parentContainer
+		Debris:AddItem(shard, 1.45)
+	end
+
+	-- Colorful fiesta confetti pieces arcing outward with gravity
+	local confettiPalette = {
+		accentColor,
+		GameConfig.Colors.SunYellow,
+		GameConfig.Colors.FiestaRed,
+		GameConfig.Colors.SkyBlue,
+		GameConfig.Colors.LeafGreen,
+		Color3.fromRGB(192, 132, 252),
+		GameConfig.Colors.White,
+	}
+	local confettiCount = if isGiantFinal then 24 else 16
+	local confScale = if isGiantFinal then 1.25 else 0.95
+	local confSpeed = if isGiantFinal then 40 else 28
+	for i = 1, confettiCount do
+		local piece = Instance.new("Part")
+		piece.Name = "PalayokFiestaConfetti"
+		piece.Size = Vector3.new(0.62 * confScale, 0.10 * confScale, 0.36 * confScale)
+		piece.Color = confettiPalette[((i - 1) % #confettiPalette) + 1]
+		piece.Material = if i % 2 == 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		piece.Anchored = false
+		piece.CanCollide = false
+		piece.CanTouch = false
+		piece.CanQuery = false
+		local angle = (i / confettiCount) * math.pi * 2 + 0.15
+		piece.CFrame = CFrame.new(origin + Vector3.new(0, 0.4, 0)) * CFrame.Angles(i * 0.5, angle, i * 0.8)
+		local radial = confSpeed * (0.55 + (i % 4) * 0.22)
+		local upVel = confSpeed * (0.85 + (i % 5) * 0.20)
+		piece.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * radial, upVel, math.sin(angle) * radial)
+		piece.AssemblyAngularVelocity = Vector3.new(16, 12, 18)
+		piece.Parent = parentContainer
+		Debris:AddItem(piece, 1.55)
+	end
+
+	-- Expanding shockwave air ring (double ring for Giant/Colossal!)
+	spawnAirRing(origin, accentColor, if isGiantFinal then 4.8 else 2.6, if isGiantFinal then 30.0 else 17.5, 0.46)
+	if isGiantFinal or potScale >= 3.0 then
+		spawnAirRing(
+			origin + Vector3.new(0, 0.5, 0),
+			GameConfig.Colors.SunYellow,
+			2.4,
+			if isGiantFinal then 22.0 else 14.0,
+			0.34
+		)
+	end
+end
+
+-- Drops a 3D Clay Palayok 14 studs above the impact spot with squash-and-stretch bounce,
+-- rapid anticipation shakes & 7-tier escalation with 8 orbiting neon beams, hit-stop, and shatter-pop!
+local function spawnImpactPalayokEscalation(
+	impactPos: Vector3,
+	finalSizeTier: string?,
+	accentColor: Color3,
+	onBeat: ((stepIdx: number, tierId: string, isShatter: boolean) -> ())?
+)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local baseGroundY = GameConfig.OpenRange.BaseY
+	local baseBelly = Vector3.new(2.4, 2.1, 2.4)
+	local baseRim = Vector3.new(0.45, 1.5, 1.5)
+	local restCenterY = baseGroundY + baseBelly.Y * 0.5
+	local dropHeight = 14
+	local dropPos = Vector3.new(impactPos.X, restCenterY, impactPos.Z)
+
+	local potModel = Instance.new("Model")
+	potModel.Name = "ImpactEscalationPalayok"
+	potModel.Parent = parentContainer
+	Debris:AddItem(potModel, 6.2)
+
+	local belly = Instance.new("Part")
+	belly.Name = "ClayBelly"
+	belly.Shape = Enum.PartType.Ball
+	belly.Size = baseBelly
+	belly.Color = Color3.fromRGB(194, 96, 46)
+	belly.Material = Enum.Material.Sandstone
+	belly.Anchored = true
+	belly.CanCollide = false
+	belly.CanTouch = false
+	belly.CanQuery = false
+	belly.CFrame = CFrame.new(dropPos.X, restCenterY + dropHeight, dropPos.Z)
+	belly.Parent = potModel
+	potModel.PrimaryPart = belly
+
+	local rim = Instance.new("Part")
+	rim.Name = "ClayRim"
+	rim.Shape = Enum.PartType.Cylinder
+	rim.Size = baseRim
+	rim.Color = Color3.fromRGB(224, 134, 68)
+	rim.Material = Enum.Material.Sandstone
+	rim.Anchored = true
+	rim.CanCollide = false
+	rim.CanTouch = false
+	rim.CanQuery = false
+	rim.CFrame = CFrame.new(dropPos.X, restCenterY + dropHeight + baseBelly.Y * 0.52, dropPos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	rim.Parent = potModel
+
+	local rays: { Part } = {}
+	for i = 1, 8 do
+		local ray = Instance.new("Part")
+		ray.Name = "LightRay_" .. tostring(i)
+		ray.Size = Vector3.new(0.45, 9, 0.45)
+		ray.Color = accentColor
+		ray.Material = Enum.Material.Neon
+		ray.Transparency = 1
+		ray.Anchored = true
+		ray.CanCollide = false
+		ray.CanTouch = false
+		ray.CanQuery = false
+		ray.CFrame = CFrame.new(dropPos + Vector3.new(0, 4, 0))
+		ray.Parent = potModel
+		rays[i] = ray
+	end
+
+	local tierOrder = { "Normal", "Big", "Large", "Huge", "Massive", "Gigantic", "Colossal" }
+	local fallbackScales = { 1.0, 1.35, 1.75, 2.3, 3.2, 4.35, 5.75 }
+	local targetTierIdx = 1
+	for i, tid in ipairs(tierOrder) do
+		if tid == finalSizeTier then
+			targetTierIdx = i
+			break
+		end
+	end
+
+	task.spawn(function()
+		-- 1. Fast Quad.In drop from 14 studs above impact spot
+		local dropElapsed = 0
+		local dropDur = 0.20
+		while dropElapsed < dropDur and belly.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			dropElapsed += dt
+			local t = math.clamp(dropElapsed / dropDur, 0, 1)
+			local fallT = t * t
+			local sxz = 1 - 0.08 * fallT
+			local sy = 1 + 0.16 * fallT
+			belly.Size = Vector3.new(baseBelly.X * sxz, baseBelly.Y * sy, baseBelly.Z * sxz)
+			rim.Size = Vector3.new(baseRim.X * sy, baseRim.Y * sxz, baseRim.Z * sxz)
+			local yNow = (baseGroundY + belly.Size.Y * 0.5) + (1 - fallT) * dropHeight
+			belly.CFrame = CFrame.new(dropPos.X, yNow, dropPos.Z)
+			rim.CFrame = CFrame.new(dropPos.X, yNow + belly.Size.Y * 0.52, dropPos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+
+		-- 2. Impact Squash -> Rebound Stretch -> Elastic Settle
+		if belly.Parent then
+			spawnAirRing(
+				Vector3.new(dropPos.X, baseGroundY + 0.25, dropPos.Z),
+				Color3.fromRGB(235, 190, 128),
+				1.6,
+				6.2,
+				0.26
+			)
+		end
+		local bounceElapsed = 0
+		local bounceDur = 0.26
+		while bounceElapsed < bounceDur and belly.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			bounceElapsed += dt
+			local t = math.clamp(bounceElapsed / bounceDur, 0, 1)
+			local sxz = 1
+			local sy = 1
+			local hopY = 0
+			if t < 0.30 then
+				local p = t / 0.30
+				local sq = math.sin(p * math.pi * 0.5)
+				sxz = 1 + 0.38 * sq
+				sy = 1 - 0.42 * sq
+			elseif t < 0.72 then
+				local p = (t - 0.30) / 0.42
+				local arc = math.sin(p * math.pi)
+				sxz = 1.38 + (0.80 - 1.38) * math.min(1, p * 1.4) + (1 - 0.80) * math.max(0, (p - 0.5) * 2)
+				sy = 0.58 + (1.30 - 0.58) * math.min(1, p * 1.4) + (1 - 1.30) * math.max(0, (p - 0.5) * 2)
+				hopY = arc * 1.45
+			else
+				local p = (t - 0.72) / 0.28
+				local damp = math.exp(-p * 5) * math.sin(p * math.pi * 2.2)
+				sxz = 1 + 0.14 * damp
+				sy = 1 - 0.14 * damp
+			end
+			belly.Size = Vector3.new(baseBelly.X * sxz, baseBelly.Y * sy, baseBelly.Z * sxz)
+			rim.Size = Vector3.new(baseRim.X * sy, baseRim.Y * sxz, baseRim.Z * sxz)
+			local yNow = baseGroundY + belly.Size.Y * 0.5 + hopY
+			belly.CFrame = CFrame.new(dropPos.X, yNow, dropPos.Z)
+			rim.CFrame = CFrame.new(dropPos.X, yNow + belly.Size.Y * 0.52, dropPos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+
+		-- 3. Rapid Anticipation Micro-Shakes & 7-Tier Escalation with 8 Orbiting Neon Light Beams
+		local prevScale = 1.0
+		local orbitSpin = 0
+		for stepIdx = 1, targetTierIdx do
+			if not belly.Parent then
+				break
+			end
+			local stepTierId = tierOrder[stepIdx]
+			local stepTier = getSizeTierSafe(stepTierId)
+			local cfgScale = if stepTier and stepTier.id == stepTierId then tonumber(stepTier.scale) else nil
+			local targetScale = cfgScale or fallbackScales[stepIdx] or (1 + (stepIdx - 1) * 0.55)
+			local stepColor: Color3 = if stepTier and stepTier.id == stepTierId and typeof(stepTier.color) == "Color3"
+				then stepTier.color
+				elseif stepTierId == "Gigantic" then Color3.fromRGB(249, 115, 22)
+				elseif stepTierId == "Colossal" then Color3.fromRGB(255, 215, 64)
+				else accentColor
+			local isColossalStep = (stepTierId == "Colossal")
+			local isGiganticPlus = (stepTierId == "Gigantic" or isColossalStep)
+
+			-- Accelerating anticipation micro-shake before each pop
+			local shakeDur = if isColossalStep then 0.17 elseif isGiganticPlus then 0.14 elseif stepIdx >= 5 then 0.12 else 0.09
+			local shakeClock = 0
+			while shakeClock < shakeDur and belly.Parent do
+				local dt = RunService.RenderStepped:Wait()
+				shakeClock += dt
+				orbitSpin += dt * (4.5 + stepIdx * 0.9)
+				local t = math.clamp(shakeClock / shakeDur, 0, 1)
+				local freq = 34 + t * 48
+				local jitterAmp = (0.10 + stepIdx * 0.055) * prevScale * t
+				local jx = math.sin(shakeClock * freq) * jitterAmp
+				local jz = math.cos(shakeClock * freq * 1.27) * jitterAmp
+				local tiltZ = math.sin(shakeClock * freq) * math.rad(5 + stepIdx * 1.4) * t
+				local compX = prevScale * (1 + 0.09 * t)
+				local compY = prevScale * (1 - 0.11 * t)
+				belly.Size = Vector3.new(baseBelly.X * compX, baseBelly.Y * compY, baseBelly.Z * compX)
+				rim.Size = Vector3.new(baseRim.X * compY, baseRim.Y * compX, baseRim.Z * compX)
+				local yCenter = baseGroundY + belly.Size.Y * 0.5
+				belly.CFrame = CFrame.new(dropPos.X + jx, yCenter, dropPos.Z + jz) * CFrame.Angles(0, orbitSpin * 0.35, tiltZ)
+				rim.CFrame = CFrame.new(dropPos.X + jx, yCenter + belly.Size.Y * 0.52, dropPos.Z + jz)
+					* CFrame.Angles(0, 0, math.pi / 2 + tiltZ)
+				for rIdx, ray in ipairs(rays) do
+					if ray.Parent then
+						local ang = (rIdx / #rays) * math.pi * 2 + orbitSpin
+						local orbitR = (1.55 + stepIdx * 0.25) * prevScale * (1 - 0.2 * t)
+						ray.Color = if isColossalStep then Color3.fromHSV(((orbitSpin * 0.3) + rIdx / #rays) % 1, 0.92, 1) else stepColor
+						ray.Transparency = math.clamp(0.52 - stepIdx * 0.04, 0.18, 0.52)
+						ray.Size = Vector3.new(0.40 * prevScale, 7.5 * prevScale, 0.40 * prevScale)
+						ray.CFrame = CFrame.new(
+							dropPos.X + math.cos(ang) * orbitR,
+							yCenter + 2.0 * prevScale,
+							dropPos.Z + math.sin(ang) * orbitR
+						) * CFrame.Angles(0, -ang, math.rad(18 + stepIdx * 2.5))
+					end
+				end
+			end
+
+			-- Tier pop beat: FOV punch + micro screen-shake + expanding ring
+			if onBeat then
+				onBeat(stepIdx, stepTierId, false)
+			end
+			local stepDur = if isColossalStep then 0.40 elseif isGiganticPlus then 0.33 elseif stepIdx >= 5 then 0.28 else 0.23
+			spawnAirRing(
+				Vector3.new(dropPos.X, baseGroundY + 0.35, dropPos.Z),
+				stepColor,
+				2.0 * targetScale,
+				(if isGiganticPlus then 11.0 else 8.8) * targetScale,
+				stepDur
+			)
+
+			local stepClock = 0
+			while stepClock < stepDur and belly.Parent do
+				local dt = RunService.RenderStepped:Wait()
+				stepClock += dt
+				orbitSpin += dt * (5.2 + stepIdx * 1.15)
+				local t = math.clamp(stepClock / stepDur, 0, 1)
+				local easeOut = 1 - (1 - t) * (1 - t) * (1 - t)
+				local baseLerp = prevScale + (targetScale - prevScale) * easeOut
+				local overshoot = 1 + math.sin(t * math.pi) * (if isGiganticPlus then 0.22 else 0.17) * (1 - t * 0.35)
+				local s = baseLerp * overshoot
+				belly.Size = baseBelly * s
+				rim.Size = baseRim * s
+				local yCenter = baseGroundY + belly.Size.Y * 0.5
+				belly.CFrame = CFrame.new(dropPos.X, yCenter, dropPos.Z) * CFrame.Angles(0, orbitSpin * 0.55, 0)
+				rim.CFrame = CFrame.new(dropPos.X, yCenter + belly.Size.Y * 0.52, dropPos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+				if isColossalStep then
+					local rainbowHue = (stepClock * 2.6) % 1
+					belly.Color = Color3.fromRGB(194, 96, 46):Lerp(Color3.fromHSV(rainbowHue, 0.88, 1), 0.68)
+				elseif stepIdx >= 3 then
+					belly.Color = Color3.fromRGB(194, 96, 46):Lerp(stepColor, 0.50)
+				end
+				for rIdx, ray in ipairs(rays) do
+					if ray.Parent then
+						local ang = (rIdx / #rays) * math.pi * 2 + orbitSpin
+						local orbitR = (1.65 + stepIdx * 0.30) * s
+						local tilt = math.rad(20 + stepIdx * 3.2)
+						if isColossalStep then
+							ray.Color = Color3.fromHSV(((stepClock * 2.4) + (rIdx / #rays)) % 1, 0.94, 1)
+						elseif rIdx % 2 == 0 then
+							ray.Color = GameConfig.Colors.SunYellow
+						else
+							ray.Color = stepColor
+						end
+						ray.Transparency = if isGiganticPlus then 0.16 else 0.34
+						ray.Size = Vector3.new(0.46 * s, (if isGiganticPlus then 12.0 else 9.2) * s, 0.46 * s)
+						ray.CFrame = CFrame.new(
+							dropPos.X + math.cos(ang) * orbitR,
+							yCenter + 2.6 * s,
+							dropPos.Z + math.sin(ang) * orbitR
+						) * CFrame.Angles(0, -ang, tilt)
+					end
+				end
+			end
+			prevScale = targetScale
+		end
+
+		-- 4. Brief 0.06s Hit-Stop + Shatter-Pop Burst (10-14 clay shards + confetti + shockwave ring!)
+		local finalPos = if belly.Parent then belly.Position else dropPos
+		if onBeat then
+			onBeat(targetTierIdx, tierOrder[targetTierIdx], true)
+		end
+		if belly.Parent then
+			belly.Size = baseBelly * (prevScale * 1.12)
+			task.wait(0.06)
+		end
+		local isGiantFinal = (finalSizeTier == "Gigantic" or finalSizeTier == "Colossal")
+		spawnPalayokShatterBurst(finalPos, prevScale, accentColor, isGiantFinal)
+		if potModel.Parent then
+			potModel:Destroy()
+		end
+	end)
+end
+
 local FiestaController = {}
 local started = false
 
@@ -472,11 +1253,19 @@ function FiestaController.start()
 			PlaceTrophy = folder:WaitForChild("PlaceTrophy") :: RemoteEvent,
 			MythicAnnouncement = folder:WaitForChild("MythicAnnouncement") :: RemoteEvent,
 			UpgradeBahay = folder:WaitForChild("UpgradeBahay") :: RemoteEvent,
-			CollectLotIncome = folder:WaitForChild("CollectLotIncome") :: RemoteEvent,
+			CollectLotIncome = waitRemoteEvent(folder, "CollectLotIncome"),
 			PlaceLotTrophy = folder:WaitForChild("PlaceLotTrophy") :: RemoteEvent,
 			EquipBestTrophies = folder:WaitForChild("EquipBestTrophies") :: RemoteEvent,
 			RangeHit = folder:WaitForChild("RangeHit") :: RemoteEvent,
 			UnlockGame = folder:WaitForChild("UnlockGame") :: RemoteEvent,
+			-- Shoot-an-Animal / Fiesta Range Overhaul Remotes
+			BuyGear = waitRemoteEvent(folder, "BuyGear"),
+			EquipGear = waitRemoteEvent(folder, "EquipGear"),
+			UpgradeDummy = waitRemoteEvent(folder, "UpgradeDummy"),
+			UpgradePenSlots = waitRemoteEvent(folder, "UpgradePenSlots"),
+			SellTrophy = waitRemoteEvent(folder, "SellTrophy"),
+			PickUpTrophy = waitRemoteEvent(folder, "PickUpTrophy"),
+			EquipTrail = waitRemoteEvent(folder, "EquipTrail"),
 			-- [TEMP QA TEST HELPER - REMOVE BEFORE RELEASE]
 			AddInfiniteMoney = folder:WaitForChild("AddInfiniteMoney") :: RemoteEvent,
 		}
@@ -510,11 +1299,40 @@ local shopState: FiestaHUD.ShopState = {
 	lotPhpPerMin = 0,
 }
 
+local simState = {
+	lotPhpPerSec = 0,
+	ownedGear = { KawayanTirador = true } :: { [string]: boolean },
+	equippedGearId = "KawayanTirador",
+	dummyStage = 1,
+	penSlotTier = 1,
+	maxPenSlots = 4,
+	unlockedTrails = {} :: { [string]: boolean },
+	equippedTrailId = nil :: string?,
+	trophyInstances = {} :: { any },
+	discoveredTrophies = {} :: { [string]: boolean },
+	unlockAlerts = {} :: { any },
+	hotbarSlot = 0,
+	nearbyDummyUpgrade = false,
+	nearbyPenSlots = false,
+	yardPopupTimer = 0,
+}
+
 local function pushHudState()
 	local stateAny = shopState :: any
 	stateAny.unlockedGames = unlockedGames
 	stateAny.gameStats = gameStats
 	stateAny.displayedTrophies = displayedTrophies
+	stateAny.lotPhpPerSec = simState.lotPhpPerSec
+	stateAny.ownedGear = simState.ownedGear
+	stateAny.equippedGearId = simState.equippedGearId
+	stateAny.dummyStage = simState.dummyStage
+	stateAny.penSlotTier = simState.penSlotTier
+	stateAny.maxPenSlots = simState.maxPenSlots
+	stateAny.unlockedTrails = simState.unlockedTrails
+	stateAny.equippedTrailId = simState.equippedTrailId
+	stateAny.trophyInstances = simState.trophyInstances
+	stateAny.discoveredTrophies = simState.discoveredTrophies
+	stateAny.unlockAlerts = simState.unlockAlerts
 	hud:updateShopState(shopState)
 	local hudAny = hud :: any
 	if type(hudAny.updateProgressionState) == "function" then
@@ -530,7 +1348,6 @@ local nearbyGame: MinigameId? = nil
 local nearbyGacha = false
 local nearbyPedestalIndex: number? = nil
 local nearbyLotUpgrade = false
-local nearbyLotCollect = false
 local nearbyLotPedestalSlot: number? = nil
 local pedestalCursor = 0
 local wasCarryingTrophy = false
@@ -559,9 +1376,14 @@ local trainState = {
 local rangeState = {
 	inOpenRange = false,
 	camActive = false,
-	zoomDist = 22,
-	zoomTarget = 22,
-	pinchStartZoom = 22,
+	aimUpStart = 0,
+	leaveCooldownUntil = 0,
+	hatchRevealActive = false,
+	zoomDist = 24,
+	zoomTarget = 24,
+	zoomAlpha = 0.63,
+	lastHudZoomAlpha = -1,
+	pinchStartZoom = 24,
 	fireHeld = false,
 	lastThrowAt = 0,
 	throwPoseStart = 0,
@@ -575,6 +1397,24 @@ local rangeState = {
 	lastHudDist = -1,
 	lastHudZone = "",
 	lastImpactPos = Vector3.new(0, GameConfig.OpenRange.BaseY + 3, GameConfig.OpenRange.FiringLineZ - 30),
+	aimYaw = 0,
+	aimPitch = -0.09,
+	aimYawTarget = 0,
+	aimPitchTarget = -0.09,
+	usingTouchAim = false,
+	camSequenceMode = "none" :: "none" | "bulletTime" | "palayokFocus",
+	camSequenceToken = 0,
+	camSeqStart = 0,
+	camSeqDuration = 0.35,
+	camSeqStartPos = Vector3.zero,
+	camSeqEndPos = Vector3.zero,
+	camSeqArcHeight = 4,
+	camSeqSizeTier = "Normal",
+	camSeqFocusStart = 0,
+	camSeqFocusUntil = 0,
+	palayokFovPunch = 0,
+	palayokShakeAmp = 0,
+	palayokShakePhase = 0,
 }
 local lastEquipBestVisible: boolean? = nil
 
@@ -679,6 +1519,7 @@ local luksongState = {
 	knockVx = 0,
 	spin = 0,
 	sprintClock = 0,
+	landedAt = 0,
 	landedUntil = 0,
 }
 
@@ -695,6 +1536,23 @@ local palayokState = {
 
 local function triggerFovPop(deltaFov: number)
 	fovPopOffset = math.clamp(fovPopOffset + deltaFov, -8, 12)
+end
+
+local function restoreDefaultCamera(hum: Humanoid?)
+	fovPopOffset = 0
+	rangeState.palayokFovPunch = 0
+	rangeState.palayokShakeAmp = 0
+	if hum then
+		hum.CameraOffset = Vector3.zero
+	end
+	local camera = Workspace.CurrentCamera
+	if camera then
+		camera.CameraType = Enum.CameraType.Custom
+		if hum then
+			camera.CameraSubject = hum
+		end
+		camera.FieldOfView = DEFAULT_FOV
+	end
 end
 
 local function ensureThirdPersonCamera(camera: Camera?, hum: Humanoid, desiredOffset: Vector3, dt: number)
@@ -1063,6 +1921,7 @@ local function exitMinigame()
 	luksongState.knockVx = 0
 	luksongState.spin = 0
 	luksongState.sprintClock = 0
+	luksongState.landedAt = 0
 	luksongState.landedUntil = 0
 
 	palayokState.clock = 0
@@ -1079,7 +1938,7 @@ local function exitMinigame()
 	updatePalayokVisual(0, true)
 
 	local char, hum, hrp = getCharParts()
-	resetCharacterPose(char)
+	resetCharacterPose(char, true)
 	local saved = savedMovementState
 	savedMovementState = nil
 
@@ -1115,14 +1974,7 @@ local function exitMinigame()
 		hrp.CFrame = CFrame.lookAt(safePos, Vector3.new(courtCenter.X, safePos.Y, courtCenter.Z))
 	end
 
-	local camera = Workspace.CurrentCamera
-	if camera then
-		camera.CameraType = Enum.CameraType.Custom
-		if hum then
-			camera.CameraSubject = hum
-		end
-		camera.FieldOfView = DEFAULT_FOV
-	end
+	restoreDefaultCamera(hum)
 
 	hud:clearToast()
 	hud:setPlazaPrompt(nil, nil)
@@ -1150,7 +2002,9 @@ local function getStageBonusRange(): number
 end
 
 local function getCurrentMaxRangeStuds(): number
-	return GameConfig.getMaxRangeStuds(shopState.throwPower or 0, getStageBonusRange())
+	local gearDef = getGearDefSafe(simState.equippedGearId)
+	local gearBonus = if gearDef and typeof(gearDef.rangeBonus) == "number" then gearDef.rangeBonus else 0
+	return GameConfig.getMaxRangeStuds(shopState.throwPower or 0, getStageBonusRange() + gearBonus)
 end
 
 local function isNearOwnBahay(pos: Vector3?): boolean
@@ -1246,7 +2100,7 @@ local function updateRangeMaxBar(playerX: number?)
 	local barY = GameConfig.OpenRange.BaseY + 0.35
 	local barWidth = GameConfig.OpenRange.Width
 	local halfWidth = barWidth * 0.5
-	local zoneDef = GameConfig.getRangeZone(math.max(0, maxRangeStuds - 1))
+	local zoneDef = getBiomeForDistSafe(math.max(0, maxRangeStuds - 1))
 
 	local centerX = playerX
 	if centerX == nil then
@@ -1383,15 +2237,28 @@ local function updateRangeMaxBar(playerX: number?)
 	end
 end
 
-local function leaveOpenRange()
+local function leaveOpenRange(stepBack: boolean?)
 	if not rangeState.inOpenRange and not rangeState.camActive then
 		return
 	end
 	rangeState.inOpenRange = false
 	rangeState.fireHeld = false
 	rangeState.hitStopUntil = 0
+	rangeState.aimUpStart = 0
+	rangeState.hatchRevealActive = false
+	rangeState.aimYaw = 0
+	rangeState.aimPitch = -0.09
+	rangeState.aimYawTarget = 0
+	rangeState.aimPitchTarget = -0.09
+	rangeState.usingTouchAim = false
+	rangeState.camSequenceMode = "none"
+	rangeState.camSeqFocusUntil = 0
+	rangeState.palayokFovPunch = 0
+	rangeState.palayokShakeAmp = 0
+	rangeState.camSequenceToken += 1
 	rangeState.lastHudDist = -1
 	rangeState.lastHudZone = ""
+	rangeState.lastHudZoomAlpha = -1
 	rangeState.lastBarCenterX = math.huge
 	rangeVisualsFolder:ClearAllChildren()
 	rangeState.maxBarPart = nil
@@ -1401,23 +2268,43 @@ local function leaveOpenRange()
 	if rangeState.throwPoseUntil > 0 then
 		rangeState.throwPoseUntil = 0
 	end
-	resetCharacterPose(localPlayer.Character)
-	if rangeState.camActive then
-		rangeState.camActive = false
-		local camera = Workspace.CurrentCamera
-		if camera then
-			camera.CameraType = Enum.CameraType.Custom
-			local _, hum, _ = getCharParts()
-			if hum then
-				camera.CameraSubject = hum
-			end
-			camera.FieldOfView = DEFAULT_FOV
+	resetCharacterPose(localPlayer.Character, true)
+	if stepBack then
+		rangeState.leaveCooldownUntil = os.clock() + 1.5
+		local _, _, hrp = getCharParts()
+		if hrp then
+			local safeX = math.clamp(hrp.Position.X, -36, 36)
+			local backPos = Vector3.new(safeX, GameConfig.OpenRange.BaseY + 3.2, -148)
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+			hrp.CFrame = CFrame.lookAt(backPos, Vector3.new(safeX, backPos.Y, -100))
 		end
 	end
-	hud:setRangeHUD(false)
+	if rangeState.camActive then
+		rangeState.camActive = false
+	end
+	local _, hum, _ = getCharParts()
+	restoreDefaultCamera(hum)
+	local hudAny = hud :: any
+	if type(hudAny.setRangeOverlay) == "function" then
+		hudAny:setRangeOverlay(false)
+	end
+	if type(hudAny.setRangeHUD) == "function" then
+		hudAny:setRangeHUD(false)
+	end
 end
 
 local function isAnyModalOpen(): boolean
+	if rangeState.hatchRevealActive then
+		return true
+	end
+	local hudAny = hud :: any
+	if type(hudAny.isGearShopOpen) == "function" and hudAny:isGearShopOpen() then
+		return true
+	end
+	if type(hudAny.isMyTrophiesOpen) == "function" and hudAny:isMyTrophiesOpen() then
+		return true
+	end
 	return hud:isShopOpen()
 		or hud:isGamesOpen()
 		or hud:isIndexOpen()
@@ -1442,7 +2329,7 @@ local function triggerOpenRangeThrow()
 
 	rangeState.lastThrowAt = now
 	rangeState.throwPoseStart = now
-	rangeState.throwPoseUntil = now + 0.40 -- 0.18s deep pitcher windup + 0.22s explosive whip-forward follow-through
+	rangeState.throwPoseUntil = now + 0.46 -- 0.12s braced draw + 0.34s heavy recoil kick pose
 
 	local firingLineZ = GameConfig.OpenRange.FiringLineZ
 	local maxRangeStuds = getCurrentMaxRangeStuds()
@@ -1470,7 +2357,7 @@ local function triggerOpenRangeThrow()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 	rayParams.FilterDescendantsInstances = { char, vfxFolder, rangeVisualsFolder }
 
-	local rayResult = Workspace:Raycast(rayOrigin, rayDir * 320, rayParams)
+	local rayResult = Workspace:Raycast(rayOrigin, rayDir * 680, rayParams)
 	local hitTarget: Instance? = nil
 	local aimPoint: Vector3
 
@@ -1478,7 +2365,7 @@ local function triggerOpenRangeThrow()
 		aimPoint = rayResult.Position
 		hitTarget = findRangeTargetAncestor(rayResult.Instance)
 	else
-		aimPoint = rayOrigin + rayDir * math.clamp(maxRangeStuds, 40, 180)
+		aimPoint = rayOrigin + rayDir * math.clamp(maxRangeStuds, 40, 520)
 	end
 
 	-- Forgiving proximity assist: snap to a nearby in-range RangeTarget along the aimed ray
@@ -1486,7 +2373,7 @@ local function triggerOpenRangeThrow()
 		local world = Workspace:FindFirstChild("BarangayWorld")
 		local rangeFolder = if world then world:FindFirstChild("OpenFiestaRange") else nil
 		if rangeFolder then
-			local bestScore = 5.2
+			local bestScore = 6.0
 			local rayUnit = if rayDir.Magnitude > 0.001 then rayDir.Unit else Vector3.new(0, 0, -1)
 			for _, desc in ipairs(rangeFolder:GetDescendants()) do
 				if desc:IsA("BasePart") or desc:IsA("Model") then
@@ -1496,7 +2383,7 @@ local function triggerOpenRangeThrow()
 						if tPos and tPos.Z >= minAllowedZ then
 							local toTarget = tPos - rayOrigin
 							local proj = toTarget:Dot(rayUnit)
-							if proj > 4 and proj < 300 then
+							if proj > 4 and proj < 620 then
 								local closestOnRay = rayOrigin + rayUnit * proj
 								local perpDist = (tPos - closestOnRay).Magnitude
 								if perpDist < bestScore then
@@ -1550,8 +2437,8 @@ local function triggerOpenRangeThrow()
 	local targetAtFire = hitTarget
 	local targetPosAtFire = aimPoint
 
-	-- Play snappy 0.18s windup before releasing the spinning 3D Tsinelas
-	task.delay(0.18, function()
+	-- Play snappy 0.12s braced draw before firing with muzzle flash, -4° FOV recoil snap & heavy recoil pose
+	task.delay(0.12, function()
 		if sessionToken ~= throwToken or activeGame or trainState.inTraining then
 			return
 		end
@@ -1581,11 +2468,29 @@ local function triggerOpenRangeThrow()
 			targetAtFire = nil
 		end
 
-		-- Reset character pose smoothly right after 0.22s release follow-through
-		task.delay(0.24, function()
+		-- Glowing 3D launcher muzzle flash at launcher tip + snappy -4° camera FOV recoil snap on every shot!
+		local shotVec = endPos - startPos
+		local shotDir = if shotVec.Magnitude > 0.05 then shotVec.Unit else curHrp.CFrame.LookVector
+		local heldGear = if curChar then curChar:FindFirstChild("FiestaHeldGear") else nil
+		local muzzlePos = startPos + shotDir * 1.25
+		if heldGear and heldGear:IsA("Model") and heldGear.PrimaryPart then
+			muzzlePos = heldGear.PrimaryPart.Position + shotDir * 1.15
+		end
+		local gearDef = getGearDefSafe(simState.equippedGearId)
+		local muzzleColor: Color3 = if gearDef and typeof(gearDef.accentColor) == "Color3"
+			then gearDef.accentColor
+			elseif isGold then GameConfig.Colors.SunYellow
+			else GameConfig.Colors.SkyBlue
+		spawnMuzzleFlash(muzzlePos, shotDir, muzzleColor)
+		triggerFovPop(-4.0)
+
+		-- Reset character pose smoothly right after 0.34s heavy recoil recovery
+		task.delay(0.36, function()
 			if os.clock() >= rangeState.throwPoseUntil then
 				rangeState.throwPoseUntil = 0
-				resetCharacterPose(curChar)
+				if not rangeState.inOpenRange then
+					resetCharacterPose(curChar)
+				end
 			end
 		end)
 
@@ -1639,19 +2544,29 @@ local function triggerOpenRangeThrow()
 			if targetAtFire and targetAtFire.Parent then
 				rangeState.lastImpactPos = endPos
 				local distFromLine = math.max(0, GameConfig.OpenRange.FiringLineZ - endPos.Z)
-				remotes.RangeHit:FireServer(targetAtFire, distFromLine)
+				local rawTrophyAttr = targetAtFire:GetAttribute("TrophyId") or targetAtFire:GetAttribute("TargetTrophyId")
+				local targetTrophyId: string? = if typeof(rawTrophyAttr) == "string" and rawTrophyAttr ~= ""
+					then rawTrophyAttr
+					else nil
+				remotes.RangeHit:FireServer(distFromLine, targetTrophyId)
 			else
-				spawnBurst(
-					endPos,
-					5,
-					{
-						if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue,
-						GameConfig.Colors.White,
-					},
-					12,
-					0.55,
-					0.55
-				)
+				rangeState.lastImpactPos = endPos
+				local distFromLine = math.max(0, GameConfig.OpenRange.FiringLineZ - endPos.Z)
+				if distFromLine >= 6 and distFromLine <= maxRangeStuds + 4 then
+					remotes.RangeHit:FireServer(distFromLine, nil)
+				else
+					spawnBurst(
+						endPos,
+						5,
+						{
+							if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue,
+							GameConfig.Colors.White,
+						},
+						12,
+						0.55,
+						0.55
+					)
+				end
 			end
 		end)
 	end)
@@ -1659,73 +2574,245 @@ end
 
 local function stepOpenRange(dt: number, char: Model?, hrp: BasePart)
 	local pos = hrp.Position
-	local insideNow = (pos.Z <= -158) and (math.abs(pos.X) <= 135)
+	local now = os.clock()
+	local insideNow = false
+	if now >= rangeState.leaveCooldownUntil then
+		insideNow = (pos.Z <= -158) and (math.abs(pos.X) <= 135)
+		if not insideNow then
+			local rampPart = getWorldBoothPart("OpenFiestaRange", "RangeEntryRamp")
+			local deckPart = getWorldBoothPart("OpenFiestaRange", "FiringDeck")
+			if rampPart then
+				local rdx = pos.X - rampPart.Position.X
+				local rdz = pos.Z - rampPart.Position.Z
+				if math.abs(rdx) <= (rampPart.Size.X * 0.5 + 3) and math.abs(rdz) <= (rampPart.Size.Z * 0.5 + 3) and math.abs(pos.Y - rampPart.Position.Y) < 10 then
+					insideNow = true
+				end
+			end
+			if not insideNow and deckPart then
+				local ddx = pos.X - deckPart.Position.X
+				local ddz = pos.Z - deckPart.Position.Z
+				if math.abs(ddx) <= (deckPart.Size.X * 0.5 + 3) and math.abs(ddz) <= (deckPart.Size.Z * 0.5 + 3) and math.abs(pos.Y - deckPart.Position.Y) < 10 then
+					insideNow = true
+				end
+			end
+		end
+	end
 
 	if insideNow then
 		if not rangeState.inOpenRange then
 			rangeState.inOpenRange = true
+			rangeState.aimUpStart = now
+			rangeState.aimYaw = 0
+			rangeState.aimPitch = -0.09
+			rangeState.aimYawTarget = 0
+			rangeState.aimPitchTarget = -0.09
+			rangeState.usingTouchAim = false
+			rangeState.camSequenceMode = "none"
+			rangeState.camSeqFocusUntil = 0
+			simState.hotbarSlot = 1
+			attachHeldGearModel(char, simState.equippedGearId)
+			local hudAny = hud :: any
+			if type(hudAny.setHotbarSelection) == "function" then
+				hudAny:setHotbarSelection(1)
+			end
 			updateRangeMaxBar(pos.X)
 		end
+
+		-- Smooth W (zoom in) / S (zoom out) zoom slider control (10..48 studs)
+		if not isAnyModalOpen() and not UserInputService:GetFocusedTextBox() then
+			local zoomSpeed = 28
+			if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+				rangeState.zoomTarget = math.clamp(rangeState.zoomTarget - dt * zoomSpeed, RANGE_ZOOM_MIN, RANGE_ZOOM_MAX)
+			end
+			if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+				rangeState.zoomTarget = math.clamp(rangeState.zoomTarget + dt * zoomSpeed, RANGE_ZOOM_MIN, RANGE_ZOOM_MAX)
+			end
+		end
+
+		rangeState.zoomDist += (rangeState.zoomTarget - rangeState.zoomDist) * math.clamp(dt * 10, 0, 1)
+		local distNorm = math.clamp((rangeState.zoomDist - RANGE_ZOOM_MIN) / (RANGE_ZOOM_MAX - RANGE_ZOOM_MIN), 0, 1)
+		local zoomAlpha = 1 - distNorm -- 1.0 = W zoomed in, 0.0 = S zoomed out
+		rangeState.zoomAlpha = zoomAlpha
+
 		local maxRangeStuds = getCurrentMaxRangeStuds()
 		local distPastLine = math.max(0, GameConfig.OpenRange.FiringLineZ - pos.Z)
-		local zoneDef = GameConfig.getRangeZone(distPastLine)
+		local biomeDef = getBiomeForDistSafe(math.max(distPastLine, math.min(maxRangeStuds - 1, 20)))
+		local biomeName = if biomeDef and typeof(biomeDef.name) == "string" then biomeDef.name else "Barangay Yard"
 		local roundedMax = math.floor(maxRangeStuds + 0.5)
-		if roundedMax ~= rangeState.lastHudDist or zoneDef.name ~= rangeState.lastHudZone then
+		local zoomChanged = math.abs(zoomAlpha - rangeState.lastHudZoomAlpha) > 0.008
+
+		if roundedMax ~= rangeState.lastHudDist or biomeName ~= rangeState.lastHudZone or zoomChanged then
 			rangeState.lastHudDist = roundedMax
-			rangeState.lastHudZone = zoneDef.name
-			hud:setRangeHUD(true, maxRangeStuds, zoneDef.name)
+			rangeState.lastHudZone = biomeName
+			rangeState.lastHudZoomAlpha = zoomAlpha
+			local hudAny = hud :: any
+			if type(hudAny.setRangeOverlay) == "function" then
+				hudAny:setRangeOverlay(true, biomeName, zoomAlpha)
+			end
+			if type(hudAny.setRangeHUD) == "function" then
+				hudAny:setRangeHUD(true, maxRangeStuds, biomeName)
+			end
 			updateRangeMaxBar(pos.X)
 		elseif math.abs(pos.X - rangeState.lastBarCenterX) > 2.5 then
 			updateRangeMaxBar(pos.X)
 		end
 
-		-- Fixed Starting-Line Third-Person Camera with Smooth Zoom (10..42 studs) looking downrange (-Z)
+		-- Scoped Aim Range Camera (mouse/touch aim + W/S zoom rail + FOV 70 -> 36) & Bullet-Time Projectile Follow
 		local camera = Workspace.CurrentCamera
 		if camera then
 			rangeState.camActive = true
 			if camera.CameraType ~= Enum.CameraType.Scriptable then
 				camera.CameraType = Enum.CameraType.Scriptable
 			end
-			rangeState.zoomDist += (rangeState.zoomTarget - rangeState.zoomDist) * math.clamp(dt * 10, 0, 1)
-			local zoomT = math.clamp((rangeState.zoomDist - RANGE_ZOOM_MIN) / (RANGE_ZOOM_MAX - RANGE_ZOOM_MIN), 0, 1)
-			local halfW = GameConfig.OpenRange.Width * 0.48
-			local anchorX = math.clamp(pos.X, -halfW, halfW)
-			local anchorZ = math.max(pos.Z, GameConfig.OpenRange.FiringLineZ - 6)
-			local baseY = GameConfig.OpenRange.BaseY
-			local camHeight = 5.5 + zoomT * 11.5
-			local shoulderOffsetX = 2.6 * (1 - zoomT * 0.55)
-			local desiredCamPos = Vector3.new(anchorX + shoulderOffsetX, baseY + camHeight, anchorZ + rangeState.zoomDist)
-			local lookAheadDist = 48 + zoomT * 62
-			local desiredLookAt = Vector3.new(anchorX, baseY + 3.8, anchorZ - lookAheadDist)
-			local desiredCF = CFrame.lookAt(desiredCamPos, desiredLookAt)
-			camera.CFrame = camera.CFrame:Lerp(desiredCF, math.clamp(dt * 8, 0, 1))
-			local targetFov = DEFAULT_FOV + fovPopOffset
-			camera.FieldOfView += (targetFov - camera.FieldOfView) * math.clamp(dt * 10, 0, 1)
+			local scopedBaseFov = DEFAULT_FOV + (RANGE_SCOPED_FOV_MIN - DEFAULT_FOV) * zoomAlpha
+
+			if rangeState.camSequenceMode == "bulletTime" then
+				local seqElapsed = now - rangeState.camSeqStart
+				local seqDur = BULLET_TIME_DURATION_SEC
+				local seqT = math.clamp(seqElapsed / seqDur, 0, 1)
+				local arcY = math.sin(seqT * math.pi) * rangeState.camSeqArcHeight
+				local projPos = rangeState.camSeqStartPos:Lerp(rangeState.camSeqEndPos, seqT) + Vector3.new(0, arcY, 0)
+				local diff = rangeState.camSeqEndPos - rangeState.camSeqStartPos
+				local flightDir = if diff.Magnitude > 0.1 then diff.Unit else Vector3.new(0, 0, -1)
+				local sideRaw = flightDir:Cross(Vector3.yAxis)
+				local sideUnit = if sideRaw.Magnitude > 0.05 then sideRaw.Unit else Vector3.xAxis
+				local swoopPos = projPos
+					- flightDir * (10 + (1 - seqT) * 4.5)
+					+ Vector3.new(0, 4.2 + (1 - seqT) * 2.4, 0)
+					+ sideUnit * (3.2 * math.sin(seqT * math.pi))
+				local swoopLook = projPos:Lerp(rangeState.camSeqEndPos, 0.42)
+				camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(swoopPos, swoopLook), math.clamp(dt * 20, 0, 1))
+				local btFov = 54 + seqT * 4
+				camera.FieldOfView += (btFov - camera.FieldOfView) * math.clamp(dt * 14, 0, 1)
+				if seqElapsed >= seqDur then
+					rangeState.camSequenceMode = "palayokFocus"
+					rangeState.camSeqFocusStart = now
+				end
+			elseif rangeState.camSequenceMode == "palayokFocus" then
+				if not rangeState.hatchRevealActive and now >= rangeState.camSeqFocusUntil then
+					rangeState.camSequenceMode = "none"
+				else
+					local tierId = rangeState.camSeqSizeTier
+					local targetBack = 14
+					local targetHeight = 6.5
+					local targetLookY = 2.8
+					local focusFov = 56
+					if tierId == "Colossal" then
+						targetBack = 14 + 26
+						targetHeight = 19.5
+						targetLookY = 9.5
+						focusFov = 68
+					elseif tierId == "Gigantic" then
+						targetBack = 14 + 16
+						targetHeight = 14.5
+						targetLookY = 6.5
+						focusFov = 64
+					elseif tierId == "Massive" or tierId == "Huge" then
+						targetBack = 18
+						targetHeight = 8.5
+						targetLookY = 3.8
+						focusFov = 58
+					end
+					local focusElapsed = math.max(0, now - rangeState.camSeqFocusStart)
+					local rampT = math.clamp(focusElapsed / 0.85, 0, 1)
+					local smoothRamp = 1 - (1 - rampT) * (1 - rampT)
+					local curBack = 14 + (targetBack - 14) * smoothRamp
+					local curHeight = 6.5 + (targetHeight - 6.5) * smoothRamp
+					local curLookY = 2.8 + (targetLookY - 2.8) * smoothRamp
+					local orbitX = math.sin(focusElapsed * 0.85) * 3.5
+					local groundY = GameConfig.OpenRange.BaseY
+					local focusCamPos = Vector3.new(
+						rangeState.camSeqEndPos.X + orbitX,
+						groundY + curHeight,
+						rangeState.camSeqEndPos.Z + curBack
+					)
+					local focusLookAt = Vector3.new(
+						rangeState.camSeqEndPos.X,
+						groundY + curLookY,
+						rangeState.camSeqEndPos.Z
+					)
+					rangeState.palayokFovPunch += (0 - rangeState.palayokFovPunch) * math.clamp(dt * 11, 0, 1)
+					if math.abs(rangeState.palayokFovPunch) < 0.03 then
+						rangeState.palayokFovPunch = 0
+					end
+					rangeState.palayokShakeAmp *= math.exp(-dt * 14)
+					if rangeState.palayokShakeAmp < 0.005 then
+						rangeState.palayokShakeAmp = 0
+					end
+					rangeState.palayokShakePhase += dt * 52
+					if now >= rangeState.hitStopUntil then
+						local shakeAmp = rangeState.palayokShakeAmp
+						local shakeCF = if shakeAmp > 0
+							then CFrame.new(
+								math.sin(rangeState.palayokShakePhase * 1.13) * shakeAmp,
+								math.cos(rangeState.palayokShakePhase * 1.47) * shakeAmp * 0.72,
+								0
+							) * CFrame.Angles(0, 0, math.sin(rangeState.palayokShakePhase * 0.91) * shakeAmp * 0.025)
+							else CFrame.identity
+						camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(focusCamPos, focusLookAt), math.clamp(dt * 6, 0, 1)) * shakeCF
+						local punchedFov = math.clamp(focusFov + rangeState.palayokFovPunch, 36, 86)
+						camera.FieldOfView += (punchedFov - camera.FieldOfView) * math.clamp(dt * 14, 0, 1)
+					end
+				end
+			end
+
+			if rangeState.camSequenceMode == "none" then
+				if not isAnyModalOpen() and not rangeState.usingTouchAim and not isShiftLockActive() then
+					local vp = camera.ViewportSize
+					if vp.X > 1 and vp.Y > 1 then
+						local mouseLoc = UserInputService:GetMouseLocation()
+						local nx = math.clamp((mouseLoc.X / vp.X - 0.5) * 2, -1, 1)
+						local ny = math.clamp((mouseLoc.Y / vp.Y - 0.5) * 2, -1, 1)
+						rangeState.aimYawTarget = math.clamp(-nx * 0.42, -0.58, 0.58)
+						rangeState.aimPitchTarget = math.clamp(-0.09 - ny * 0.22, -0.38, 0.18)
+					end
+				end
+				rangeState.aimYaw += (rangeState.aimYawTarget - rangeState.aimYaw) * math.clamp(dt * 10, 0, 1)
+				rangeState.aimPitch += (rangeState.aimPitchTarget - rangeState.aimPitch) * math.clamp(dt * 10, 0, 1)
+
+				local halfW = GameConfig.OpenRange.Width * 0.48
+				local anchorX = math.clamp(pos.X, -halfW, halfW)
+				local anchorZ = math.max(pos.Z, GameConfig.OpenRange.FiringLineZ - 6)
+				local baseY = GameConfig.OpenRange.BaseY
+				local camHeight = 5.4 + distNorm * 14.5
+				local shoulderOffsetX = 2.2 * (1 - distNorm * 0.65)
+				local desiredCamPos = Vector3.new(anchorX + shoulderOffsetX, baseY + camHeight, anchorZ + rangeState.zoomDist)
+				local desiredCF = CFrame.new(desiredCamPos)
+					* CFrame.Angles(0, rangeState.aimYaw, 0)
+					* CFrame.Angles(rangeState.aimPitch, 0, 0)
+				camera.CFrame = camera.CFrame:Lerp(desiredCF, math.clamp(dt * 10, 0, 1))
+				local targetFov = math.clamp(scopedBaseFov + fovPopOffset, 28, 85)
+				camera.FieldOfView += (targetFov - camera.FieldOfView) * math.clamp(dt * 16, 0, 1)
+			end
 		end
 
 		if rangeState.fireHeld and not isAnyModalOpen() and not UserInputService:GetFocusedTextBox() then
 			triggerOpenRangeThrow()
 		end
 	elseif rangeState.inOpenRange or rangeState.camActive then
-		leaveOpenRange()
+		leaveOpenRange(false)
 	end
 
-	-- Update deep pitcher windup (0.18s) -> explosive whip-forward follow-through (0.22s)
-	local now = os.clock()
+	-- Update Tirador braced draw -> dramatic heavy recoil kick OR snappy 0.25s weapon-raise / aim-up Motor6D pose
 	if rangeState.throwPoseUntil > 0 then
 		if now < rangeState.throwPoseUntil then
 			local elapsed = now - rangeState.throwPoseStart
-			if elapsed <= 0.18 then
-				local w = math.clamp(elapsed / 0.18, 0, 1)
-				setFullBodyPose(buildPitcherThrowPose(true, w), 26)
+			if elapsed <= 0.12 then
+				local w = math.clamp(elapsed / 0.12, 0, 1)
+				setFullBodyPose(buildPitcherThrowPose(true, w * 0.65), 30)
 			else
-				local f = math.clamp((elapsed - 0.18) / 0.22, 0, 1)
-				setFullBodyPose(buildPitcherThrowPose(false, f), 32)
+				local f = math.clamp((elapsed - 0.12) / 0.34, 0, 1)
+				setFullBodyPose(buildRangeRecoilPose(f), 40)
 			end
 		else
 			rangeState.throwPoseUntil = 0
-			resetCharacterPose(char)
+			if not rangeState.inOpenRange then
+				resetCharacterPose(char)
+			end
 		end
+	elseif rangeState.inOpenRange then
+		local aimProgress = math.clamp((now - rangeState.aimUpStart) / 0.25, 0, 1)
+		setFullBodyPose(buildRangeAimUpPose(aimProgress, math.sin(now * 3.5)), 24)
 	end
 end
 
@@ -1772,7 +2859,9 @@ local function launchTrainingThrow(isBonus: boolean)
 		if sessionToken ~= token or not trainState.inTraining then
 			return
 		end
-		local gain = if isBonus then geo.BonusTapGain else geo.AutoGainPerThrow
+		local dummyDef = getDummyStageSafe(simState.dummyStage)
+		local baseGain = tonumber(dummyDef and dummyDef.gainPerShot) or geo.AutoGainPerThrow
+		local gain = if isBonus then baseGain * 2 else baseGain
 		spawnBurst(
 			endPos,
 			if isBonus then 12 else 5,
@@ -1786,11 +2875,14 @@ local function launchTrainingThrow(isBonus: boolean)
 		if isBonus then
 			spawnAirRing(endPos, GameConfig.Colors.SunYellow, 1.8, 8.5, 0.35)
 			triggerFovPop(4.5)
+		else
+			triggerFovPop(1.8)
 		end
 		spawnFloatingTextCue(
 			endPos,
-			string.format("+%d Power", gain),
-			if isBonus then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue
+			if isBonus then string.format("+%d RANGE (x2!)", gain) else string.format("+%d RANGE", gain),
+			if isBonus then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue,
+			true
 		)
 	end)
 end
@@ -1807,7 +2899,7 @@ local function exitTraining()
 	clearClientVFX()
 
 	local char, hum, hrp = getCharParts()
-	resetCharacterPose(char)
+	resetCharacterPose(char, true)
 	local saved = savedMovementState
 	savedMovementState = nil
 
@@ -1846,15 +2938,12 @@ local function exitTraining()
 	trainState.activeLotId = nil
 	trainState.exitCF = nil
 
-	local camera = Workspace.CurrentCamera
-	if camera then
-		camera.CameraType = Enum.CameraType.Custom
-		if hum then
-			camera.CameraSubject = hum
-		end
-		camera.FieldOfView = DEFAULT_FOV
-	end
+	restoreDefaultCamera(hum)
 
+	local hudAny = hud :: any
+	if type(hudAny.setTrainingOverlay) == "function" then
+		hudAny:setTrainingOverlay(false)
+	end
 	hud:exitTrainingUI()
 end
 
@@ -1911,11 +3000,22 @@ local function enterTraining(lotId: number?)
 			local world = Workspace:FindFirstChild("BarangayWorld")
 			local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
 			local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(lotId)) else nil
+			local lotTrainPad = if myLot then myLot:FindFirstChild("LotTrainPad", true) else nil
 			local trainerModel = if myLot
-				then (myLot:FindFirstChild("PlotTrainer") or myLot:FindFirstChild("PlotTrainer_" .. tostring(lotId)))
+				then (
+					myLot:FindFirstChild("LotDummyBench")
+					or myLot:FindFirstChild("PlotTrainer")
+					or myLot:FindFirstChild("PlotTrainer_" .. tostring(lotId))
+				)
 				else nil
-			local trainerPad = if trainerModel
-				then (trainerModel:FindFirstChild("TrainerPad") or trainerModel:FindFirstChild("EntryPad"))
+			local trainerPad = if lotTrainPad and lotTrainPad:IsA("BasePart")
+				then lotTrainPad
+				elseif trainerModel
+				then (
+					trainerModel:FindFirstChild("LotTrainPad")
+					or trainerModel:FindFirstChild("TrainerPad")
+					or trainerModel:FindFirstChild("EntryPad")
+				)
 				else nil
 			local padPos = if trainerPad and trainerPad:IsA("BasePart")
 				then trainerPad.Position
@@ -1923,8 +3023,21 @@ local function enterTraining(lotId: number?)
 			standPos = Vector3.new(padPos.X, GameConfig.Plaza.FloorTopY + 3, padPos.Z)
 
 			local foundTargetPart: BasePart? = nil
-			if trainerModel then
-				for _, targetName in ipairs({ "TargetBoard", "TrainingTarget", "Bullseye", "Target", "Dummy", "TrainerTarget" }) do
+			local dummyModel = if myLot then myLot:FindFirstChild("LotDummyModel", true) else nil
+			if dummyModel then
+				if dummyModel:IsA("Model") and dummyModel.PrimaryPart then
+					foundTargetPart = dummyModel.PrimaryPart
+				elseif dummyModel:IsA("BasePart") then
+					foundTargetPart = dummyModel
+				else
+					local first = dummyModel:FindFirstChildWhichIsA("BasePart", true)
+					if first then
+						foundTargetPart = first
+					end
+				end
+			end
+			if not foundTargetPart and trainerModel then
+				for _, targetName in ipairs({ "LotDummyModel", "TargetBoard", "TrainingTarget", "Bullseye", "Target", "Dummy", "TrainerTarget" }) do
 					local candidate = trainerModel:FindFirstChild(targetName, true)
 					if candidate and candidate:IsA("BasePart") then
 						foundTargetPart = candidate
@@ -1957,6 +3070,12 @@ local function enterTraining(lotId: number?)
 		CFrame.lookAt(standPos - fwdUnit * 11 + rightUnit * 4.5 + Vector3.new(0, 5.5, 0), targetPos + Vector3.new(0, 4.2, 0))
 	)
 
+	local curRange = getCurrentMaxRangeStuds()
+	local nextBiomeName, nextBiomeRange = getNextBiomeSafe(curRange)
+	local hudAny = hud :: any
+	if type(hudAny.setTrainingOverlay) == "function" then
+		hudAny:setTrainingOverlay(true, curRange, nextBiomeName, nextBiomeRange)
+	end
 	hud:enterTrainingUI(shopState.throwPower or 0)
 end
 
@@ -1989,101 +3108,136 @@ local function stepTraining(dt: number, _char: Model?, hum: Humanoid, hrp: BaseP
 		end
 	end
 
-	-- Continuous rhythmic exaggerated workout reps: cycles Rapid Power Throws -> Heavy Overhead Swings -> Squat-Jumps!
+	-- Continuous rhythmic exaggerated workout reps: crisp windup -> explosive whip -> squash landing curves!
 	local repStyle = (math.floor(trainState.repCounter / 3) % 3) + 1
 	local hopOffsetY = 0
 	if trainState.throwAnim > 0 then
-		trainState.throwAnim = math.max(0, trainState.throwAnim - dt * 2.5)
+		trainState.throwAnim = math.max(0, trainState.throwAnim - dt * 2.4)
 	end
 
 	if repStyle == 1 then
-		-- Style 1: Rapid Power Throws (deep pitcher windup -> explosive whip follow-through + small hop)
-		if trainState.throwAnim > 0.52 then
-			local w = math.clamp((1 - trainState.throwAnim) / 0.48, 0, 1)
-			setFullBodyPose(buildPitcherThrowPose(true, w), 24)
+		-- Style 1: Rapid Power Throws (deep coiled windup -> explosive whip + hop -> accented squash landing)
+		if trainState.throwAnim > 0.62 then
+			local w = math.clamp((1 - trainState.throwAnim) / 0.38, 0, 1)
+			setFullBodyPose(buildPitcherThrowPose(true, w * w), 28)
+		elseif trainState.throwAnim > 0.26 then
+			local f = math.clamp((0.62 - trainState.throwAnim) / 0.36, 0, 1)
+			hopOffsetY = math.sin(f * math.pi) * 1.15
+			setFullBodyPose(buildPitcherThrowPose(false, f), 36)
 		elseif trainState.throwAnim > 0 then
-			local f = math.clamp((0.52 - trainState.throwAnim) / 0.52, 0, 1)
-			hopOffsetY = math.sin(f * math.pi) * 0.9
-			setFullBodyPose(buildPitcherThrowPose(false, f), 28)
-		else
-			local bob = math.sin(trainState.workoutClock * 9)
+			local landT = math.clamp((0.26 - trainState.throwAnim) / 0.26, 0, 1)
+			local sq = math.sin(landT * math.pi)
+			hopOffsetY = -sq * 0.48
 			setFullBodyPose({
-				waist = Vector3.new(math.rad(-10), math.rad(-18 + bob * 8), 0),
-				rightShoulder = Vector3.new(math.rad(-35 + bob * 18), 0, math.rad(-20)),
-				leftShoulder = Vector3.new(math.rad(55 - bob * 12), 0, math.rad(16)),
-				rightHip = Vector3.new(math.rad(18), 0, 0),
-				leftHip = Vector3.new(math.rad(24), 0, 0),
-				rightKnee = Vector3.new(math.rad(-26), 0, 0),
-				leftKnee = Vector3.new(math.rad(-30), 0, 0),
-			}, 16)
+				waist = Vector3.new(math.rad(-14 - 22 * sq), math.rad(16 * (1 - landT)), math.rad(8 * sq)),
+				neck = Vector3.new(math.rad(14 * sq), 0, 0),
+				rightShoulder = Vector3.new(math.rad(34 - 46 * sq), 0, math.rad(-26 - 18 * sq)),
+				leftShoulder = Vector3.new(math.rad(28 - 42 * sq), 0, math.rad(26 + 18 * sq)),
+				rightHip = Vector3.new(math.rad(24 + 46 * sq), 0, 0),
+				leftHip = Vector3.new(math.rad(28 + 48 * sq), 0, 0),
+				rightKnee = Vector3.new(math.rad(-32 - 58 * sq), 0, 0),
+				leftKnee = Vector3.new(math.rad(-36 - 60 * sq), 0, 0),
+			}, 30)
+		else
+			local bob = math.sin(trainState.workoutClock * 9.5)
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(-12), math.rad(-18 + bob * 10), 0),
+				rightShoulder = Vector3.new(math.rad(-38 + bob * 20), 0, math.rad(-22)),
+				leftShoulder = Vector3.new(math.rad(58 - bob * 14), 0, math.rad(18)),
+				rightHip = Vector3.new(math.rad(20), 0, 0),
+				leftHip = Vector3.new(math.rad(26), 0, 0),
+				rightKnee = Vector3.new(math.rad(-28), 0, 0),
+				leftKnee = Vector3.new(math.rad(-34), 0, 0),
+			}, 18)
 		end
 	elseif repStyle == 2 then
-		-- Style 2: Heavy Overhead Swings (both arms hoist high overhead -> explosive power slam down!)
+		-- Style 2: Heavy Overhead Swings (arched windup -> explosive whip slam -> deep knee/waist squash landing!)
 		local cycle = (trainState.workoutClock * 1.45) % 1
-		if cycle < 0.48 then
-			local u = cycle / 0.48
+		if cycle < 0.40 then
+			local u = cycle / 0.40
+			local easeIn = u * u
 			setFullBodyPose({
-				waist = Vector3.new(math.rad(22 * u), math.rad(-22 * u), 0),
-				neck = Vector3.new(math.rad(14 * u), 0, 0),
-				rightShoulder = Vector3.new(math.rad(40 + 130 * u), math.rad(14 * u), math.rad(-14)),
-				leftShoulder = Vector3.new(math.rad(40 + 130 * u), math.rad(-14 * u), math.rad(14)),
-				rightHip = Vector3.new(math.rad(16 * (1 - u)), 0, 0),
-				leftHip = Vector3.new(math.rad(16 * (1 - u)), 0, 0),
-				rightKnee = Vector3.new(math.rad(-20 * (1 - u)), 0, 0),
-				leftKnee = Vector3.new(math.rad(-20 * (1 - u)), 0, 0),
-			}, 22)
+				waist = Vector3.new(math.rad(28 * easeIn), math.rad(-28 * easeIn), math.rad(-8 * easeIn)),
+				neck = Vector3.new(math.rad(16 * easeIn), 0, 0),
+				rightShoulder = Vector3.new(math.rad(42 + 136 * easeIn), math.rad(16 * easeIn), math.rad(-16)),
+				leftShoulder = Vector3.new(math.rad(42 + 136 * easeIn), math.rad(-16 * easeIn), math.rad(16)),
+				rightHip = Vector3.new(math.rad(14 * (1 - easeIn)), 0, 0),
+				leftHip = Vector3.new(math.rad(14 * (1 - easeIn)), 0, 0),
+				rightKnee = Vector3.new(math.rad(-18 * (1 - easeIn)), 0, 0),
+				leftKnee = Vector3.new(math.rad(-18 * (1 - easeIn)), 0, 0),
+			}, 26)
+		elseif cycle < 0.72 then
+			local d = math.clamp((cycle - 0.40) / 0.32, 0, 1)
+			local whip = 1 - (1 - d) * (1 - d) * (1 - d)
+			hopOffsetY = math.sin(d * math.pi) * 0.65
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(28 - 72 * whip), math.rad(-28 + 64 * whip), math.rad(-8 + 18 * whip)),
+				neck = Vector3.new(math.rad(16 - 28 * whip), 0, 0),
+				rightShoulder = Vector3.new(math.rad(178 - 196 * whip), math.rad(16), math.rad(-16 - 20 * whip)),
+				leftShoulder = Vector3.new(math.rad(178 - 196 * whip), math.rad(-16), math.rad(16 + 20 * whip)),
+				rightHip = Vector3.new(math.rad(56 * whip), 0, 0),
+				leftHip = Vector3.new(math.rad(56 * whip), 0, 0),
+				rightKnee = Vector3.new(math.rad(-74 * whip), 0, 0),
+				leftKnee = Vector3.new(math.rad(-74 * whip), 0, 0),
+			}, 36)
 		else
-			local d = math.clamp((cycle - 0.48) / 0.52, 0, 1)
-			local slam = 1 - (1 - d) * (1 - d) * (1 - d)
+			local s = math.clamp((cycle - 0.72) / 0.28, 0, 1)
+			local sq = math.sin(s * math.pi)
+			hopOffsetY = -sq * 0.46
 			setFullBodyPose({
-				waist = Vector3.new(math.rad(22 - 58 * slam), math.rad(-22 + 52 * slam), 0),
-				neck = Vector3.new(math.rad(14 - 24 * slam), 0, 0),
-				rightShoulder = Vector3.new(math.rad(170 - 150 * slam), math.rad(14), math.rad(-14 - 16 * slam)),
-				leftShoulder = Vector3.new(math.rad(170 - 150 * slam), math.rad(-14), math.rad(14 + 16 * slam)),
-				rightHip = Vector3.new(math.rad(52 * slam), 0, 0),
-				leftHip = Vector3.new(math.rad(52 * slam), 0, 0),
-				rightKnee = Vector3.new(math.rad(-68 * slam), 0, 0),
-				leftKnee = Vector3.new(math.rad(-68 * slam), 0, 0),
+				waist = Vector3.new(math.rad(-26 - 14 * sq), math.rad(18 * (1 - s)), 0),
+				neck = Vector3.new(math.rad(14 * sq), 0, 0),
+				rightShoulder = Vector3.new(math.rad(-18 + 46 * s), 0, math.rad(-32 * (1 - s * 0.5))),
+				leftShoulder = Vector3.new(math.rad(-18 + 46 * s), 0, math.rad(32 * (1 - s * 0.5))),
+				rightHip = Vector3.new(math.rad(52 + 26 * sq), 0, 0),
+				leftHip = Vector3.new(math.rad(52 + 26 * sq), 0, 0),
+				rightKnee = Vector3.new(math.rad(-68 - 32 * sq), 0, 0),
+				leftKnee = Vector3.new(math.rad(-68 - 32 * sq), 0, 0),
 			}, 28)
 		end
 	else
-		-- Style 3: Explosive Squat-Jumps (deep crouch -> high mid-air star-jump -> landing!)
+		-- Style 3: Explosive Squat-Jumps (deep coiled crouch -> explosive star-jump -> accented squash landing!)
 		local cycle = (trainState.workoutClock * 1.35) % 1
-		if cycle < 0.42 then
-			local c = math.sin((cycle / 0.42) * math.pi * 0.5)
+		if cycle < 0.36 then
+			local c = math.sin((cycle / 0.36) * math.pi * 0.5)
+			hopOffsetY = -c * 0.45
 			setFullBodyPose({
-				waist = Vector3.new(math.rad(-28 * c), 0, 0),
-				neck = Vector3.new(math.rad(18 * c), 0, 0),
-				rightShoulder = Vector3.new(math.rad(-62 * c), 0, math.rad(-18 * c)),
-				leftShoulder = Vector3.new(math.rad(-62 * c), 0, math.rad(18 * c)),
-				rightHip = Vector3.new(math.rad(76 * c), 0, 0),
-				leftHip = Vector3.new(math.rad(76 * c), 0, 0),
-				rightKnee = Vector3.new(math.rad(-96 * c), 0, 0),
-				leftKnee = Vector3.new(math.rad(-96 * c), 0, 0),
-			}, 22)
-		elseif cycle < 0.84 then
-			local j = (cycle - 0.42) / 0.42
-			hopOffsetY = math.sin(j * math.pi) * 2.4
-			setFullBodyPose({
-				waist = Vector3.new(math.rad(10), 0, 0),
-				neck = Vector3.new(math.rad(12), 0, 0),
-				rightShoulder = Vector3.new(math.rad(158), 0, math.rad(-42)),
-				leftShoulder = Vector3.new(math.rad(158), 0, math.rad(42)),
-				rightHip = Vector3.new(math.rad(68), 0, math.rad(-14)),
-				leftHip = Vector3.new(math.rad(68), 0, math.rad(14)),
-				rightKnee = Vector3.new(math.rad(-88), 0, 0),
-				leftKnee = Vector3.new(math.rad(-88), 0, 0),
+				waist = Vector3.new(math.rad(-36 * c), 0, 0),
+				neck = Vector3.new(math.rad(22 * c), 0, 0),
+				rightShoulder = Vector3.new(math.rad(-76 * c), 0, math.rad(-22 * c)),
+				leftShoulder = Vector3.new(math.rad(-76 * c), 0, math.rad(22 * c)),
+				rightHip = Vector3.new(math.rad(88 * c), 0, 0),
+				leftHip = Vector3.new(math.rad(88 * c), 0, 0),
+				rightKnee = Vector3.new(math.rad(-112 * c), 0, 0),
+				leftKnee = Vector3.new(math.rad(-112 * c), 0, 0),
 			}, 26)
-		else
+		elseif cycle < 0.78 then
+			local j = (cycle - 0.36) / 0.42
+			hopOffsetY = math.sin(j * math.pi) * 2.85
 			setFullBodyPose({
-				waist = Vector3.new(math.rad(-14), 0, 0),
-				rightShoulder = Vector3.new(math.rad(20), 0, math.rad(-24)),
-				leftShoulder = Vector3.new(math.rad(20), 0, math.rad(24)),
-				rightHip = Vector3.new(math.rad(34), 0, 0),
-				leftHip = Vector3.new(math.rad(34), 0, 0),
-				rightKnee = Vector3.new(math.rad(-42), 0, 0),
-				leftKnee = Vector3.new(math.rad(-42), 0, 0),
-			}, 22)
+				waist = Vector3.new(math.rad(14), 0, 0),
+				neck = Vector3.new(math.rad(14), 0, 0),
+				rightShoulder = Vector3.new(math.rad(166), 0, math.rad(-52)),
+				leftShoulder = Vector3.new(math.rad(166), 0, math.rad(52)),
+				rightHip = Vector3.new(math.rad(78), 0, math.rad(-18)),
+				leftHip = Vector3.new(math.rad(78), 0, math.rad(18)),
+				rightKnee = Vector3.new(math.rad(-98), 0, 0),
+				leftKnee = Vector3.new(math.rad(-98), 0, 0),
+			}, 32)
+		else
+			local l = math.clamp((cycle - 0.78) / 0.22, 0, 1)
+			local sq = math.sin(l * math.pi)
+			hopOffsetY = -sq * 0.56
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(-14 - 26 * sq), 0, 0),
+				neck = Vector3.new(math.rad(18 * sq), 0, 0),
+				rightShoulder = Vector3.new(math.rad(12 - 44 * sq), 0, math.rad(-28 - 20 * sq)),
+				leftShoulder = Vector3.new(math.rad(12 - 44 * sq), 0, math.rad(28 + 20 * sq)),
+				rightHip = Vector3.new(math.rad(36 + 52 * sq), 0, 0),
+				leftHip = Vector3.new(math.rad(36 + 52 * sq), 0, 0),
+				rightKnee = Vector3.new(math.rad(-48 - 64 * sq), 0, 0),
+				leftKnee = Vector3.new(math.rad(-48 - 64 * sq), 0, 0),
+			}, 30)
 		end
 	end
 
@@ -2229,6 +3383,7 @@ local function enterMinigame(id: MinigameId)
 		luksongState.knockVx = 0
 		luksongState.spin = 0
 		luksongState.sprintClock = 0
+		luksongState.landedAt = 0
 		luksongState.landedUntil = 0
 		updateLuksongBarHeight()
 		local geo = GameConfig.ZoneGeometry.LuksongTinik
@@ -2340,10 +3495,10 @@ local function handleMinigameAction()
 		-- Exaggerated bamboo swing wind burst
 		spawnBurst(geo.PlayerPos + Vector3.new(0, 2.2, 3.8), 6, { GameConfig.Colors.Cream, GameConfig.Colors.SunYellow }, 14)
 
-		-- Wide, forgiving sweet spot with ~60ms local hit-stop + 0.35s ground shockwave + 18 clay/confetti chunks
+		-- Wide, forgiving sweet spot with ~75ms local hit-stop + 0.35s ground shockwave + 18 clay/confetti chunks
 		if math.abs(palayokState.angle - palayokState.aimAngle) <= 0.34 then
 			palayokState.streak += 1
-			palayokState.hitStopUntil = os.clock() + 0.06 -- Brief ~60ms local hit-stop for snappy impact
+			palayokState.hitStopUntil = os.clock() + 0.075 -- Crisp ~75ms impact freeze right at smash contact
 			triggerFovPop(9.5)
 			updatePalayokVisual(palayokState.angle, false)
 			local groundPos = Vector3.new(potPos.X, GameConfig.Plaza.FloorTopY + 0.4, potPos.Z)
@@ -2392,7 +3547,7 @@ local function stepPaloSebo(dt: number, char: Model?, hum: Humanoid, hrp: BasePa
 		if paloState.height >= topHeight then
 			paloState.celebrating = true
 			paloState.wins += 1
-			paloState.summitFreezeUntil = os.clock() + 0.7 -- Readable 1-arm summit flag freeze before bounce
+			paloState.summitFreezeUntil = os.clock() + 0.45 -- Snappy summit flag grab before dramatic two-arms-up cheer!
 			triggerFovPop(10.0)
 			local summitPos = poleBase + Vector3.new(0, poleHeight, 0)
 			spawnAirRing(summitPos, GameConfig.Colors.SunYellow, 2.5, 16.0)
@@ -2418,53 +3573,53 @@ local function stepPaloSebo(dt: number, char: Model?, hum: Humanoid, hrp: BasePa
 		end
 	end
 
-	-- Exaggerated alternating arm-reach & knee-drive climbing cycle + side-to-side torso sway,
-	-- or summit grab freeze -> two-arms-up victory cheer at the summit!
+	-- Exaggerated high-energy alternating arm-reach & knee-drive climbing cycle + side-to-side torso sway,
+	-- or summit grab freeze -> dramatic two-arms-up victory cheer at the summit!
 	local victoryBounce = 0
 	if paloState.celebrating then
 		if os.clock() < paloState.summitFreezeUntil then
 			setFullBodyPose({
-				waist = Vector3.new(math.rad(10), math.rad(-14), math.rad(-12)),
-				neck = Vector3.new(math.rad(22), 0, 0),
-				rightShoulder = Vector3.new(math.rad(170), 0, math.rad(-18)),
-				leftShoulder = Vector3.new(math.rad(92), 0, math.rad(18)),
-				rightHip = Vector3.new(math.rad(34), 0, 0),
-				leftHip = Vector3.new(math.rad(56), 0, 0),
-				rightKnee = Vector3.new(math.rad(-44), 0, 0),
-				leftKnee = Vector3.new(math.rad(-72), 0, 0),
-			}, 26)
+				waist = Vector3.new(math.rad(18), math.rad(-18), math.rad(-16)),
+				neck = Vector3.new(math.rad(28), 0, 0),
+				rightShoulder = Vector3.new(math.rad(178), 0, math.rad(-22)),
+				leftShoulder = Vector3.new(math.rad(96), 0, math.rad(22)),
+				rightHip = Vector3.new(math.rad(38), 0, 0),
+				leftHip = Vector3.new(math.rad(68), 0, 0),
+				rightKnee = Vector3.new(math.rad(-48), 0, 0),
+				leftKnee = Vector3.new(math.rad(-88), 0, 0),
+			}, 32)
 		else
-			local cheerClock = os.clock() * 14
-			victoryBounce = math.abs(math.sin(cheerClock)) * 1.25
+			local cheerClock = os.clock() * 15
+			victoryBounce = math.abs(math.sin(cheerClock)) * 1.75
 			local wave = math.sin(cheerClock)
 			setFullBodyPose({
-				waist = Vector3.new(math.rad(14), math.rad(wave * 10), math.rad(wave * 10)),
-				neck = Vector3.new(math.rad(16), 0, 0),
-				rightShoulder = Vector3.new(math.rad(168), 0, math.rad(-28 - wave * 18)),
-				leftShoulder = Vector3.new(math.rad(168), 0, math.rad(28 + wave * 18)),
-				rightHip = Vector3.new(math.rad(24), 0, math.rad(-10)),
-				leftHip = Vector3.new(math.rad(24), 0, math.rad(10)),
-				rightKnee = Vector3.new(math.rad(-32), 0, 0),
-				leftKnee = Vector3.new(math.rad(-32), 0, 0),
-			}, 24)
+				waist = Vector3.new(math.rad(22), math.rad(wave * 16), math.rad(wave * 15)),
+				neck = Vector3.new(math.rad(22), 0, math.rad(-wave * 8)),
+				rightShoulder = Vector3.new(math.rad(176), 0, math.rad(-42 - wave * 26)),
+				leftShoulder = Vector3.new(math.rad(176), 0, math.rad(42 + wave * 26)),
+				rightHip = Vector3.new(math.rad(34 + math.max(0, wave) * 26), 0, math.rad(-16)),
+				leftHip = Vector3.new(math.rad(34 + math.max(0, -wave) * 26), 0, math.rad(16)),
+				rightKnee = Vector3.new(math.rad(-42 - math.max(0, wave) * 38), 0, 0),
+				leftKnee = Vector3.new(math.rad(-42 - math.max(0, -wave) * 38), 0, 0),
+			}, 30)
 		end
 	else
-		paloState.climbSway *= math.max(0, 1 - dt * 5)
-		paloState.climbPhase += (paloState.climbTargetPhase - paloState.climbPhase) * math.clamp(dt * 18, 0, 1)
+		paloState.climbSway *= math.max(0, 1 - dt * 6)
+		paloState.climbPhase += (paloState.climbTargetPhase - paloState.climbPhase) * math.clamp(dt * 22, 0, 1)
 		local cycle = math.sin(paloState.climbPhase + math.pi * 0.5) -- alternates cleanly between +1 (RightArm/LeftKnee) and -1 (LeftArm/RightKnee)
 		local rightReach01 = 0.5 + 0.5 * cycle
 		local leftReach01 = 1 - rightReach01
 		setFullBodyPose({
-			waist = Vector3.new(math.rad(-10), math.rad(cycle * 18), math.rad(cycle * 18)),
-			neck = Vector3.new(math.rad(28), 0, math.rad(-cycle * 8)),
-			rightShoulder = Vector3.new(math.rad(52 + 116 * rightReach01), 0, math.rad(-12 - 14 * rightReach01)),
-			leftShoulder = Vector3.new(math.rad(52 + 116 * leftReach01), 0, math.rad(12 + 14 * leftReach01)),
-			-- Alternating knee-drive: RightArm high / LeftKnee up -> LeftArm high / RightKnee up!
-			leftHip = Vector3.new(math.rad(-16 + 104 * rightReach01), 0, math.rad(12 * rightReach01)),
-			leftKnee = Vector3.new(math.rad(-16 - 84 * rightReach01), 0, 0),
-			rightHip = Vector3.new(math.rad(-16 + 104 * leftReach01), 0, math.rad(-12 * leftReach01)),
-			rightKnee = Vector3.new(math.rad(-16 - 84 * leftReach01), 0, 0),
-		}, 26)
+			waist = Vector3.new(math.rad(-14), math.rad(cycle * 28), math.rad(cycle * 24)),
+			neck = Vector3.new(math.rad(34), 0, math.rad(-cycle * 12)),
+			rightShoulder = Vector3.new(math.rad(38 + 140 * rightReach01), 0, math.rad(-14 - 18 * rightReach01)),
+			leftShoulder = Vector3.new(math.rad(38 + 140 * leftReach01), 0, math.rad(14 + 18 * leftReach01)),
+			-- Exaggerated alternating knee-drive: RightArm high / LeftKnee driven up -> LeftArm high / RightKnee driven up!
+			leftHip = Vector3.new(math.rad(-22 + 140 * rightReach01), 0, math.rad(16 * rightReach01)),
+			leftKnee = Vector3.new(math.rad(-18 - 102 * rightReach01), 0, 0),
+			rightHip = Vector3.new(math.rad(-22 + 140 * leftReach01), 0, math.rad(-16 * leftReach01)),
+			rightKnee = Vector3.new(math.rad(-18 - 102 * leftReach01), 0, 0),
+		}, 32)
 	end
 
 	local charPos = poleBase + Vector3.new(0, 3.0 + paloState.height + victoryBounce, 1.65)
@@ -2742,7 +3897,16 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 				luksongState.y = 0
 				luksongState.vy = 0
 				if prevY > 0.1 then
-					luksongState.landedUntil = os.clock() + 0.55
+					local nowLand = os.clock()
+					luksongState.landedAt = nowLand
+					luksongState.landedUntil = nowLand + 0.62
+					spawnAirRing(
+						Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 0.35, geo.LaneZ),
+						GameConfig.Colors.SunYellow,
+						1.8,
+						8.5,
+						0.28
+					)
 				end
 			end
 		end
@@ -2831,11 +3995,23 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		end
 	end
 
-	-- 3D approach sprint, deep spring-loaded crouch, high flying hurdle tuck, or triumphant landing pose!
+	-- 3D approach sprint, deep spring-loaded crouch, explosive high tuck jump, or heroic landing slam!
+	local nowLk = os.clock()
 	local sprintBob = if (not luksongState.jumped and not luksongState.paused and not luksongState.clipped)
 		then math.abs(math.sin(luksongState.sprintClock * 14)) * 0.45
 		else 0
-	local pos = Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 3.0 + luksongState.y + sprintBob, geo.LaneZ)
+	local squatOffsetY = 0
+	local distToBarNow = luksongState.x - geo.BarX
+	if not luksongState.clipped and not luksongState.jumped and distToBarNow > 0 and distToBarNow <= 13 then
+		local crouchT = math.clamp(1 - (distToBarNow / 13), 0.35, 1)
+		squatOffsetY = -0.55 * crouchT
+	elseif not luksongState.clipped and ((luksongState.jumped and luksongState.y <= 0.15) or nowLk < luksongState.landedUntil) then
+		local landElapsed = math.max(0, nowLk - luksongState.landedAt)
+		if landElapsed < 0.24 then
+			squatOffsetY = -0.65 * math.sin((landElapsed / 0.24) * math.pi)
+		end
+	end
+	local pos = Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 3.0 + luksongState.y + sprintBob + squatOffsetY, geo.LaneZ)
 	local baseCF = CFrame.lookAt(pos, Vector3.new(geo.LaneEndX - 10, pos.Y, geo.LaneZ))
 	if luksongState.clipped then
 		hrp.CFrame = baseCF * CFrame.Angles(math.rad(28), luksongState.spin, math.rad(16))
@@ -2850,47 +4026,64 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 			leftKnee = Vector3.new(math.rad(-65), 0, 0),
 		}, 26)
 	elseif luksongState.jumped and luksongState.y > 0.15 then
-		local airPitch = math.clamp(luksongState.vy * 0.015, -0.32, 0.36)
+		local airPitch = math.clamp(luksongState.vy * 0.018, -0.38, 0.42)
 		hrp.CFrame = baseCF * CFrame.Angles(airPitch, 0, 0)
-		-- High flying hurdle tuck: knees tucked tightly up to chest, arms flung wide in mid-air!
+		-- Explosive high tuck jump: knees driven tight to chest, arms flung wide & skyward!
+		local tuckFactor = math.clamp(1 - math.max(0, luksongState.vy - 18) / 28, 0.35, 1)
 		setFullBodyPose({
-			waist = Vector3.new(math.rad(-22), 0, 0),
-			neck = Vector3.new(math.rad(18), 0, 0),
-			rightShoulder = Vector3.new(math.rad(105), 0, math.rad(-66)),
-			leftShoulder = Vector3.new(math.rad(105), 0, math.rad(66)),
-			rightHip = Vector3.new(math.rad(110), 0, math.rad(-10)),
-			leftHip = Vector3.new(math.rad(110), 0, math.rad(10)),
-			rightKnee = Vector3.new(math.rad(-122), 0, 0),
-			leftKnee = Vector3.new(math.rad(-122), 0, 0),
-		}, 26)
-	elseif (luksongState.jumped and luksongState.y <= 0.15) or os.clock() < luksongState.landedUntil then
+			waist = Vector3.new(math.rad(-32 * tuckFactor + 12 * (1 - tuckFactor)), 0, 0),
+			neck = Vector3.new(math.rad(22), 0, 0),
+			rightShoulder = Vector3.new(math.rad(122), 0, math.rad(-76)),
+			leftShoulder = Vector3.new(math.rad(122), 0, math.rad(76)),
+			rightHip = Vector3.new(math.rad(124 * tuckFactor + 36 * (1 - tuckFactor)), 0, math.rad(-14)),
+			leftHip = Vector3.new(math.rad(124 * tuckFactor + 36 * (1 - tuckFactor)), 0, math.rad(14)),
+			rightKnee = Vector3.new(math.rad(-136 * tuckFactor - 38 * (1 - tuckFactor)), 0, 0),
+			leftKnee = Vector3.new(math.rad(-136 * tuckFactor - 38 * (1 - tuckFactor)), 0, 0),
+		}, 32)
+	elseif (luksongState.jumped and luksongState.y <= 0.15) or nowLk < luksongState.landedUntil then
 		hrp.CFrame = baseCF
-		-- Triumphant landing pose!
-		setFullBodyPose({
-			waist = Vector3.new(math.rad(14), 0, 0),
-			neck = Vector3.new(math.rad(12), 0, 0),
-			rightShoulder = Vector3.new(math.rad(158), 0, math.rad(-34)),
-			leftShoulder = Vector3.new(math.rad(158), 0, math.rad(34)),
-			rightHip = Vector3.new(math.rad(24), 0, math.rad(-12)),
-			leftHip = Vector3.new(math.rad(24), 0, math.rad(12)),
-			rightKnee = Vector3.new(math.rad(-30), 0, 0),
-			leftKnee = Vector3.new(math.rad(-30), 0, 0),
-		}, 24)
-	else
-		hrp.CFrame = baseCF * CFrame.Angles(math.rad(-10), 0, 0)
-		-- Deep spring-loaded crouch right as the runner enters the takeoff zone!
-		local distToBar = luksongState.x - geo.BarX
-		if distToBar > 0 and distToBar <= 12 then
+		local landElapsed = math.max(0, nowLk - luksongState.landedAt)
+		if landElapsed < 0.24 then
+			-- Heroic landing slam with deep waist/knee squash absorption!
+			local slam = math.sin((landElapsed / 0.24) * math.pi)
 			setFullBodyPose({
-				waist = Vector3.new(math.rad(-30), 0, 0),
-				neck = Vector3.new(math.rad(24), 0, 0),
-				rightShoulder = Vector3.new(math.rad(-74), 0, math.rad(-20)),
-				leftShoulder = Vector3.new(math.rad(-74), 0, math.rad(20)),
-				rightHip = Vector3.new(math.rad(70), 0, 0),
-				leftHip = Vector3.new(math.rad(70), 0, 0),
-				rightKnee = Vector3.new(math.rad(-94), 0, 0),
-				leftKnee = Vector3.new(math.rad(-94), 0, 0),
-			}, 26)
+				waist = Vector3.new(math.rad(-38 * slam - 12 * (1 - slam)), 0, 0),
+				neck = Vector3.new(math.rad(24 * slam), 0, 0),
+				rightShoulder = Vector3.new(math.rad(-36 * slam + 48 * (1 - slam)), 0, math.rad(-56 * slam - 28 * (1 - slam))),
+				leftShoulder = Vector3.new(math.rad(-36 * slam + 48 * (1 - slam)), 0, math.rad(56 * slam + 28 * (1 - slam))),
+				rightHip = Vector3.new(math.rad(96 * slam + 28 * (1 - slam)), 0, math.rad(-14)),
+				leftHip = Vector3.new(math.rad(96 * slam + 28 * (1 - slam)), 0, math.rad(14)),
+				rightKnee = Vector3.new(math.rad(-120 * slam - 34 * (1 - slam)), 0, 0),
+				leftKnee = Vector3.new(math.rad(-120 * slam - 34 * (1 - slam)), 0, 0),
+			}, 38)
+		else
+			-- Spring up into heroic triumphant landing pose!
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(18), 0, 0),
+				neck = Vector3.new(math.rad(14), 0, 0),
+				rightShoulder = Vector3.new(math.rad(166), 0, math.rad(-38)),
+				leftShoulder = Vector3.new(math.rad(166), 0, math.rad(38)),
+				rightHip = Vector3.new(math.rad(24), 0, math.rad(-12)),
+				leftHip = Vector3.new(math.rad(24), 0, math.rad(12)),
+				rightKnee = Vector3.new(math.rad(-30), 0, 0),
+				leftKnee = Vector3.new(math.rad(-30), 0, 0),
+			}, 28)
+		end
+	else
+		hrp.CFrame = baseCF * CFrame.Angles(math.rad(-12), 0, 0)
+		-- Deep spring-loaded crouch right as the runner enters the takeoff zone!
+		if distToBarNow > 0 and distToBarNow <= 13 then
+			local crouchT = math.clamp(1 - (distToBarNow / 13), 0.35, 1)
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(-40 * crouchT), 0, 0),
+				neck = Vector3.new(math.rad(28 * crouchT), 0, 0),
+				rightShoulder = Vector3.new(math.rad(-92 * crouchT), 0, math.rad(-26 * crouchT)),
+				leftShoulder = Vector3.new(math.rad(-92 * crouchT), 0, math.rad(26 * crouchT)),
+				rightHip = Vector3.new(math.rad(92 * crouchT), 0, 0),
+				leftHip = Vector3.new(math.rad(92 * crouchT), 0, 0),
+				rightKnee = Vector3.new(math.rad(-118 * crouchT), 0, 0),
+				leftKnee = Vector3.new(math.rad(-118 * crouchT), 0, 0),
+			}, 32)
 		else
 			local stride = math.sin(luksongState.sprintClock * 17)
 			setFullBodyPose({
@@ -2924,17 +4117,17 @@ end
 local function stepHampasPalayok(dt: number, _char: Model?, hum: Humanoid, hrp: BasePart, camera: Camera?)
 	local geo = GameConfig.ZoneGeometry.HampasPalayok
 	if os.clock() < palayokState.hitStopUntil then
-		-- Brief impact freeze right at peak horizontal smash contact!
+		-- Crisp impact freeze (hit-stop) right at peak 180° smash contact!
 		setFullBodyPose({
-			waist = Vector3.new(math.rad(-24), math.rad(68), math.rad(14)),
-			neck = Vector3.new(math.rad(14), math.rad(-48), 0),
-			rightShoulder = Vector3.new(math.rad(92), math.rad(46), math.rad(-32)),
-			leftShoulder = Vector3.new(math.rad(88), math.rad(52), math.rad(22)),
-			rightHip = Vector3.new(math.rad(-26), 0, 0),
-			leftHip = Vector3.new(math.rad(38), 0, 0),
-			rightKnee = Vector3.new(math.rad(-48), 0, 0),
-			leftKnee = Vector3.new(math.rad(-36), 0, 0),
-		}, 40)
+			waist = Vector3.new(math.rad(-34), math.rad(96), math.rad(22)),
+			neck = Vector3.new(math.rad(18), math.rad(-64), 0),
+			rightShoulder = Vector3.new(math.rad(82), math.rad(56), math.rad(-44)),
+			leftShoulder = Vector3.new(math.rad(78), math.rad(64), math.rad(28)),
+			rightHip = Vector3.new(math.rad(-34), 0, 0),
+			leftHip = Vector3.new(math.rad(48), 0, 0),
+			rightKnee = Vector3.new(math.rad(-58), 0, 0),
+			leftKnee = Vector3.new(math.rad(-46), 0, 0),
+		}, 48)
 		ensureThirdPersonCamera(camera, hum, Vector3.new(1.5, 2.2, 0), dt)
 		return
 	end
@@ -2943,8 +4136,8 @@ local function stepHampasPalayok(dt: number, _char: Model?, hum: Humanoid, hrp: 
 		palayokState.cooldown = math.max(0, palayokState.cooldown - dt)
 	end
 	if palayokState.swingAnim > 0 then
-		-- Exact 0.25s full 180° horizontal power swing follow-through
-		palayokState.swingAnim = math.max(0, palayokState.swingAnim - dt / 0.25)
+		-- Full 0.30s overhead windup -> 180° power swing arc + dramatic follow-through lean
+		palayokState.swingAnim = math.max(0, palayokState.swingAnim - dt / 0.30)
 	end
 
 	local swingSpeed = 2.4 + math.min(palayokState.streak * 0.35, 2.2)
@@ -2975,37 +4168,57 @@ local function stepHampasPalayok(dt: number, _char: Model?, hum: Humanoid, hrp: 
 	)
 
 	if palayokState.stick then
-		local swingYaw = palayokState.aimAngle - 0.9 + (1 - palayokState.swingAnim) * 1.8
-		local base = geo.PlayerPos + Vector3.new(0, 1.5, 1.2)
-		palayokState.stick.CFrame = CFrame.new(base) * CFrame.Angles(0, swingYaw, 0) * CFrame.new(0, 0, 3.6)
+		local swingProgress = 1 - palayokState.swingAnim
+		local arcEased = if palayokState.swingAnim > 0 then (1 - (1 - math.min(swingProgress / 0.62, 1)) ^ 3) else 0
+		local swingYaw = palayokState.aimAngle - math.pi * 0.5 + arcEased * math.pi
+		local stickPitch = if palayokState.swingAnim > 0 then math.rad(-26 * (1 - arcEased) + 12 * arcEased) else math.rad(-34)
+		local base = geo.PlayerPos + Vector3.new(0, 1.65, 1.2)
+		palayokState.stick.CFrame = CFrame.new(base) * CFrame.Angles(stickPitch, swingYaw, 0) * CFrame.new(0, 0, 3.6)
 	end
 
-	-- Two-handed overhead baseball windup -> full 180° horizontal power swing follow-through (0.25s) with spin momentum!
+	-- Exaggerated full overhead windup -> 180° power swing arc + follow-through lean!
 	if palayokState.swingAnim > 0 then
 		local s = 1 - palayokState.swingAnim
-		local eased = 1 - (1 - s) * (1 - s) * (1 - s)
-		setFullBodyPose({
-			waist = Vector3.new(math.rad(20 - 46 * eased), math.rad(-45 + 180 * eased), math.rad(-10 + 28 * eased)),
-			neck = Vector3.new(math.rad(14 * eased), math.rad(-68 * eased), 0),
-			rightShoulder = Vector3.new(math.rad(164 - 72 * eased), math.rad(16 + 54 * eased), math.rad(-12 - 36 * eased)),
-			leftShoulder = Vector3.new(math.rad(160 - 74 * eased), math.rad(-16 + 68 * eased), math.rad(12 + 24 * eased)),
-			rightHip = Vector3.new(math.rad(22 - 52 * eased), 0, 0),
-			leftHip = Vector3.new(math.rad(28 + 14 * eased), 0, 0),
-			rightKnee = Vector3.new(math.rad(-32 - 26 * eased), 0, 0),
-			leftKnee = Vector3.new(math.rad(-36), 0, 0),
-		}, 34)
+		if s <= 0.60 then
+			local p = s / 0.60
+			local whip = 1 - (1 - p) * (1 - p) * (1 - p)
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(26 - 62 * whip), math.rad(-62 + 180 * whip), math.rad(-14 + 38 * whip)),
+				neck = Vector3.new(math.rad(18 * whip), math.rad(-76 * whip), 0),
+				rightShoulder = Vector3.new(math.rad(174 - 92 * whip), math.rad(18 + 54 * whip), math.rad(-14 - 40 * whip)),
+				leftShoulder = Vector3.new(math.rad(170 - 94 * whip), math.rad(-18 + 76 * whip), math.rad(14 + 26 * whip)),
+				rightHip = Vector3.new(math.rad(26 - 62 * whip), 0, 0),
+				leftHip = Vector3.new(math.rad(32 + 24 * whip), 0, 0),
+				rightKnee = Vector3.new(math.rad(-36 - 30 * whip), 0, 0),
+				leftKnee = Vector3.new(math.rad(-42 - 14 * whip), 0, 0),
+			}, 40)
+		else
+			-- Dramatic follow-through lean & front-knee weight transfer
+			local f = (s - 0.60) / 0.40
+			local settle = math.sin(f * math.pi * 0.5)
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(-36 - 8 * settle), math.rad(118 + 14 * settle), math.rad(24 + 6 * settle)),
+				neck = Vector3.new(math.rad(18), math.rad(-76 - 8 * settle), 0),
+				rightShoulder = Vector3.new(math.rad(82 - 16 * settle), math.rad(72), math.rad(-54)),
+				leftShoulder = Vector3.new(math.rad(76 - 14 * settle), math.rad(58), math.rad(40)),
+				rightHip = Vector3.new(math.rad(-36 - 8 * settle), 0, 0),
+				leftHip = Vector3.new(math.rad(56 + 10 * settle), 0, 0),
+				rightKnee = Vector3.new(math.rad(-66), 0, 0),
+				leftKnee = Vector3.new(math.rad(-56 - 12 * settle), 0, 0),
+			}, 26)
+		end
 	else
-		local breathe = math.sin(palayokState.clock * 4.5) * 4
+		local breathe = math.sin(palayokState.clock * 4.8) * 5
 		setFullBodyPose({
-			waist = Vector3.new(math.rad(20 + breathe * 0.5), math.rad(-42), math.rad(-8)),
-			neck = Vector3.new(math.rad(-6), math.rad(36), 0),
-			rightShoulder = Vector3.new(math.rad(164 + breathe), math.rad(16), math.rad(-12)),
-			leftShoulder = Vector3.new(math.rad(160 + breathe), math.rad(-16), math.rad(12)),
-			rightHip = Vector3.new(math.rad(22), 0, 0),
-			leftHip = Vector3.new(math.rad(28), 0, 0),
-			rightKnee = Vector3.new(math.rad(-32), 0, 0),
-			leftKnee = Vector3.new(math.rad(-36), 0, 0),
-		}, 18)
+			waist = Vector3.new(math.rad(26 + breathe * 0.6), math.rad(-58), math.rad(-14)),
+			neck = Vector3.new(math.rad(-8), math.rad(44), 0),
+			rightShoulder = Vector3.new(math.rad(174 + breathe), math.rad(18), math.rad(-14)),
+			leftShoulder = Vector3.new(math.rad(170 + breathe), math.rad(-18), math.rad(14)),
+			rightHip = Vector3.new(math.rad(26), 0, 0),
+			leftHip = Vector3.new(math.rad(34), 0, 0),
+			rightKnee = Vector3.new(math.rad(-36), 0, 0),
+			leftKnee = Vector3.new(math.rad(-42), 0, 0),
+		}, 20)
 	end
 
 	ensureThirdPersonCamera(camera, hum, Vector3.new(1.5, 2.2, 0), dt)
@@ -3055,11 +4268,22 @@ local function checkPlazaPads()
 			local world = Workspace:FindFirstChild("BarangayWorld")
 			local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
 			local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(ownLotId)) else nil
+			local lotTrainPad = if myLot then myLot:FindFirstChild("LotTrainPad", true) else nil
 			local trainerModel = if myLot
-				then (myLot:FindFirstChild("PlotTrainer") or myLot:FindFirstChild("PlotTrainer_" .. tostring(ownLotId)))
+				then (
+					myLot:FindFirstChild("LotDummyBench")
+					or myLot:FindFirstChild("PlotTrainer")
+					or myLot:FindFirstChild("PlotTrainer_" .. tostring(ownLotId))
+				)
 				else nil
-			local trainerPad = if trainerModel
-				then (trainerModel:FindFirstChild("TrainerPad") or trainerModel:FindFirstChild("EntryPad"))
+			local trainerPad = if lotTrainPad and lotTrainPad:IsA("BasePart")
+				then lotTrainPad
+				elseif trainerModel
+				then (
+					trainerModel:FindFirstChild("LotTrainPad")
+					or trainerModel:FindFirstChild("TrainerPad")
+					or trainerModel:FindFirstChild("EntryPad")
+				)
 				else nil
 			local trainerPos: Vector3? = if trainerPad and trainerPad:IsA("BasePart")
 				then trainerPad.Position
@@ -3088,9 +4312,10 @@ local function checkPlazaPads()
 		end
 	end
 
-	-- Check Player's Own Residential Bahay Lot Pads (UpgradePad, CollectPad, unlocked LotPedestal_1..8)
+	-- Check Player's Own Residential Bahay Lot Pads (UpgradePad, DummyUpgradePad, PenSlotsPad, unlocked LotPedestal_1..8)
 	nearbyLotUpgrade = false
-	nearbyLotCollect = false
+	simState.nearbyDummyUpgrade = false
+	simState.nearbyPenSlots = false
 	local foundLotPedestal: number? = nil
 	local claimedLotId: number? = if typeof(shopState.lotId) == "number"
 		then shopState.lotId
@@ -3102,20 +4327,28 @@ local function checkPlazaPads()
 		local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
 		local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(claimedLotId)) else nil
 		if myLot then
+			local dummyPad = myLot:FindFirstChild("DummyUpgradePad", true)
+			if dummyPad and dummyPad:IsA("BasePart") then
+				local ddx = pos.X - dummyPad.Position.X
+				local ddz = pos.Z - dummyPad.Position.Z
+				if (ddx * ddx + ddz * ddz) <= 58 and math.abs(pos.Y - dummyPad.Position.Y) < 8 then
+					simState.nearbyDummyUpgrade = true
+				end
+			end
+			local slotsPad = myLot:FindFirstChild("PenSlotsPad", true)
+			if slotsPad and slotsPad:IsA("BasePart") then
+				local sldx = pos.X - slotsPad.Position.X
+				local sldz = pos.Z - slotsPad.Position.Z
+				if (sldx * sldx + sldz * sldz) <= 58 and math.abs(pos.Y - slotsPad.Position.Y) < 8 then
+					simState.nearbyPenSlots = true
+				end
+			end
 			local upPad = myLot:FindFirstChild("UpgradePad")
 			if upPad and upPad:IsA("BasePart") then
 				local udx = pos.X - upPad.Position.X
 				local udz = pos.Z - upPad.Position.Z
 				if (udx * udx + udz * udz) <= 58 and math.abs(pos.Y - upPad.Position.Y) < 8 then
 					nearbyLotUpgrade = true
-				end
-			end
-			local colPad = myLot:FindFirstChild("CollectPad")
-			if colPad and colPad:IsA("BasePart") then
-				local cdx = pos.X - colPad.Position.X
-				local cdz = pos.Z - colPad.Position.Z
-				if (cdx * cdx + cdz * cdz) <= 58 and math.abs(pos.Y - colPad.Position.Y) < 8 then
-					nearbyLotCollect = true
 				end
 			end
 			if shopState.equippedTrophy then
@@ -3194,6 +4427,10 @@ local function checkPlazaPads()
 	nearbyGame = closestNearby
 	if foundLotPedestal and shopState.equippedTrophy and now >= padLockUntil then
 		hud:setPlazaPrompt(nil, "PLACE TROPHY IN YARD #" .. tostring(foundLotPedestal) .. "! [E]")
+	elseif simState.nearbyDummyUpgrade and now >= padLockUntil then
+		hud:setPlazaPrompt(nil, "UPGRADE TRAINING DUMMY! [E]")
+	elseif simState.nearbyPenSlots and now >= padLockUntil then
+		hud:setPlazaPrompt(nil, "UPGRADE PEN SLOTS! [E]")
 	elseif nearbyLotUpgrade and now >= padLockUntil then
 		local curStage = shopState.houseStage or 1
 		local nextStage = GameConfig.getBahayStage(curStage + 1)
@@ -3202,9 +4439,6 @@ local function checkPlazaPads()
 		else
 			hud:setPlazaPrompt(nil, "MAX STAGE: FIESTA MANSION!")
 		end
-	elseif nearbyLotCollect and now >= padLockUntil then
-		local stored = shopState.lotStoredPhp or 0
-		hud:setPlazaPrompt(nil, string.format("COLLECT %s! [E]", formatPhp(stored)))
 	elseif foundPedestal and shopState.equippedTrophy and now >= padLockUntil then
 		hud:setPlazaPrompt(nil, "PLACE TROPHY ON PEDESTAL #" .. tostring(foundPedestal) .. "! [E]")
 	elseif nearbyGacha and now >= padLockUntil then
@@ -3236,6 +4470,17 @@ remotes.SyncData.OnClientEvent:Connect(function(data: unknown)
 		houseStage: number?,
 		lotStoredPhp: number?,
 		lotPhpPerMin: number?,
+		lotPhpPerSec: number?,
+		ownedGear: { [string]: boolean }?,
+		equippedGearId: string?,
+		dummyStage: number?,
+		penSlotTier: number?,
+		maxPenSlots: number?,
+		unlockedTrails: { [string]: boolean }?,
+		equippedTrailId: string?,
+		trophyInstances: { any }?,
+		discoveredTrophies: { [string]: boolean }?,
+		unlockAlerts: { any }?,
 		unlockedGames: { [string]: boolean }?,
 		gameStats: { [string]: any }?,
 		displayedTrophies: { any }?,
@@ -3276,6 +4521,45 @@ remotes.SyncData.OnClientEvent:Connect(function(data: unknown)
 	if typeof(payload.lotPhpPerMin) == "number" then
 		shopState.lotPhpPerMin = payload.lotPhpPerMin
 	end
+	if typeof(payload.lotPhpPerSec) == "number" then
+		simState.lotPhpPerSec = payload.lotPhpPerSec
+	end
+	if typeof(payload.ownedGear) == "table" then
+		simState.ownedGear = payload.ownedGear
+	end
+	if typeof(payload.equippedGearId) == "string" and payload.equippedGearId ~= "" then
+		if simState.equippedGearId ~= payload.equippedGearId then
+			simState.equippedGearId = payload.equippedGearId
+			rangeNeedsRefresh = true
+			if simState.hotbarSlot == 1 or rangeState.inOpenRange then
+				attachHeldGearModel(localPlayer.Character, simState.equippedGearId)
+			end
+		end
+	end
+	if typeof(payload.dummyStage) == "number" then
+		simState.dummyStage = payload.dummyStage
+	end
+	if typeof(payload.penSlotTier) == "number" then
+		simState.penSlotTier = payload.penSlotTier
+	end
+	if typeof(payload.maxPenSlots) == "number" then
+		simState.maxPenSlots = payload.maxPenSlots
+	end
+	if typeof(payload.unlockedTrails) == "table" then
+		simState.unlockedTrails = payload.unlockedTrails
+	end
+	simState.equippedTrailId = if typeof(payload.equippedTrailId) == "string" and payload.equippedTrailId ~= ""
+		then payload.equippedTrailId
+		else ""
+	if typeof(payload.trophyInstances) == "table" then
+		simState.trophyInstances = payload.trophyInstances
+	end
+	if typeof(payload.discoveredTrophies) == "table" then
+		simState.discoveredTrophies = payload.discoveredTrophies
+	end
+	if typeof(payload.unlockAlerts) == "table" then
+		simState.unlockAlerts = payload.unlockAlerts
+	end
 	if typeof(payload.unlockedGames) == "table" then
 		unlockedGames = payload.unlockedGames
 	end
@@ -3285,11 +4569,27 @@ remotes.SyncData.OnClientEvent:Connect(function(data: unknown)
 	if typeof(payload.displayedTrophies) == "table" then
 		displayedTrophies = payload.displayedTrophies
 	end
-	if rangeNeedsRefresh and rangeState.inOpenRange then
-		updateRangeMaxBar(nil)
+	if rangeNeedsRefresh then
 		local maxRangeStuds = getCurrentMaxRangeStuds()
-		rangeState.lastHudDist = math.floor(maxRangeStuds + 0.5)
-		hud:setRangeHUD(true, maxRangeStuds, if rangeState.lastHudZone ~= "" then rangeState.lastHudZone else "Rookie Meadow")
+		if trainState.inTraining then
+			local nextBiomeName, nextBiomeRange = getNextBiomeSafe(maxRangeStuds)
+			local hudAny = hud :: any
+			if type(hudAny.setTrainingOverlay) == "function" then
+				hudAny:setTrainingOverlay(true, maxRangeStuds, nextBiomeName, nextBiomeRange)
+			end
+		end
+		if rangeState.inOpenRange then
+			updateRangeMaxBar(nil)
+			rangeState.lastHudDist = math.floor(maxRangeStuds + 0.5)
+			local biomeName = if rangeState.lastHudZone ~= "" then rangeState.lastHudZone else "Barangay Yard"
+			local hudAny = hud :: any
+			if type(hudAny.setRangeOverlay) == "function" then
+				hudAny:setRangeOverlay(true, biomeName, rangeState.zoomAlpha)
+			end
+			if type(hudAny.setRangeHUD) == "function" then
+				hudAny:setRangeHUD(true, maxRangeStuds, biomeName)
+			end
+		end
 	end
 	local prevTrophy = shopState.equippedTrophy
 	if typeof(payload.equippedTrophy) == "string" and payload.equippedTrophy ~= "" then
@@ -3463,68 +4763,26 @@ remotes.UpgradeBahay.OnClientEvent:Connect(function(data: unknown)
 	hud:showToast("UPGRADED TO " .. string.upper(stageName) .. "!" .. perkSuffix, GameConfig.Colors.LeafGreen)
 end)
 
-remotes.CollectLotIncome.OnClientEvent:Connect(function(data: unknown)
-	if typeof(data) ~= "table" then
-		return
-	end
-	local res = data :: {
-		ok: boolean?,
-		amount: number?,
-		lotId: number?,
-	}
-	local amount = res.amount or 0
-	if not res.ok or amount <= 0 then
-		hud:showToast("Gate chest is filling up! Check back soon.", GameConfig.Colors.SunYellow)
-		return
-	end
-
-	-- Spawn glowing golden coins rising from CollectPad toward the player
-	local _, _, hrp = getCharParts()
-	local startOrigin = if hrp then (hrp.Position + Vector3.new(0, -1.5, 0)) else Vector3.new(0, 4, 0)
-	if typeof(res.lotId) == "number" then
-		local world = Workspace:FindFirstChild("BarangayWorld")
-		local lotsRoot = if world then world:FindFirstChild("ResidentialLots") else nil
-		local myLot = if lotsRoot then lotsRoot:FindFirstChild("Lot_" .. tostring(res.lotId)) else nil
-		local colPad = if myLot then myLot:FindFirstChild("CollectPad") else nil
-		if colPad and colPad:IsA("BasePart") then
-			startOrigin = colPad.Position + Vector3.new(0, 1.0, 0)
+if remotes.CollectLotIncome then
+	remotes.CollectLotIncome.OnClientEvent:Connect(function(data: unknown)
+		if typeof(data) ~= "table" then
+			return
 		end
-	end
-
-	for i = 1, 10 do
-		local coin = Instance.new("Part")
-		coin.Name = "GateGoldCoin"
-		coin.Shape = Enum.PartType.Cylinder
-		coin.Size = Vector3.new(0.28, 1.1, 1.1)
-		coin.Color = GameConfig.Colors.SunYellow
-		coin.Material = Enum.Material.Neon
-		coin.Anchored = true
-		coin.CanCollide = false
-		local angle = (i / 10) * math.pi * 2
-		local startPos = startOrigin + Vector3.new(math.cos(angle) * 1.8, 0.2 * (i % 3), math.sin(angle) * 1.8)
-		coin.CFrame = CFrame.new(startPos) * CFrame.Angles(0, angle, math.pi / 2)
-		coin.Parent = vfxFolder
-		Debris:AddItem(coin, 0.65)
-		task.spawn(function()
-			local elapsed = 0
-			local dur = 0.45 + (i % 3) * 0.06
-			while elapsed < dur and coin.Parent do
-				local dt = RunService.RenderStepped:Wait()
-				elapsed += dt
-				local t = math.clamp(elapsed / dur, 0, 1)
-				local _, _, curHrp = getCharParts()
-				local targetPos = if curHrp then (curHrp.Position + Vector3.new(0, 1.2, 0)) else (startPos + Vector3.new(0, 6, 0))
-				local arc = math.sin(t * math.pi) * 2.4
-				local posNow = startPos:Lerp(targetPos, t) + Vector3.new(0, arc, 0)
-				coin.CFrame = CFrame.new(posNow) * CFrame.Angles(0, angle + elapsed * 10, math.pi / 2)
-			end
-		end)
-	end
-
-	spawnFloatingTextCue(startOrigin + Vector3.new(0, 1.5, 0), "+" .. formatPhp(amount), GameConfig.Colors.SunYellow)
-	hud:pulsePhpCounter()
-	hud:showToast(string.format("Collected %s from Gate Chest!", formatPhp(amount)), GameConfig.Colors.LeafGreen)
-end)
+		local res = data :: {
+			ok: boolean?,
+			amount: number?,
+			lotId: number?,
+		}
+		local amount = res.amount or 0
+		if not res.ok or amount <= 0 then
+			return
+		end
+		local _, _, hrp = getCharParts()
+		local startOrigin = if hrp then (hrp.Position + Vector3.new(0, 1.5, 0)) else Vector3.new(0, 4, 0)
+		spawnFloatingTextCue(startOrigin, "+" .. formatPhp(amount), GameConfig.Colors.LeafGreen)
+		hud:pulsePhpCounter()
+	end)
+end
 
 remotes.RangeHit.OnClientEvent:Connect(function(data: unknown)
 	if typeof(data) ~= "table" then
@@ -3536,10 +4794,20 @@ remotes.RangeHit.OnClientEvent:Connect(function(data: unknown)
 		reward: number?,
 		amount: number?,
 		php: number?,
+		phpPerSec: number?,
 		hitPos: Vector3?,
 		targetPos: Vector3?,
 		zoneName: string?,
+		biomeName: string?,
 		message: string?,
+		sizeTier: string?,
+		sizeLabel: string?,
+		oddsText: string?,
+		trophyId: string?,
+		trophyName: string?,
+		rarity: string?,
+		diceResults: { any }?,
+		totalLuck: number?,
 	}
 	local _, _, hrp = getCharParts()
 	local fxPos = if typeof(res.hitPos) == "Vector3"
@@ -3576,28 +4844,101 @@ remotes.RangeHit.OnClientEvent:Connect(function(data: unknown)
 	if res.ok then
 		rangeState.hitStopUntil = os.clock() + 0.045
 		triggerFovPop(5.5)
-		spawnAirRing(fxPos, GameConfig.Colors.SunYellow, 2.0, 12.5, 0.34)
-		spawnBurst(
-			fxPos,
-			16,
-			{
-				GameConfig.Colors.SunYellow,
-				GameConfig.Colors.FiestaRed,
-				GameConfig.Colors.SkyBlue,
-				GameConfig.Colors.LeafGreen,
-				GameConfig.Colors.White,
-			},
-			26,
-			0.9,
-			1.15
-		)
+
+		-- 1. Glowing projectile streak + 0.35s bullet-time camera follow downrange to the impact spot!
+		local gearDef = getGearDefSafe(simState.equippedGearId)
+		local streakColor: Color3 = if gearDef and typeof(gearDef.accentColor) == "Color3"
+			then gearDef.accentColor
+			else GameConfig.Colors.SunYellow
+		local launchStart = if hrp
+			then (hrp.Position + hrp.CFrame.RightVector * 1.1 + Vector3.new(0, 1.4, 0))
+			else (fxPos + Vector3.new(0, 4, 24))
+		local bulletTimeDur = BULLET_TIME_DURATION_SEC
+		spawnProjectileStreak(launchStart, fxPos, streakColor, bulletTimeDur)
+
+		rangeState.camSequenceToken += 1
+		local seqToken = rangeState.camSequenceToken
+		if rangeState.inOpenRange or rangeState.camActive then
+			local nowSeq = os.clock()
+			rangeState.camSequenceMode = "bulletTime"
+			rangeState.camSeqStart = nowSeq
+			rangeState.camSeqDuration = bulletTimeDur
+			rangeState.camSeqStartPos = launchStart
+			rangeState.camSeqEndPos = fxPos
+			rangeState.camSeqArcHeight = math.clamp((fxPos - launchStart).Magnitude * 0.06, 1.4, 8.5)
+			rangeState.camSeqSizeTier = if typeof(res.sizeTier) == "string" then res.sizeTier else "Normal"
+			rangeState.camSeqFocusStart = nowSeq + bulletTimeDur
+			rangeState.camSeqFocusUntil = nowSeq + 3.6
+		end
+
+		-- 2. Drop a 3D Clay Palayok 14 studs above the grass with bounce, 7-tier escalation, FOV punch, shake, hit-stop & shatter!
+		local sizeDef = getSizeTierSafe(res.sizeTier)
+		local accentColor: Color3 = if typeof(sizeDef.color) == "Color3" then sizeDef.color else GameConfig.Colors.SunYellow
+		task.delay(bulletTimeDur - 0.03, function()
+			if rangeState.camSequenceToken == seqToken then
+				spawnImpactPalayokEscalation(
+					fxPos,
+					res.sizeTier,
+					accentColor,
+					function(stepIdx: number, _tierId: string, isShatter: boolean)
+						if rangeState.camSequenceToken ~= seqToken then
+							return
+						end
+						if isShatter then
+							rangeState.hitStopUntil = os.clock() + 0.06
+							local burstPunch = if stepIdx >= 6 then -7.0 elseif stepIdx >= 5 then -5.8 else -4.5
+							rangeState.palayokFovPunch = burstPunch
+							rangeState.palayokShakeAmp = if stepIdx >= 7
+								then 1.55
+								elseif stepIdx >= 6 then 1.20
+								elseif stepIdx >= 5 then 0.85
+								else 0.55
+							triggerFovPop(if stepIdx >= 6 then 6.5 else 4.5)
+						else
+							local tierFovPunches = { -3.0, -3.5, -4.0, -4.6, -5.4, -6.2, -7.0 }
+							local tierShakes = { 0.16, 0.22, 0.30, 0.40, 0.68, 0.96, 1.32 }
+							local punch = tierFovPunches[stepIdx] or -3.5
+							rangeState.palayokFovPunch = punch
+							rangeState.palayokShakeAmp = math.max(rangeState.palayokShakeAmp, tierShakes[stepIdx] or 0.25)
+							triggerFovPop(punch)
+						end
+					end
+				)
+			end
+		end)
+
 		local reward = res.reward or res.amount or res.php or 0
-		if reward > 0 then
+		if typeof(res.phpPerSec) == "number" and res.phpPerSec > 0 then
+			spawnFloatingTextCue(fxPos, "+" .. formatPhpPerSec(res.phpPerSec), GameConfig.Colors.LeafGreen)
+		elseif reward > 0 then
 			spawnFloatingPhpCue(fxPos, reward, GameConfig.Colors.SunYellow)
 		end
 		hud:pulsePhpCounter()
-		if typeof(res.message) == "string" and res.message ~= "" then
+
+		-- 3. Invoke 4-Beat Hatch Reveal (starburst -> Luck Dice -> Palayok escalation -> +Php X/s + CLICK TO CONTINUE)
+		local hudAny = hud :: any
+		if type(hudAny.playHatchReveal) == "function" and typeof(res.trophyId) == "string" and res.trophyId ~= "" then
+			rangeState.hatchRevealActive = true
+			rangeState.fireHeld = false
+			hudAny:playHatchReveal(res, function()
+				rangeState.hatchRevealActive = false
+				if rangeState.camSequenceToken == seqToken then
+					rangeState.camSequenceMode = "none"
+					rangeState.camSeqFocusUntil = 0
+				end
+			end)
+		elseif typeof(res.message) == "string" and res.message ~= "" then
 			hud:showToast(res.message, GameConfig.Colors.LeafGreen)
+		elseif typeof(res.trophyName) == "string" and res.trophyName ~= "" then
+			hud:showToast(
+				string.format(
+					"Caught %s (%s) · +%s!",
+					res.trophyName,
+					res.sizeLabel or res.sizeTier or "NORMAL",
+					formatPhpPerSec(res.phpPerSec or 0)
+				),
+				GameConfig.Colors.LeafGreen
+			)
 		end
 	end
 end)
@@ -3687,10 +5028,12 @@ local function triggerNearbyPlazaAction()
 		local slot = nearbyLotPedestalSlot
 		remotes.PlaceLotTrophy:FireServer(slot, shopState.equippedTrophy)
 		hud:showToast("Placed Trophy in Yard #" .. tostring(slot) .. "!", GameConfig.Colors.LeafGreen)
+	elseif simState.nearbyDummyUpgrade and remotes.UpgradeDummy then
+		remotes.UpgradeDummy:FireServer()
+	elseif simState.nearbyPenSlots and remotes.UpgradePenSlots then
+		remotes.UpgradePenSlots:FireServer()
 	elseif nearbyLotUpgrade then
 		remotes.UpgradeBahay:FireServer()
-	elseif nearbyLotCollect then
-		remotes.CollectLotIncome:FireServer()
 	elseif nearbyPedestalIndex and shopState.equippedTrophy then
 		local idx = nearbyPedestalIndex
 		remotes.PlaceTrophy:FireServer(idx, shopState.equippedTrophy)
@@ -3771,14 +5114,88 @@ hud:onShopItemClicked(function(itemId: ShopItemId)
 	end
 end)
 
+local function selectHotbarSlot(slot: number)
+	if activeGame or trainState.inTraining or isExiting then
+		return
+	end
+	local char = localPlayer.Character
+	local hudAny = hud :: any
+
+	if slot == 1 then
+		if simState.hotbarSlot == 1 and not rangeState.inOpenRange then
+			simState.hotbarSlot = 0
+			attachHeldGearModel(char, nil)
+		else
+			simState.hotbarSlot = 1
+			if shopState.equippedTrophy then
+				remotes.EquipTrophy:FireServer(shopState.equippedTrophy)
+			end
+			attachHeldGearModel(char, simState.equippedGearId)
+		end
+		if type(hudAny.setHotbarSelection) == "function" then
+			hudAny:setHotbarSelection(simState.hotbarSlot)
+		end
+		return
+	end
+
+	-- Slots 2..5: toggle holding a caught trophy in-hand (sorted descending by phpPerSec to match FiestaHUD hotbar)
+	local unequipped: { any } = {}
+	local allInstances: { any } = {}
+	for _, inst in ipairs(simState.trophyInstances) do
+		if typeof(inst) == "table" then
+			table.insert(allInstances, inst)
+			if inst.equippedSlot == nil then
+				table.insert(unequipped, inst)
+			end
+		end
+	end
+	local pool = if #unequipped > 0 then unequipped else allInstances
+	table.sort(pool, function(a: any, b: any): boolean
+		return (tonumber(a.phpPerSec) or 0) > (tonumber(b.phpPerSec) or 0)
+	end)
+	local targetInst = pool[slot - 1]
+	if targetInst and typeof(targetInst) == "table" then
+		attachHeldGearModel(char, nil)
+		if simState.hotbarSlot == slot then
+			simState.hotbarSlot = 0
+			if shopState.equippedTrophy then
+				remotes.EquipTrophy:FireServer(shopState.equippedTrophy)
+			end
+		else
+			simState.hotbarSlot = slot
+			if typeof(targetInst.trophyId) == "string" then
+				remotes.EquipTrophy:FireServer(targetInst.trophyId)
+			elseif typeof(targetInst.uid) == "string" and remotes.PickUpTrophy then
+				remotes.PickUpTrophy:FireServer(targetInst.uid)
+			end
+		end
+		if type(hudAny.setHotbarSelection) == "function" then
+			hudAny:setHotbarSelection(simState.hotbarSlot)
+		end
+	else
+		simState.hotbarSlot = 0
+		attachHeldGearModel(char, nil)
+		if type(hudAny.setHotbarSelection) == "function" then
+			hudAny:setHotbarSelection(0)
+		end
+	end
+end
+
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed then
 		return
 	end
 
 	if trainState.inTraining then
-		if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
+		if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.E then
 			exitTraining()
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.Space then
+			-- Click/tap x2 bonus during training bench loop
+			if trainState.throwAnim <= 0.45 then
+				trainState.bonusVisible = false
+				hud:setTrainingBonusVisible(false)
+				launchTrainingThrow(true)
+			end
 		end
 	elseif activeGame then
 		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.Return then
@@ -3793,6 +5210,18 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		then
 			rangeState.fireHeld = true
 			triggerOpenRangeThrow()
+		elseif rangeState.inOpenRange and (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Escape) then
+			leaveOpenRange(true)
+		elseif input.KeyCode == Enum.KeyCode.One then
+			selectHotbarSlot(1)
+		elseif input.KeyCode == Enum.KeyCode.Two then
+			selectHotbarSlot(2)
+		elseif input.KeyCode == Enum.KeyCode.Three then
+			selectHotbarSlot(3)
+		elseif input.KeyCode == Enum.KeyCode.Four then
+			selectHotbarSlot(4)
+		elseif input.KeyCode == Enum.KeyCode.Five then
+			selectHotbarSlot(5)
 		elseif input.KeyCode == Enum.KeyCode.E then
 			triggerNearbyPlazaAction()
 		elseif input.KeyCode == Enum.KeyCode.G then
@@ -3815,6 +5244,22 @@ UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessed
 	end
 	if input.UserInputType == Enum.UserInputType.MouseWheel then
 		rangeState.zoomTarget = math.clamp(rangeState.zoomTarget - input.Position.Z * 3.5, RANGE_ZOOM_MIN, RANGE_ZOOM_MAX)
+	elseif input.UserInputType == Enum.UserInputType.MouseMovement then
+		rangeState.usingTouchAim = false
+		if isShiftLockActive() then
+			local cam = Workspace.CurrentCamera
+			local fovScale = if cam then (cam.FieldOfView / DEFAULT_FOV) else 1
+			local sens = 0.0024 * fovScale
+			rangeState.aimYawTarget = math.clamp(rangeState.aimYawTarget - input.Delta.X * sens, -0.58, 0.58)
+			rangeState.aimPitchTarget = math.clamp(rangeState.aimPitchTarget - input.Delta.Y * sens, -0.38, 0.18)
+		end
+	elseif input.UserInputType == Enum.UserInputType.Touch then
+		rangeState.usingTouchAim = true
+		local cam = Workspace.CurrentCamera
+		local fovScale = if cam then (cam.FieldOfView / DEFAULT_FOV) else 1
+		local sens = 0.0032 * fovScale
+		rangeState.aimYawTarget = math.clamp(rangeState.aimYawTarget - input.Delta.X * sens, -0.58, 0.58)
+		rangeState.aimPitchTarget = math.clamp(rangeState.aimPitchTarget - input.Delta.Y * sens, -0.38, 0.18)
 	end
 end)
 
@@ -3899,9 +5344,38 @@ updateEquipBestVisibility(nil)
 	end
 
 	localPlayer.CharacterAdded:Connect(function(char: Model)
-		leaveOpenRange()
+		rangeState.camSequenceMode = "none"
+		rangeState.camSeqFocusUntil = 0
+		rangeState.camSequenceToken += 1
+		rangeState.hatchRevealActive = false
+		rangeState.throwPoseUntil = 0
+		leaveOpenRange(false)
+		if activeGame then
+			exitMinigame()
+		end
+		if trainState.inTraining then
+			exitTraining()
+		end
 		poseState.cachedRig = nil
 		resetCharacterPose(char, true)
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		restoreDefaultCamera(hum)
+		task.spawn(function()
+			local spawnedHum = char:WaitForChild("Humanoid", 5)
+			if localPlayer.Character == char and spawnedHum and spawnedHum:IsA("Humanoid") then
+				resetCharacterPose(char, true)
+				if not activeGame and not trainState.inTraining and not rangeState.inOpenRange then
+					restoreDefaultCamera(spawnedHum)
+				end
+			end
+		end)
+		if simState.hotbarSlot == 1 then
+			task.delay(0.2, function()
+				if localPlayer.Character == char and simState.hotbarSlot == 1 then
+					attachHeldGearModel(char, simState.equippedGearId)
+				end
+			end)
+		end
 		task.spawn(alignSpawnCameraToBoulevard, char)
 	end)
 	localPlayer:GetAttributeChangedSignal("ClaimedLot"):Connect(function()
@@ -4163,6 +5637,93 @@ updateEquipBestVisibility(nil)
 			hudInstAny:setMapTeleportHandler(teleportToMapWaypoint)
 		end
 
+		-- Wire all new Shoot-an-Animal / Fiesta Range HUD handlers (both static FiestaHUD.set* and instance hud:set*)
+		local function bindBoth(setterName: string, fn: any)
+			if type(hudModuleAny[setterName]) == "function" then
+				hudModuleAny[setterName](fn)
+			end
+			if type(hudInstAny[setterName]) == "function" then
+				hudInstAny[setterName](hudInstAny, fn)
+			end
+		end
+
+		bindBoth("setBuyGearHandler", function(gearId: string)
+			if remotes.BuyGear then
+				remotes.BuyGear:FireServer(gearId)
+			end
+		end)
+		bindBoth("setEquipGearHandler", function(gearId: string)
+			if remotes.EquipGear then
+				remotes.EquipGear:FireServer(gearId)
+			end
+		end)
+		bindBoth("setSellTrophyHandler", function(uid: string)
+			if remotes.SellTrophy then
+				remotes.SellTrophy:FireServer(uid)
+			end
+		end)
+		bindBoth("setPickUpTrophyHandler", function(uid: string)
+			if remotes.PickUpTrophy then
+				remotes.PickUpTrophy:FireServer(uid)
+			end
+		end)
+		bindBoth("setEquipTrailHandler", function(biomeId: string)
+			if remotes.EquipTrail then
+				remotes.EquipTrail:FireServer(biomeId)
+			end
+		end)
+		bindBoth("setUnlockBannerBuyHandler", function(kind: string, targetId: string?)
+			local k = string.lower(tostring(kind or ""))
+			if k == "dummy" then
+				if remotes.UpgradeDummy then
+					remotes.UpgradeDummy:FireServer()
+				end
+			elseif k == "penslots" or k == "pen" or k == "slots" then
+				if remotes.UpgradePenSlots then
+					remotes.UpgradePenSlots:FireServer()
+				end
+			elseif k == "gear" then
+				if remotes.BuyGear and typeof(targetId) == "string" and targetId ~= "" then
+					remotes.BuyGear:FireServer(targetId)
+				end
+			elseif k == "bahay" then
+				remotes.UpgradeBahay:FireServer()
+			end
+		end)
+		bindBoth("setHotbarSelectHandler", selectHotbarSlot)
+		bindBoth("setRangeLeaveHandler", function()
+			leaveOpenRange(true)
+		end)
+		bindBoth("setTrainLeaveHandler", exitTraining)
+
+		-- Connect server feedback listeners for new remotes
+		local function connectToastRemote(rem: RemoteEvent?, defaultOkMsg: string)
+			if not rem then
+				return
+			end
+			rem.OnClientEvent:Connect(function(data: unknown)
+				if typeof(data) ~= "table" then
+					return
+				end
+				local res = data :: { ok: boolean?, message: string? }
+				local msg = if typeof(res.message) == "string" and res.message ~= "" then res.message else defaultOkMsg
+				if res.ok then
+					hud:pulsePhpCounter()
+					hud:showToast(msg, GameConfig.Colors.LeafGreen)
+				elseif typeof(res.message) == "string" and res.message ~= "" then
+					hud:showToast(res.message, GameConfig.Colors.FiestaRed)
+				end
+			end)
+		end
+
+		connectToastRemote(remotes.BuyGear, "Gear Unlocked & Equipped!")
+		connectToastRemote(remotes.EquipGear, "Gear Equipped!")
+		connectToastRemote(remotes.UpgradeDummy, "Training Dummy Upgraded!")
+		connectToastRemote(remotes.UpgradePenSlots, "Pen Capacity Upgraded!")
+		connectToastRemote(remotes.SellTrophy, "Trophy Sold!")
+		connectToastRemote(remotes.PickUpTrophy, "Trophy Updated!")
+		connectToastRemote(remotes.EquipTrail, "Trail Equipped!")
+
 		-- Re-bind game selector so selecting OpenRange teleports cleanly to the Open Fiesta Range
 		hud:onGameSelected(function(id: MinigameId)
 			local idStr = id :: string
@@ -4312,12 +5873,22 @@ updateEquipBestVisibility(nil)
 			local char, _, hrp = getCharParts()
 			if hrp then
 				stepOpenRange(clampedDt, char, hrp)
+				if not rangeState.inOpenRange then
+					simState.yardPopupTimer += clampedDt
+					if simState.yardPopupTimer >= YARD_POPUP_INTERVAL_SEC then
+						simState.yardPopupTimer = 0
+						local ownLotId = getClaimedLotId()
+						if ownLotId then
+							spawnYardFolkloreIncomePopups(ownLotId, hrp.Position, simState.trophyInstances)
+						end
+					end
+				end
 			elseif rangeState.inOpenRange then
 				leaveOpenRange()
 			end
 			-- Compact two-handed Carry Pose while holding an equipped Fiesta Trophy in the plaza
 			local carryingNow = shopState.equippedTrophy ~= nil
-			if rangeState.throwPoseUntil == 0 then
+			if not rangeState.inOpenRange and rangeState.throwPoseUntil == 0 then
 				if carryingNow then
 					applyCarryArmPose(localPlayer.Character)
 				elseif wasCarryingTrophy then
@@ -4333,7 +5904,7 @@ updateEquipBestVisibility(nil)
 					fovPopOffset = 0
 				end
 				local cam = Workspace.CurrentCamera
-				if cam then
+				if cam and not rangeState.inOpenRange and not rangeState.camActive then
 					local targetFov = DEFAULT_FOV + fovPopOffset
 					cam.FieldOfView += (targetFov - cam.FieldOfView) * math.clamp(clampedDt * 10, 0, 1)
 				end

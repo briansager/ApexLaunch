@@ -10,7 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 export type MinigameId = "PaloSebo" | "TumbangPreso" | "LuksongTinik" | "HampasPalayok"
 
-export type RarityTier = "Common" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Celestial"
+export type RarityTier = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Celestial"
 
 export type RarityDef = {
 	id: RarityTier,
@@ -67,63 +67,93 @@ export type GachaCrateId =
 	| "RoyalPalayok"
 	| "MythicPalayok"
 	| "CelestialPalayok"
-export type TrophyVariantId = "Normal" | "Golden" | "Giant"
+export type TrophyVariantId = "Normal" | "Silver" | "Golden" | "Crystal" | "Bathala"
 export type TrophySetId = "StreetGames" | "FiestaIcons" | "AlamatLegends"
-export type TrophyId =
-	-- Common (8)
-	"BambooSipa"
-	| "ClayBanga"
-	| "TsinelasTrophy"
-	| "SorbetesCone"
-	| "KwekKwekSkewer"
-	| "SumanWrap"
-	| "TahoCup"
-	| "ToyTrumpo"
-	-- Rare (8)
-	| "MiniJeepney"
-	| "TricycleSidecar"
-	| "WovenBilao"
-	| "BambooAlkansiya"
-	| "HaloHaloGoblet"
-	| "BarongBust"
-	| "PandesalBasket"
-	| "SungkaBoard"
-	-- Epic (8)
-	| "GoldenSalakot"
-	| "GlowingParol"
-	| "LechonPlatter"
-	| "VintaSailboat"
-	| "KulintangGongs"
-	| "TamarawHorn"
+export type TrophyId = string
+export type MoveStyle = "hop" | "stride" | "fly" | "float"
+
+export type DiceTier = "Wood" | "Bronze" | "Silver" | "Gold" | "Diamond" | "Mythic" | "Celestial"
+
+export type DiceMultDef = {
+	tier: DiceTier,
+	minMult: number,
+	maxMult: number,
+	color: Color3,
+	label: string,
+}
+
+export type GearDef = {
+	id: string,
+	name: string,
+	rarity: RarityTier,
+	cost: number,
+	rangeBonus: number,
+	diceSlots: { DiceTier },
+	primaryColor: Color3,
+	accentColor: Color3,
+	shapeStyle: string,
+}
+
+export type SizeTierId = "Normal" | "Big" | "Large" | "Huge" | "Massive" | "Gigantic" | "Colossal"
+
+export type SizeTierDef = {
+	id: SizeTierId,
+	label: string,
+	mult: number,
+	scale: number,
+	oddsText: string,
+	oddsDenom: number,
+	color: Color3,
+}
+
+export type BiomeTab = "World" | "Mystery" | "Special"
+
+export type BiomeId =
+	"BarangayYard"
+	| "Palengke"
+	| "FiestaPlaza"
+	| "RiceTerraces"
+	| "MayonRidge"
 	| "ChocolateHills"
-	| "MayonCrest"
-	-- Legendary (8)
-	| "SilverCarabao"
-	| "RizalMonument"
-	| "JeepneyCrown"
-	| "SantoNinoStandard"
-	| "BanaueTerraces"
-	| "HigantesMask"
-	| "AtiAtihanHeaddress"
-	| "MorionesHelm"
-	-- Mythic (8)
-	| "MythicSarimanok"
-	| "IbongAdarna"
-	| "MakilingHarp"
-	| "KapreLantern"
-	| "TikbalangMane"
-	| "SirenaTrident"
-	| "BernabeGauntlet"
-	| "BathalaSunDisc"
-	-- Celestial (8)
-	| "CelestialBakunawa"
-	| "MayariMoonCrest"
-	| "TalaCrown"
-	| "ApolakiChariot"
-	| "AmanSinayaOrb"
-	| "HananPhoenix"
-	| "AnitunStormIdol"
-	| "BathalaThrone"
+	| "EnchantedForest"
+	| "PearlSea"
+	| "MythicDiwata"
+	| "BathalaSky"
+
+export type BiomeDef = {
+	id: BiomeId,
+	name: string,
+	index: number,
+	minDist: number,
+	maxDist: number,
+	requiredRange: number,
+	color: Color3,
+	accentColor: Color3,
+	tab: BiomeTab,
+	trophyIds: { TrophyId },
+	trailId: string,
+	trailName: string,
+	trailBonus: number,
+	trailColor: Color3,
+}
+
+export type DummyStageDef = {
+	stage: number,
+	name: string,
+	cost: number,
+	gainPerShot: number,
+	color: Color3,
+	accentColor: Color3,
+	material: Enum.Material,
+	scale: number,
+}
+
+export type PenSlotTierDef = {
+	tier: number,
+	slots: number,
+	cost: number,
+	label: string,
+}
 
 export type ProgressionGameId =
 	"TumbangPreso"
@@ -195,9 +225,12 @@ export type TrophyDef = {
 	id: TrophyId,
 	name: string,
 	rarity: RarityTier,
+	biomeId: BiomeId,
 	setId: TrophySetId,
+	basePhpPerSec: number,
 	basePhpPerMin: number,
 	silhouette: string,
+	moveStyle: MoveStyle,
 	primaryColor: Color3,
 	accentColor: Color3,
 	modelParts: { TrophyPartSpec },
@@ -312,6 +345,10 @@ function GameConfig.formatPhp(n: number): string
 	return GameConfig.CurrencySymbol .. GameConfig.formatNumber(n)
 end
 
+function GameConfig.formatPhpPerSec(n: number): string
+	return GameConfig.formatPhp(n) .. "/s"
+end
+
 -- Classic playful fiesta color palette
 GameConfig.Colors = {
 	SunYellow = Color3.fromRGB(255, 209, 42),
@@ -337,6 +374,13 @@ GameConfig.Rarities = {
 		color = Color3.fromRGB(168, 176, 186),
 		multiplier = 1.0,
 		announcement = "COMMON WIN!",
+	},
+	Uncommon = {
+		id = "Uncommon",
+		label = "UNCOMMON",
+		color = Color3.fromRGB(34, 197, 94),
+		multiplier = 1.12,
+		announcement = "UNCOMMON BONUS!",
 	},
 	Rare = {
 		id = "Rare",
@@ -377,6 +421,7 @@ GameConfig.Rarities = {
 
 GameConfig.RarityOrder = {
 	"Common",
+	"Uncommon",
 	"Rare",
 	"Epic",
 	"Legendary",
@@ -477,56 +522,101 @@ GameConfig.ZoneGeometry = {
 	},
 }
 
--- Multi-Tier Open Fiesta Range across the North Creek Bridge
+-- Multi-Tier Open Fiesta Range across the North Creek Bridge (10 Biomes x 50 studs = 500 studs)
 GameConfig.OpenRange = {
 	FiringLineZ = -170,
-	EndZ = -390,
+	EndZ = -670,
 	Width = 260,
 	BaseY = 2,
 	Zones = {
 		{
 			id = 1,
-			name = "Rookie Meadow",
+			name = "Barangay Yard",
 			minDist = 0,
-			maxDist = 40,
+			maxDist = 50,
 			phpReward = 15,
-			color = GameConfig.Colors.LeafGreen,
+			color = Color3.fromRGB(76, 175, 80),
 			rarity = "Common",
 		},
 		{
 			id = 2,
-			name = "Barangay Street",
-			minDist = 40,
-			maxDist = 80,
-			phpReward = 35,
-			color = GameConfig.Colors.SkyBlue,
-			rarity = "Rare",
+			name = "Palengke",
+			minDist = 50,
+			maxDist = 100,
+			phpReward = 45,
+			color = Color3.fromRGB(245, 158, 11),
+			rarity = "Uncommon",
 		},
 		{
 			id = 3,
 			name = "Fiesta Plaza",
-			minDist = 80,
-			maxDist = 125,
-			phpReward = 75,
-			color = GameConfig.Colors.SunYellow,
-			rarity = "Epic",
+			minDist = 100,
+			maxDist = 150,
+			phpReward = 120,
+			color = Color3.fromRGB(56, 189, 248),
+			rarity = "Rare",
 		},
 		{
 			id = 4,
-			name = "Mythic Ridge",
-			minDist = 125,
-			maxDist = 170,
-			phpReward = 150,
-			color = GameConfig.Rarities.Mythic.color,
-			rarity = "Mythic",
+			name = "Rice Terraces",
+			minDist = 150,
+			maxDist = 200,
+			phpReward = 350,
+			color = Color3.fromRGB(34, 197, 94),
+			rarity = "Rare",
 		},
 		{
 			id = 5,
-			name = "Celestial Peak",
-			minDist = 170,
-			maxDist = 220,
-			phpReward = 300,
-			color = GameConfig.Rarities.Celestial.color,
+			name = "Mayon Ridge",
+			minDist = 200,
+			maxDist = 250,
+			phpReward = 1200,
+			color = Color3.fromRGB(239, 68, 68),
+			rarity = "Epic",
+		},
+		{
+			id = 6,
+			name = "Chocolate Hills",
+			minDist = 250,
+			maxDist = 300,
+			phpReward = 4500,
+			color = Color3.fromRGB(148, 94, 52),
+			rarity = "Epic",
+		},
+		{
+			id = 7,
+			name = "Enchanted Forest",
+			minDist = 300,
+			maxDist = 350,
+			phpReward = 18000,
+			color = Color3.fromRGB(168, 85, 247),
+			rarity = "Legendary",
+		},
+		{
+			id = 8,
+			name = "Pearl Sea",
+			minDist = 350,
+			maxDist = 400,
+			phpReward = 75000,
+			color = Color3.fromRGB(14, 165, 233),
+			rarity = "Legendary",
+		},
+		{
+			id = 9,
+			name = "Mythic Diwata",
+			minDist = 400,
+			maxDist = 450,
+			phpReward = 350000,
+			color = Color3.fromRGB(244, 63, 94),
+			rarity = "Mythic",
+		},
+		{
+			id = 10,
+			name = "Bathala Sky",
+			minDist = 450,
+			maxDist = 500,
+			phpReward = 1500000,
+			color = Color3.fromRGB(45, 245, 216),
 			rarity = "Celestial",
 		},
 	} :: { OpenRangeZoneDef },
@@ -688,8 +778,9 @@ GameConfig.GachaCrates = {
 		accentColor = Color3.fromRGB(194, 96, 46),
 		oddsSummary = "Common 62% · Rare 28% · Epic 8% · Leg 2%",
 		odds = {
-			Common = 62,
-			Rare = 28,
+			Common = 44,
+			Uncommon = 24,
+			Rare = 22,
 			Epic = 8,
 			Legendary = 1.8,
 			Mythic = 0.2,
@@ -703,8 +794,9 @@ GameConfig.GachaCrates = {
 		accentColor = Color3.fromRGB(255, 209, 42),
 		oddsSummary = "Common 18% · Rare 48% · Epic 25% · Leg+ 9%",
 		odds = {
-			Common = 18,
-			Rare = 48,
+			Common = 12,
+			Uncommon = 16,
+			Rare = 38,
 			Epic = 25,
 			Legendary = 7.5,
 			Mythic = 1.3,
@@ -719,6 +811,7 @@ GameConfig.GachaCrates = {
 		oddsSummary = "Rare 22% · Epic 44% · Leg 26% · Mythic+ 8%",
 		odds = {
 			Common = 0,
+			Uncommon = 0,
 			Rare = 22,
 			Epic = 44,
 			Legendary = 26,
@@ -734,6 +827,7 @@ GameConfig.GachaCrates = {
 		oddsSummary = "Epic 18% · Leg 42% · Mythic 32% · Celestial 8%",
 		odds = {
 			Common = 0,
+			Uncommon = 0,
 			Rare = 0,
 			Epic = 18,
 			Legendary = 42,
@@ -749,6 +843,7 @@ GameConfig.GachaCrates = {
 		oddsSummary = "Legendary 15% · Mythic 45% · Celestial 40%",
 		odds = {
 			Common = 0,
+			Uncommon = 0,
 			Rare = 0,
 			Epic = 0,
 			Legendary = 15,
@@ -772,31 +867,49 @@ GameConfig.TrophyVariants = {
 		label = "NORMAL",
 		multiplier = 1.0,
 		scale = 1.0,
-		weight = 72,
+		weight = 62,
 		color = Color3.fromRGB(214, 220, 228),
+	},
+	Silver = {
+		id = "Silver",
+		label = "SILVER",
+		multiplier = 1.25,
+		scale = 1.05,
+		weight = 20,
+		color = Color3.fromRGB(206, 218, 232),
 	},
 	Golden = {
 		id = "Golden",
 		label = "GOLDEN",
-		multiplier = 1.5,
-		scale = 1.15,
-		weight = 20,
+		multiplier = 1.6,
+		scale = 1.12,
+		weight = 11,
 		color = Color3.fromRGB(255, 209, 42),
 	},
-	Giant = {
-		id = "Giant",
-		label = "GIANT",
-		multiplier = 2.0,
-		scale = 1.48,
-		weight = 8,
-		color = Color3.fromRGB(244, 63, 94),
+	Crystal = {
+		id = "Crystal",
+		label = "CRYSTAL",
+		multiplier = 2.2,
+		scale = 1.2,
+		weight = 5,
+		color = Color3.fromRGB(112, 224, 255),
+	},
+	Bathala = {
+		id = "Bathala",
+		label = "BATHALA",
+		multiplier = 3.5,
+		scale = 1.3,
+		weight = 2,
+		color = Color3.fromRGB(45, 245, 216),
 	},
 } :: { [TrophyVariantId]: TrophyVariantDef }
 
 GameConfig.TrophyVariantOrder = {
 	"Normal",
+	"Silver",
 	"Golden",
-	"Giant",
+	"Crystal",
+	"Bathala",
 } :: { TrophyVariantId }
 
 local function partSpec(
@@ -823,978 +936,1559 @@ end
 
 local CYL_UP = CFrame.Angles(0, 0, math.rad(90))
 
+-- Living 3D Filipino Folklore & Mythic Hero builders (zero plinths - roaming silhouettes)
+local function makeImpParts(
+	bodyCol: Color3,
+	hatCol: Color3,
+	accentCol: Color3,
+	glow: boolean?
+): { TrophyPartSpec }
+	local eyeMat = if glow then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	return {
+		partSpec("FootL", "Ball", Vector3.new(0.42, 0.32, 0.56), CFrame.new(-0.34, 0.16, -0.05), Color3.fromRGB(96, 62, 38), Enum.Material.SmoothPlastic),
+		partSpec("FootR", "Ball", Vector3.new(0.42, 0.32, 0.56), CFrame.new(0.34, 0.16, -0.05), Color3.fromRGB(96, 62, 38), Enum.Material.SmoothPlastic),
+		partSpec("Torso", "Ball", Vector3.new(1.08, 1.05, 0.96), CFrame.new(0, 0.86, 0), bodyCol, Enum.Material.Fabric),
+		partSpec("ArmL", "Cylinder", Vector3.new(0.68, 0.24, 0.24), CFrame.new(-0.68, 0.94, -0.1) * CFrame.Angles(0, 0, math.rad(28)), bodyCol, Enum.Material.SmoothPlastic),
+		partSpec("ArmR", "Cylinder", Vector3.new(0.68, 0.24, 0.24), CFrame.new(0.68, 0.94, -0.1) * CFrame.Angles(0, 0, math.rad(-28)), bodyCol, Enum.Material.SmoothPlastic),
+		partSpec("Head", "Ball", Vector3.new(0.92, 0.88, 0.9), CFrame.new(0, 1.72, -0.04), Color3.fromRGB(224, 178, 138), Enum.Material.SmoothPlastic),
+		partSpec("Eyes", "Block", Vector3.new(0.64, 0.18, 0.16), CFrame.new(0, 1.78, -0.44), accentCol, eyeMat, nil, glow),
+		partSpec("HatBrim", "Cylinder", Vector3.new(0.18, 1.48, 1.48), CFrame.new(0, 2.12, 0) * CYL_UP, hatCol, Enum.Material.Fabric),
+		partSpec("HatCone", "Wedge", Vector3.new(0.76, 1.02, 0.76), CFrame.new(0, 2.68, 0), hatCol, Enum.Material.Fabric),
+	}
+end
+
+local function makeGiantParts(
+	skinCol: Color3,
+	clothCol: Color3,
+	accentCol: Color3,
+	mat: Enum.Material,
+	glow: boolean?
+): { TrophyPartSpec }
+	local eyeMat = if glow then Enum.Material.Neon else Enum.Material.Metal
+	return {
+		partSpec("LegL", "Block", Vector3.new(0.56, 1.08, 0.56), CFrame.new(-0.48, 0.54, 0), skinCol, mat),
+		partSpec("LegR", "Block", Vector3.new(0.56, 1.08, 0.56), CFrame.new(0.48, 0.54, 0), skinCol, mat),
+		partSpec("Belt", "Block", Vector3.new(1.62, 0.44, 1.06), CFrame.new(0, 1.24, 0), clothCol, Enum.Material.Fabric),
+		partSpec("Torso", "Block", Vector3.new(1.78, 1.32, 1.12), CFrame.new(0, 2.02, 0), skinCol, mat),
+		partSpec("ArmL", "Block", Vector3.new(0.48, 1.38, 0.48), CFrame.new(-1.18, 1.88, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(12)), skinCol, mat),
+		partSpec("ArmR", "Block", Vector3.new(0.48, 1.38, 0.48), CFrame.new(1.18, 1.88, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(-12)), skinCol, mat),
+		partSpec("Head", "Ball", Vector3.new(0.96, 0.94, 0.94), CFrame.new(0, 3.04, -0.06), skinCol, mat),
+		partSpec("Eyes", "Block", Vector3.new(0.68, 0.2, 0.18), CFrame.new(0, 3.12, -0.48), accentCol, eyeMat, nil, glow),
+		partSpec("Crest", "Wedge", Vector3.new(0.32, 0.56, 0.48), CFrame.new(0, 3.58, 0.04), accentCol, eyeMat, nil, glow),
+	}
+end
+
+local function makeHeroParts(
+	armorCol: Color3,
+	capeCol: Color3,
+	accentCol: Color3,
+	weaponCol: Color3,
+	glow: boolean?
+): { TrophyPartSpec }
+	local weapMat = if glow then Enum.Material.Neon else Enum.Material.Metal
+	return {
+		partSpec("LegL", "Block", Vector3.new(0.38, 0.98, 0.38), CFrame.new(-0.28, 0.49, 0), Color3.fromRGB(54, 46, 56), Enum.Material.SmoothPlastic),
+		partSpec("LegR", "Block", Vector3.new(0.38, 0.98, 0.38), CFrame.new(0.28, 0.49, 0), Color3.fromRGB(54, 46, 56), Enum.Material.SmoothPlastic),
+		partSpec("Torso", "Block", Vector3.new(1.12, 1.18, 0.62), CFrame.new(0, 1.56, 0), armorCol, Enum.Material.Metal),
+		partSpec("ChestEmblem", "Ball", Vector3.new(0.42, 0.42, 0.18), CFrame.new(0, 1.66, -0.32), accentCol, weapMat, nil, glow),
+		partSpec("Cape", "Block", Vector3.new(1.18, 1.48, 0.14), CFrame.new(0, 1.44, 0.42) * CFrame.Angles(math.rad(14), 0, 0), capeCol, Enum.Material.Fabric),
+		partSpec("ArmL", "Block", Vector3.new(0.32, 0.96, 0.32), CFrame.new(-0.76, 1.56, -0.08) * CFrame.Angles(math.rad(-16), 0, math.rad(10)), armorCol, Enum.Material.SmoothPlastic),
+		partSpec("ArmR", "Block", Vector3.new(0.32, 0.96, 0.32), CFrame.new(0.76, 1.72, -0.26) * CFrame.Angles(math.rad(-52), 0, math.rad(-14)), armorCol, Enum.Material.SmoothPlastic),
+		partSpec("Weapon", "Block", Vector3.new(0.16, 1.68, 0.12), CFrame.new(0.88, 2.38, -0.68) * CFrame.Angles(math.rad(-18), 0, 0), weaponCol, weapMat, nil, glow),
+		partSpec("Head", "Ball", Vector3.new(0.76, 0.78, 0.76), CFrame.new(0, 2.52, 0), Color3.fromRGB(224, 174, 132), Enum.Material.SmoothPlastic),
+		partSpec("Crown", "Cylinder", Vector3.new(0.22, 0.84, 0.84), CFrame.new(0, 2.78, 0) * CYL_UP, accentCol, Enum.Material.Metal),
+	}
+end
+
+local function makeWitchParts(
+	robeCol: Color3,
+	trimCol: Color3,
+	glowCol: Color3
+): { TrophyPartSpec }
+	return {
+		partSpec("RobeBase", "Cylinder", Vector3.new(1.15, 1.24, 1.24), CFrame.new(0, 0.58, 0) * CYL_UP, robeCol, Enum.Material.Fabric),
+		partSpec("Torso", "Block", Vector3.new(0.98, 1.05, 0.68), CFrame.new(0, 1.58, 0), robeCol, Enum.Material.Fabric),
+		partSpec("Shawl", "Block", Vector3.new(1.32, 0.34, 0.82), CFrame.new(0, 2.02, 0), trimCol, Enum.Material.Fabric),
+		partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.48, -0.04), Color3.fromRGB(196, 184, 172), Enum.Material.SmoothPlastic),
+		partSpec("Hood", "Wedge", Vector3.new(0.94, 0.92, 0.96), CFrame.new(0, 2.66, 0.08), robeCol, Enum.Material.Fabric),
+		partSpec("Eyes", "Block", Vector3.new(0.52, 0.14, 0.14), CFrame.new(0, 2.52, -0.38), glowCol, Enum.Material.Neon, nil, true),
+		partSpec("Staff", "Cylinder", Vector3.new(2.25, 0.14, 0.14), CFrame.new(0.84, 1.32, -0.22) * CYL_UP, Color3.fromRGB(96, 62, 38), Enum.Material.Wood),
+		partSpec("StaffOrb", "Ball", Vector3.new(0.46, 0.46, 0.46), CFrame.new(0.84, 2.54, -0.22), glowCol, Enum.Material.Neon, nil, true),
+	}
+end
+
+local function makeWingedParts(
+	bodyCol: Color3,
+	wingCol: Color3,
+	accentCol: Color3,
+	mat: Enum.Material,
+	glow: boolean?
+): { TrophyPartSpec }
+	local accentMat = if glow then Enum.Material.Neon else Enum.Material.Metal
+	return {
+		partSpec("Body", "Ball", Vector3.new(1.06, 0.96, 1.56), CFrame.new(0, 1.52, 0), bodyCol, mat),
+		partSpec("Head", "Ball", Vector3.new(0.66, 0.64, 0.74), CFrame.new(0, 2.06, -0.78), bodyCol, mat),
+		partSpec("Beak", "Wedge", Vector3.new(0.24, 0.48, 0.28), CFrame.new(0, 2.04, -1.26) * CFrame.Angles(math.rad(-90), 0, 0), accentCol, accentMat, nil, glow),
+		partSpec("Crest", "Wedge", Vector3.new(0.18, 0.56, 0.64), CFrame.new(0, 2.54, -0.66), accentCol, accentMat, nil, glow),
+		partSpec("WingL", "Wedge", Vector3.new(0.2, 1.62, 1.38), CFrame.new(-1.12, 1.94, 0.04) * CFrame.Angles(0, 0, math.rad(48)), wingCol, accentMat, nil, glow),
+		partSpec("WingR", "Wedge", Vector3.new(0.2, 1.62, 1.38), CFrame.new(1.12, 1.94, 0.04) * CFrame.Angles(0, 0, math.rad(-48)), wingCol, accentMat, nil, glow),
+		partSpec("TailFan", "Block", Vector3.new(1.18, 0.18, 1.24), CFrame.new(0, 1.58, 1.18) * CFrame.Angles(math.rad(22), 0, 0), accentCol, accentMat, nil, glow),
+	}
+end
+
+local function makeDiwataParts(
+	gownCol: Color3,
+	auraCol: Color3,
+	crownCol: Color3,
+	glow: boolean?
+): { TrophyPartSpec }
+	local auraMat = if glow then Enum.Material.Neon else Enum.Material.Glass
+	return {
+		partSpec("GownSkirt", "Cylinder", Vector3.new(1.38, 1.22, 1.22), CFrame.new(0, 1.05, 0) * CYL_UP, gownCol, Enum.Material.Fabric),
+		partSpec("Torso", "Block", Vector3.new(0.86, 0.94, 0.52), CFrame.new(0, 2.02, 0), gownCol, Enum.Material.Fabric),
+		partSpec("ArmL", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(-0.62, 1.96, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(22)), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
+		partSpec("ArmR", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(0.62, 1.96, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(-22)), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
+		partSpec("Head", "Ball", Vector3.new(0.72, 0.74, 0.72), CFrame.new(0, 2.86, 0), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
+		partSpec("Crown", "Cylinder", Vector3.new(0.24, 0.82, 0.82), CFrame.new(0, 3.16, 0) * CYL_UP, crownCol, auraMat, nil, glow),
+		partSpec("HaloRing", "Cylinder", Vector3.new(0.12, 1.78, 1.78), CFrame.new(0, 2.74, 0.36) * CFrame.Angles(0, math.rad(90), 0), auraCol, auraMat, 0.15, glow),
+		partSpec("FloatRing", "Cylinder", Vector3.new(0.14, 1.92, 1.92), CFrame.new(0, 0.52, 0) * CYL_UP, auraCol, auraMat, 0.2, glow),
+	}
+end
+
+local function makeBeastParts(
+	hideCol: Color3,
+	hornCol: Color3,
+	accentCol: Color3,
+	mat: Enum.Material,
+	glow: boolean?
+): { TrophyPartSpec }
+	local hornMat = if glow then Enum.Material.Neon else Enum.Material.Marble
+	return {
+		partSpec("LegFL", "Block", Vector3.new(0.32, 0.86, 0.32), CFrame.new(-0.46, 0.43, -0.72), hideCol, mat),
+		partSpec("LegFR", "Block", Vector3.new(0.32, 0.86, 0.32), CFrame.new(0.46, 0.43, -0.72), hideCol, mat),
+		partSpec("LegRL", "Block", Vector3.new(0.32, 0.86, 0.32), CFrame.new(-0.46, 0.43, 0.72), hideCol, mat),
+		partSpec("LegRR", "Block", Vector3.new(0.32, 0.86, 0.32), CFrame.new(0.46, 0.43, 0.72), hideCol, mat),
+		partSpec("Body", "Block", Vector3.new(1.26, 1.02, 2.02), CFrame.new(0, 1.24, 0), hideCol, mat),
+		partSpec("Head", "Block", Vector3.new(0.84, 0.76, 0.92), CFrame.new(0, 1.56, -1.24) * CFrame.Angles(math.rad(-10), 0, 0), hideCol, mat),
+		partSpec("HornL", "Wedge", Vector3.new(0.24, 0.92, 0.3), CFrame.new(-0.68, 2.02, -1.16) * CFrame.Angles(math.rad(15), math.rad(30), math.rad(38)), hornCol, hornMat, nil, glow),
+		partSpec("HornR", "Wedge", Vector3.new(0.24, 0.92, 0.3), CFrame.new(0.68, 2.02, -1.16) * CFrame.Angles(math.rad(15), math.rad(-30), math.rad(-38)), hornCol, hornMat, nil, glow),
+		partSpec("Eyes", "Block", Vector3.new(0.74, 0.18, 0.18), CFrame.new(0, 1.66, -1.68), accentCol, Enum.Material.Neon, nil, true),
+	}
+end
+
 GameConfig.Trophies = {
 	-- ========================================================================
-	-- COMMON (8): basePhpPerMin 6..35
+	-- 1. BARANGAY YARD (8): Backyard Spirits & Folk Creatures
 	-- ========================================================================
 	BambooSipa = {
 		id = "BambooSipa",
-		name = "Bamboo Sipa",
+		name = "Nuno sa Punso",
 		rarity = "Common",
+		biomeId = "BarangayYard",
 		setId = "StreetGames",
-		basePhpPerMin = 6,
-		silhouette = "Sipa",
-		primaryColor = Color3.fromRGB(163, 190, 76),
-		accentColor = Color3.fromRGB(239, 68, 68),
+		basePhpPerSec = 2,
+		basePhpPerMin = 120,
+		silhouette = "NunoSaPunso",
+		moveStyle = "hop",
+		primaryColor = Color3.fromRGB(239, 68, 68),
+		accentColor = Color3.fromRGB(78, 128, 56),
 		modelParts = {
-			partSpec("LeadWasher", "Cylinder", Vector3.new(0.28, 1.1, 1.1), CFrame.new(0, 0.14, 0) * CYL_UP, Color3.fromRGB(175, 182, 190), Enum.Material.Metal),
-			partSpec("BambooRing", "Cylinder", Vector3.new(0.22, 0.85, 0.85), CFrame.new(0, 0.36, 0) * CYL_UP, Color3.fromRGB(163, 190, 76), Enum.Material.Wood),
-			partSpec("Stem", "Cylinder", Vector3.new(1.1, 0.28, 0.28), CFrame.new(0, 0.95, 0) * CYL_UP, Color3.fromRGB(186, 206, 92), Enum.Material.Wood),
-			partSpec("PlumeCenter", "Block", Vector3.new(0.25, 1.2, 0.25), CFrame.new(0, 1.95, 0), Color3.fromRGB(239, 68, 68), Enum.Material.SmoothPlastic),
-			partSpec("PlumeLeft", "Block", Vector3.new(0.22, 1.15, 0.45), CFrame.new(-0.45, 1.85, 0) * CFrame.Angles(0, 0, math.rad(28)), Color3.fromRGB(255, 209, 42), Enum.Material.SmoothPlastic),
-			partSpec("PlumeRight", "Block", Vector3.new(0.22, 1.15, 0.45), CFrame.new(0.45, 1.85, 0) * CFrame.Angles(0, 0, math.rad(-28)), Color3.fromRGB(56, 189, 248), Enum.Material.SmoothPlastic),
-			partSpec("PlumeFront", "Block", Vector3.new(0.45, 1.15, 0.22), CFrame.new(0, 1.85, 0.45) * CFrame.Angles(math.rad(28), 0, 0), Color3.fromRGB(34, 197, 94), Enum.Material.SmoothPlastic),
+			partSpec("FootL", "Ball", Vector3.new(0.42, 0.3, 0.56), CFrame.new(-0.34, 0.15, -0.05), Color3.fromRGB(96, 62, 34), Enum.Material.Wood),
+			partSpec("FootR", "Ball", Vector3.new(0.42, 0.3, 0.56), CFrame.new(0.34, 0.15, -0.05), Color3.fromRGB(96, 62, 34), Enum.Material.Wood),
+			partSpec("Tunic", "Ball", Vector3.new(1.18, 1.05, 1.08), CFrame.new(0, 0.84, 0), Color3.fromRGB(78, 128, 56), Enum.Material.Fabric),
+			partSpec("Head", "Ball", Vector3.new(0.88, 0.84, 0.88), CFrame.new(0, 1.64, -0.04), Color3.fromRGB(224, 178, 138), Enum.Material.SmoothPlastic),
+			partSpec("WhiteBeard", "Wedge", Vector3.new(0.68, 0.95, 0.42), CFrame.new(0, 1.12, -0.52) * CFrame.Angles(math.rad(180), 0, 0), Color3.fromRGB(246, 248, 252), Enum.Material.Fabric),
+			partSpec("HatBrim", "Cylinder", Vector3.new(0.2, 1.72, 1.72), CFrame.new(0, 2.02, 0) * CYL_UP, Color3.fromRGB(218, 48, 48), Enum.Material.Fabric),
+			partSpec("HatPoint", "Wedge", Vector3.new(0.82, 1.25, 0.82), CFrame.new(0, 2.72, 0), Color3.fromRGB(239, 68, 68), Enum.Material.Fabric),
 		},
 	},
 	ClayBanga = {
 		id = "ClayBanga",
-		name = "Clay Banga",
+		name = "Duwende",
 		rarity = "Common",
+		biomeId = "BarangayYard",
 		setId = "StreetGames",
-		basePhpPerMin = 10,
-		silhouette = "Banga",
-		primaryColor = Color3.fromRGB(194, 96, 46),
-		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("BaseRing", "Cylinder", Vector3.new(0.32, 1.25, 1.25), CFrame.new(0, 0.16, 0) * CYL_UP, Color3.fromRGB(142, 68, 34), Enum.Material.Slate),
-			partSpec("Belly", "Ball", Vector3.new(2.1, 1.95, 2.1), CFrame.new(0, 1.15, 0), Color3.fromRGB(194, 96, 46), Enum.Material.Sandstone),
-			partSpec("GoldBand", "Cylinder", Vector3.new(0.22, 2.08, 2.08), CFrame.new(0, 1.35, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("Neck", "Cylinder", Vector3.new(0.55, 1.05, 1.05), CFrame.new(0, 2.15, 0) * CYL_UP, Color3.fromRGB(182, 86, 40), Enum.Material.Sandstone),
-			partSpec("LipRim", "Cylinder", Vector3.new(0.22, 1.4, 1.4), CFrame.new(0, 2.48, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("InnerVoid", "Cylinder", Vector3.new(0.18, 0.92, 0.92), CFrame.new(0, 2.52, 0) * CYL_UP, Color3.fromRGB(48, 28, 18), Enum.Material.SmoothPlastic),
-		},
+		basePhpPerSec = 4,
+		basePhpPerMin = 240,
+		silhouette = "Duwende",
+		moveStyle = "hop",
+		primaryColor = Color3.fromRGB(52, 192, 92),
+		accentColor = Color3.fromRGB(255, 214, 62),
+		modelParts = makeImpParts(Color3.fromRGB(52, 192, 92), Color3.fromRGB(34, 152, 72), Color3.fromRGB(255, 214, 62), true),
 	},
 	TsinelasTrophy = {
 		id = "TsinelasTrophy",
-		name = "Rubber Tsinelas",
+		name = "Sigbin",
 		rarity = "Common",
+		biomeId = "BarangayYard",
 		setId = "StreetGames",
-		basePhpPerMin = 14,
-		silhouette = "Tsinelas",
-		primaryColor = Color3.fromRGB(56, 189, 248),
-		accentColor = Color3.fromRGB(255, 209, 42),
+		basePhpPerSec = 6,
+		basePhpPerMin = 360,
+		silhouette = "Sigbin",
+		moveStyle = "hop",
+		primaryColor = Color3.fromRGB(72, 58, 66),
+		accentColor = Color3.fromRGB(255, 58, 58),
 		modelParts = {
-			partSpec("StandBase", "Cylinder", Vector3.new(0.3, 1.8, 1.8), CFrame.new(0, 0.15, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("StandPost", "Cylinder", Vector3.new(0.55, 0.42, 0.42), CFrame.new(0, 0.55, 0) * CYL_UP, Color3.fromRGB(232, 184, 34), Enum.Material.Metal),
-			partSpec("Sole", "Block", Vector3.new(1.15, 0.34, 2.55), CFrame.new(0, 1.55, 0) * CFrame.Angles(math.rad(-18), 0, 0), Color3.fromRGB(56, 189, 248), Enum.Material.SmoothPlastic),
-			partSpec("SoleTrim", "Block", Vector3.new(1.2, 0.12, 2.6), CFrame.new(0, 1.38, -0.05) * CFrame.Angles(math.rad(-18), 0, 0), Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic),
-			partSpec("StrapLeft", "Block", Vector3.new(0.2, 0.22, 1.15), CFrame.new(-0.28, 1.85, -0.22) * CFrame.Angles(math.rad(-18), math.rad(28), math.rad(-16)), Color3.fromRGB(255, 209, 42), Enum.Material.SmoothPlastic),
-			partSpec("StrapRight", "Block", Vector3.new(0.2, 0.22, 1.15), CFrame.new(0.28, 1.85, -0.22) * CFrame.Angles(math.rad(-18), math.rad(-28), math.rad(16)), Color3.fromRGB(255, 209, 42), Enum.Material.SmoothPlastic),
-			partSpec("ToePost", "Cylinder", Vector3.new(0.42, 0.2, 0.2), CFrame.new(0, 1.72, -0.78) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-		},
-	},
-	SorbetesCone = {
-		id = "SorbetesCone",
-		name = "Dirty Ice Cream Cone",
-		rarity = "Common",
-		setId = "StreetGames",
-		basePhpPerMin = 18,
-		silhouette = "Sorbetes",
-		primaryColor = Color3.fromRGB(168, 85, 247),
-		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("StandBase", "Cylinder", Vector3.new(0.24, 1.2, 1.2), CFrame.new(0, 0.12, 0) * CYL_UP, Color3.fromRGB(224, 174, 108), Enum.Material.Wood),
-			partSpec("ConeLower", "Cylinder", Vector3.new(0.9, 0.65, 0.65), CFrame.new(0, 0.65, 0) * CYL_UP, Color3.fromRGB(218, 158, 84), Enum.Material.Sandstone),
-			partSpec("ConeUpper", "Cylinder", Vector3.new(0.75, 1.15, 1.15), CFrame.new(0, 1.35, 0) * CYL_UP, Color3.fromRGB(232, 172, 96), Enum.Material.Sandstone),
-			partSpec("ScoopUbe", "Ball", Vector3.new(1.18, 1.1, 1.18), CFrame.new(-0.22, 2.02, 0), Color3.fromRGB(154, 72, 224), Enum.Material.SmoothPlastic),
-			partSpec("ScoopCheese", "Ball", Vector3.new(1.08, 1.02, 1.08), CFrame.new(0.32, 2.08, 0.15), Color3.fromRGB(255, 206, 62), Enum.Material.SmoothPlastic),
-			partSpec("ScoopMango", "Ball", Vector3.new(0.95, 0.92, 0.95), CFrame.new(0.05, 2.62, -0.05), Color3.fromRGB(255, 158, 42), Enum.Material.SmoothPlastic),
-		},
-	},
-	KwekKwekSkewer = {
-		id = "KwekKwekSkewer",
-		name = "Kwek-Kwek Skewer",
-		rarity = "Common",
-		setId = "StreetGames",
-		basePhpPerMin = 22,
-		silhouette = "KwekKwek",
-		primaryColor = Color3.fromRGB(255, 114, 24),
-		accentColor = Color3.fromRGB(218, 184, 118),
-		modelParts = {
-			partSpec("CupBase", "Cylinder", Vector3.new(0.75, 1.25, 1.25), CFrame.new(0, 0.38, 0) * CYL_UP, Color3.fromRGB(244, 240, 232), Enum.Material.SmoothPlastic),
-			partSpec("SaucePool", "Cylinder", Vector3.new(0.14, 1.12, 1.12), CFrame.new(0, 0.72, 0) * CYL_UP, Color3.fromRGB(122, 54, 24), Enum.Material.Glass),
-			partSpec("BambooStick", "Cylinder", Vector3.new(2.5, 0.14, 0.14), CFrame.new(0, 1.55, 0) * CYL_UP, Color3.fromRGB(216, 188, 112), Enum.Material.Wood),
-			partSpec("Egg1", "Ball", Vector3.new(0.76, 0.72, 0.76), CFrame.new(0, 1.18, 0), Color3.fromRGB(255, 108, 20), Enum.Material.SmoothPlastic),
-			partSpec("Egg2", "Ball", Vector3.new(0.78, 0.74, 0.78), CFrame.new(0, 1.82, 0), Color3.fromRGB(255, 124, 32), Enum.Material.SmoothPlastic),
-			partSpec("Egg3", "Ball", Vector3.new(0.74, 0.7, 0.74), CFrame.new(0, 2.44, 0), Color3.fromRGB(255, 108, 20), Enum.Material.SmoothPlastic),
-		},
-	},
-	SumanWrap = {
-		id = "SumanWrap",
-		name = "Suman Wrap",
-		rarity = "Common",
-		setId = "StreetGames",
-		basePhpPerMin = 26,
-		silhouette = "Suman",
-		primaryColor = Color3.fromRGB(58, 152, 62),
-		accentColor = Color3.fromRGB(228, 204, 134),
-		modelParts = {
-			partSpec("LeafPlate", "Cylinder", Vector3.new(0.18, 2.2, 2.2), CFrame.new(0, 0.09, 0) * CYL_UP, Color3.fromRGB(46, 132, 52), Enum.Material.Grass),
-			partSpec("SumanBottom", "Block", Vector3.new(0.75, 0.55, 1.9), CFrame.new(-0.35, 0.45, 0) * CFrame.Angles(0, math.rad(10), 0), Color3.fromRGB(72, 168, 68), Enum.Material.Fabric),
-			partSpec("SumanRight", "Block", Vector3.new(0.75, 0.55, 1.9), CFrame.new(0.42, 0.45, 0.06) * CFrame.Angles(0, math.rad(-8), 0), Color3.fromRGB(64, 154, 62), Enum.Material.Fabric),
-			partSpec("SumanTop", "Block", Vector3.new(0.72, 0.52, 1.85), CFrame.new(0.04, 0.96, 0) * CFrame.Angles(0, math.rad(4), 0), Color3.fromRGB(84, 182, 76), Enum.Material.Fabric),
-			partSpec("TieRibbon1", "Block", Vector3.new(0.78, 0.58, 0.16), CFrame.new(0.04, 0.96, -0.45), Color3.fromRGB(228, 204, 134), Enum.Material.Wood),
-			partSpec("TieRibbon2", "Block", Vector3.new(0.78, 0.58, 0.16), CFrame.new(0.04, 0.96, 0.45), Color3.fromRGB(228, 204, 134), Enum.Material.Wood),
-		},
-	},
-	TahoCup = {
-		id = "TahoCup",
-		name = "Taho Cup",
-		rarity = "Common",
-		setId = "StreetGames",
-		basePhpPerMin = 30,
-		silhouette = "Taho",
-		primaryColor = Color3.fromRGB(248, 244, 232),
-		accentColor = Color3.fromRGB(134, 72, 34),
-		modelParts = {
-			partSpec("CupBase", "Cylinder", Vector3.new(0.22, 1.15, 1.15), CFrame.new(0, 0.11, 0) * CYL_UP, Color3.fromRGB(235, 235, 240), Enum.Material.SmoothPlastic),
-			partSpec("TofuLayer", "Cylinder", Vector3.new(1.35, 1.32, 1.32), CFrame.new(0, 0.88, 0) * CYL_UP, Color3.fromRGB(252, 246, 232), Enum.Material.SmoothPlastic),
-			partSpec("ArnibalSyrup", "Cylinder", Vector3.new(0.42, 1.38, 1.38), CFrame.new(0, 1.68, 0) * CYL_UP, Color3.fromRGB(122, 62, 24), Enum.Material.Glass),
-			partSpec("CupRim", "Cylinder", Vector3.new(0.18, 1.5, 1.5), CFrame.new(0, 1.92, 0) * CYL_UP, Color3.fromRGB(245, 245, 250), Enum.Material.SmoothPlastic),
-			partSpec("SagoPearl1", "Ball", Vector3.new(0.32, 0.32, 0.32), CFrame.new(-0.28, 1.98, 0.18), Color3.fromRGB(52, 32, 20), Enum.Material.SmoothPlastic),
-			partSpec("SagoPearl2", "Ball", Vector3.new(0.32, 0.32, 0.32), CFrame.new(0.24, 1.98, -0.14), Color3.fromRGB(52, 32, 20), Enum.Material.SmoothPlastic),
-			partSpec("Straw", "Cylinder", Vector3.new(1.5, 0.18, 0.18), CFrame.new(0.32, 2.25, 0) * CFrame.Angles(0, 0, math.rad(72)), Color3.fromRGB(239, 68, 68), Enum.Material.SmoothPlastic),
+			partSpec("HindLegL", "Block", Vector3.new(0.36, 0.92, 0.58), CFrame.new(-0.48, 0.46, 0.34) * CFrame.Angles(math.rad(-22), 0, 0), Color3.fromRGB(58, 48, 54), Enum.Material.SmoothPlastic),
+			partSpec("HindLegR", "Block", Vector3.new(0.36, 0.92, 0.58), CFrame.new(0.48, 0.46, 0.34) * CFrame.Angles(math.rad(-22), 0, 0), Color3.fromRGB(58, 48, 54), Enum.Material.SmoothPlastic),
+			partSpec("Torso", "Ball", Vector3.new(1.08, 0.96, 1.48), CFrame.new(0, 1.08, 0), Color3.fromRGB(72, 58, 66), Enum.Material.SmoothPlastic),
+			partSpec("Head", "Block", Vector3.new(0.76, 0.68, 0.96), CFrame.new(0, 1.54, -0.84) * CFrame.Angles(math.rad(18), 0, 0), Color3.fromRGB(68, 54, 62), Enum.Material.SmoothPlastic),
+			partSpec("FlapEarL", "Block", Vector3.new(0.18, 0.92, 0.46), CFrame.new(-0.56, 1.74, -0.68) * CFrame.Angles(0, 0, math.rad(34)), Color3.fromRGB(88, 68, 76), Enum.Material.Fabric),
+			partSpec("FlapEarR", "Block", Vector3.new(0.18, 0.92, 0.46), CFrame.new(0.56, 1.74, -0.68) * CFrame.Angles(0, 0, math.rad(-34)), Color3.fromRGB(88, 68, 76), Enum.Material.Fabric),
+			partSpec("RedEyes", "Block", Vector3.new(0.62, 0.16, 0.16), CFrame.new(0, 1.66, -1.28), Color3.fromRGB(255, 58, 58), Enum.Material.Neon, nil, true),
+			partSpec("WhipTail", "Block", Vector3.new(0.2, 0.22, 1.42), CFrame.new(0, 1.18, 1.16) * CFrame.Angles(math.rad(28), 0, 0), Color3.fromRGB(58, 48, 54), Enum.Material.SmoothPlastic),
 		},
 	},
 	ToyTrumpo = {
 		id = "ToyTrumpo",
-		name = "Toy Trumpo",
+		name = "Santelmo",
 		rarity = "Common",
+		biomeId = "BarangayYard",
 		setId = "StreetGames",
-		basePhpPerMin = 35,
-		silhouette = "Trumpo",
-		primaryColor = Color3.fromRGB(214, 148, 72),
+		basePhpPerSec = 9,
+		basePhpPerMin = 540,
+		silhouette = "Santelmo",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(255, 142, 38),
+		accentColor = Color3.fromRGB(56, 189, 248),
+		modelParts = {
+			partSpec("CoreOrb", "Ball", Vector3.new(1.26, 1.32, 1.26), CFrame.new(0, 1.42, 0), Color3.fromRGB(255, 142, 38), Enum.Material.Neon, nil, true),
+			partSpec("InnerHeart", "Ball", Vector3.new(0.78, 0.78, 0.78), CFrame.new(0, 1.42, 0), Color3.fromRGB(118, 224, 255), Enum.Material.Neon, nil, true),
+			partSpec("FlameCrown", "Wedge", Vector3.new(0.76, 1.12, 0.76), CFrame.new(0, 2.38, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+			partSpec("FlameL", "Wedge", Vector3.new(0.42, 0.86, 0.42), CFrame.new(-0.62, 2.02, 0) * CFrame.Angles(0, 0, math.rad(22)), Color3.fromRGB(255, 96, 38), Enum.Material.Neon, nil, true),
+			partSpec("FlameR", "Wedge", Vector3.new(0.42, 0.86, 0.42), CFrame.new(0.62, 2.02, 0) * CFrame.Angles(0, 0, math.rad(-22)), Color3.fromRGB(255, 96, 38), Enum.Material.Neon, nil, true),
+			partSpec("EmberRing", "Cylinder", Vector3.new(0.12, 2.15, 2.15), CFrame.new(0, 1.42, 0) * CFrame.Angles(math.rad(68), 0, math.rad(24)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, 0.15, true),
+		},
+	},
+	LataTinCan = {
+		id = "LataTinCan",
+		name = "Tiyanak",
+		rarity = "Common",
+		biomeId = "BarangayYard",
+		setId = "StreetGames",
+		basePhpPerSec = 12,
+		basePhpPerMin = 720,
+		silhouette = "Tiyanak",
+		moveStyle = "hop",
+		primaryColor = Color3.fromRGB(196, 62, 62),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = makeImpParts(Color3.fromRGB(196, 62, 62), Color3.fromRGB(118, 42, 42), Color3.fromRGB(255, 209, 42), true),
+	},
+	KawayanStilts = {
+		id = "KawayanStilts",
+		name = "Tik-Tik",
+		rarity = "Uncommon",
+		biomeId = "BarangayYard",
+		setId = "StreetGames",
+		basePhpPerSec = 16,
+		basePhpPerMin = 960,
+		silhouette = "TikTik",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(68, 58, 86),
 		accentColor = Color3.fromRGB(239, 68, 68),
-		modelParts = {
-			partSpec("SpinBase", "Cylinder", Vector3.new(0.22, 1.35, 1.35), CFrame.new(0, 0.11, 0) * CYL_UP, Color3.fromRGB(168, 174, 182), Enum.Material.Slate),
-			partSpec("NailTip", "Cylinder", Vector3.new(0.55, 0.2, 0.2), CFrame.new(0, 0.45, 0) * CYL_UP, Color3.fromRGB(208, 214, 222), Enum.Material.Metal),
-			partSpec("LowerCone", "Cylinder", Vector3.new(0.65, 1.05, 1.05), CFrame.new(0, 1.0, 0) * CYL_UP, Color3.fromRGB(198, 134, 64), Enum.Material.Wood),
-			partSpec("BellyWood", "Ball", Vector3.new(1.68, 1.25, 1.68), CFrame.new(0, 1.68, 0), Color3.fromRGB(220, 156, 78), Enum.Material.Wood),
-			partSpec("RedStripe", "Cylinder", Vector3.new(0.24, 1.72, 1.72), CFrame.new(0, 1.72, 0) * CYL_UP, Color3.fromRGB(239, 68, 68), Enum.Material.SmoothPlastic),
-			partSpec("TopKnob", "Cylinder", Vector3.new(0.45, 0.42, 0.42), CFrame.new(0, 2.38, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Wood),
-		},
+		modelParts = makeWingedParts(Color3.fromRGB(68, 58, 86), Color3.fromRGB(48, 38, 64), Color3.fromRGB(239, 68, 68), Enum.Material.SmoothPlastic, false),
 	},
-
-	-- ========================================================================
-	-- RARE (8): basePhpPerMin 120..850
-	-- ========================================================================
-	MiniJeepney = {
-		id = "MiniJeepney",
-		name = "Mini Jeepney",
-		rarity = "Rare",
-		setId = "FiestaIcons",
-		basePhpPerMin = 120,
-		silhouette = "Jeepney",
-		primaryColor = Color3.fromRGB(239, 68, 68),
-		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("WheelFL", "Cylinder", Vector3.new(0.26, 0.68, 0.68), CFrame.new(-0.92, 0.34, -0.82), Color3.fromRGB(38, 38, 42), Enum.Material.SmoothPlastic),
-			partSpec("WheelFR", "Cylinder", Vector3.new(0.26, 0.68, 0.68), CFrame.new(0.92, 0.34, -0.82), Color3.fromRGB(38, 38, 42), Enum.Material.SmoothPlastic),
-			partSpec("WheelRL", "Cylinder", Vector3.new(0.26, 0.68, 0.68), CFrame.new(-0.92, 0.34, 0.85), Color3.fromRGB(38, 38, 42), Enum.Material.SmoothPlastic),
-			partSpec("WheelRR", "Cylinder", Vector3.new(0.26, 0.68, 0.68), CFrame.new(0.92, 0.34, 0.85), Color3.fromRGB(38, 38, 42), Enum.Material.SmoothPlastic),
-			partSpec("Chassis", "Block", Vector3.new(1.7, 0.95, 2.55), CFrame.new(0, 0.85, 0.15), Color3.fromRGB(239, 68, 68), Enum.Material.SmoothPlastic),
-			partSpec("ChromeHood", "Block", Vector3.new(1.45, 0.72, 0.85), CFrame.new(0, 0.78, -1.35), Color3.fromRGB(225, 232, 240), Enum.Material.Metal),
-			partSpec("Windshield", "Block", Vector3.new(1.55, 0.55, 0.16), CFrame.new(0, 1.48, -0.88) * CFrame.Angles(math.rad(-14), 0, 0), Color3.fromRGB(140, 215, 250), Enum.Material.Glass, 0.25),
-			partSpec("Roof", "Block", Vector3.new(1.78, 0.22, 2.45), CFrame.new(0, 1.78, 0.22), Color3.fromRGB(255, 209, 42), Enum.Material.SmoothPlastic),
-		},
-	},
-	TricycleSidecar = {
-		id = "TricycleSidecar",
-		name = "Tricycle Sidecar",
-		rarity = "Rare",
-		setId = "FiestaIcons",
-		basePhpPerMin = 180,
-		silhouette = "Tricycle",
-		primaryColor = Color3.fromRGB(56, 189, 248),
-		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("BikeWheelF", "Cylinder", Vector3.new(0.24, 0.72, 0.72), CFrame.new(-0.75, 0.36, -0.85), Color3.fromRGB(36, 36, 42), Enum.Material.SmoothPlastic),
-			partSpec("BikeWheelR", "Cylinder", Vector3.new(0.24, 0.72, 0.72), CFrame.new(-0.75, 0.36, 0.85), Color3.fromRGB(36, 36, 42), Enum.Material.SmoothPlastic),
-			partSpec("SideWheel", "Cylinder", Vector3.new(0.24, 0.68, 0.68), CFrame.new(1.02, 0.34, 0.35), Color3.fromRGB(36, 36, 42), Enum.Material.SmoothPlastic),
-			partSpec("MotoFrame", "Block", Vector3.new(0.52, 0.75, 1.85), CFrame.new(-0.75, 0.82, 0), Color3.fromRGB(239, 68, 68), Enum.Material.Metal),
-			partSpec("SidecarCab", "Block", Vector3.new(1.32, 1.05, 1.78), CFrame.new(0.32, 0.92, 0.12), Color3.fromRGB(56, 189, 248), Enum.Material.SmoothPlastic),
-			partSpec("CanopyRoof", "Block", Vector3.new(2.15, 0.18, 1.95), CFrame.new(-0.08, 1.92, 0.05), Color3.fromRGB(255, 209, 42), Enum.Material.SmoothPlastic),
-			partSpec("Headlight", "Ball", Vector3.new(0.34, 0.34, 0.34), CFrame.new(-0.75, 1.15, -1.02), Color3.fromRGB(255, 244, 175), Enum.Material.Neon, nil, true),
-		},
-	},
-	WovenBilao = {
-		id = "WovenBilao",
-		name = "Woven Bilao",
-		rarity = "Rare",
-		setId = "FiestaIcons",
-		basePhpPerMin = 260,
-		silhouette = "Bilao",
-		primaryColor = Color3.fromRGB(208, 168, 92),
-		accentColor = Color3.fromRGB(58, 162, 68),
-		modelParts = {
-			partSpec("StandBase", "Cylinder", Vector3.new(0.26, 1.35, 1.35), CFrame.new(0, 0.13, 0) * CYL_UP, Color3.fromRGB(142, 92, 46), Enum.Material.Wood),
-			partSpec("TrayDisc", "Cylinder", Vector3.new(0.24, 2.35, 2.35), CFrame.new(0, 1.38, 0) * CFrame.Angles(math.rad(-25), 0, math.rad(90)), Color3.fromRGB(214, 174, 96), Enum.Material.WoodPlanks),
-			partSpec("TrayRim", "Cylinder", Vector3.new(0.32, 2.48, 2.48), CFrame.new(0, 1.38, 0.06) * CFrame.Angles(math.rad(-25), 0, math.rad(90)), Color3.fromRGB(168, 122, 58), Enum.Material.Wood),
-			partSpec("BananaLeaf", "Cylinder", Vector3.new(0.14, 1.95, 1.95), CFrame.new(0, 1.44, -0.05) * CFrame.Angles(math.rad(-25), 0, math.rad(90)), Color3.fromRGB(52, 154, 62), Enum.Material.Grass),
-			partSpec("PancitMound", "Ball", Vector3.new(1.45, 0.72, 1.45), CFrame.new(0, 1.56, -0.14), Color3.fromRGB(238, 186, 84), Enum.Material.SmoothPlastic),
-			partSpec("Kalamansi1", "Ball", Vector3.new(0.36, 0.36, 0.36), CFrame.new(-0.45, 1.75, -0.35), Color3.fromRGB(34, 197, 94), Enum.Material.SmoothPlastic),
-		},
+	WovenBanig = {
+		id = "WovenBanig",
+		name = "Alitaptap Spirit",
+		rarity = "Uncommon",
+		biomeId = "BarangayYard",
+		setId = "StreetGames",
+		basePhpPerSec = 22,
+		basePhpPerMin = 1320,
+		silhouette = "Alitaptap",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(142, 248, 96),
+		accentColor = Color3.fromRGB(255, 232, 118),
+		modelParts = makeDiwataParts(Color3.fromRGB(118, 228, 86), Color3.fromRGB(255, 232, 118), Color3.fromRGB(142, 255, 118), true),
 	},
 	BambooAlkansiya = {
 		id = "BambooAlkansiya",
-		name = "Bamboo Alkansiya",
-		rarity = "Rare",
+		name = "Bungisngis",
+		rarity = "Uncommon",
+		biomeId = "BarangayYard",
 		setId = "StreetGames",
-		basePhpPerMin = 350,
-		silhouette = "Alkansiya",
-		primaryColor = Color3.fromRGB(163, 190, 76),
-		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("BottomNode", "Cylinder", Vector3.new(0.28, 1.38, 1.38), CFrame.new(0, 0.14, 0) * CYL_UP, Color3.fromRGB(132, 158, 56), Enum.Material.Wood),
-			partSpec("BambooBody", "Cylinder", Vector3.new(2.05, 1.24, 1.24), CFrame.new(0, 1.25, 0) * CYL_UP, Color3.fromRGB(168, 196, 82), Enum.Material.Wood),
-			partSpec("MidNode", "Cylinder", Vector3.new(0.18, 1.34, 1.34), CFrame.new(0, 1.25, 0) * CYL_UP, Color3.fromRGB(138, 164, 60), Enum.Material.Wood),
-			partSpec("TopNode", "Cylinder", Vector3.new(0.28, 1.38, 1.38), CFrame.new(0, 2.34, 0) * CYL_UP, Color3.fromRGB(132, 158, 56), Enum.Material.Wood),
-			partSpec("CoinSlot", "Block", Vector3.new(0.65, 0.14, 0.16), CFrame.new(0, 2.48, 0), Color3.fromRGB(28, 24, 20), Enum.Material.SmoothPlastic),
-			partSpec("GoldCoin", "Cylinder", Vector3.new(0.12, 0.62, 0.62), CFrame.new(0, 2.75, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-		},
+		basePhpPerSec = 28,
+		basePhpPerMin = 1680,
+		silhouette = "Bungisngis",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(148, 108, 68),
+		accentColor = Color3.fromRGB(255, 198, 42),
+		modelParts = makeGiantParts(Color3.fromRGB(148, 108, 68), Color3.fromRGB(78, 132, 58), Color3.fromRGB(255, 198, 42), Enum.Material.SmoothPlastic, true),
 	},
-	HaloHaloGoblet = {
-		id = "HaloHaloGoblet",
-		name = "Halo-Halo Goblet",
-		rarity = "Rare",
-		setId = "FiestaIcons",
-		basePhpPerMin = 460,
-		silhouette = "HaloHalo",
-		primaryColor = Color3.fromRGB(186, 98, 255),
-		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("GobletFoot", "Cylinder", Vector3.new(0.24, 1.25, 1.25), CFrame.new(0, 0.12, 0) * CYL_UP, Color3.fromRGB(215, 240, 255), Enum.Material.Glass, 0.25),
-			partSpec("GobletStem", "Cylinder", Vector3.new(0.55, 0.34, 0.34), CFrame.new(0, 0.5, 0) * CYL_UP, Color3.fromRGB(215, 240, 255), Enum.Material.Glass, 0.25),
-			partSpec("GlassCup", "Cylinder", Vector3.new(1.25, 1.38, 1.38), CFrame.new(0, 1.38, 0) * CYL_UP, Color3.fromRGB(224, 244, 255), Enum.Material.Glass, 0.3),
-			partSpec("ShavedIce", "Ball", Vector3.new(1.38, 1.15, 1.38), CFrame.new(0, 2.02, 0), Color3.fromRGB(246, 248, 255), Enum.Material.SmoothPlastic),
-			partSpec("UbeScoop", "Ball", Vector3.new(0.86, 0.78, 0.86), CFrame.new(-0.18, 2.58, 0), Color3.fromRGB(154, 72, 232), Enum.Material.SmoothPlastic),
-			partSpec("LecheFlan", "Block", Vector3.new(0.62, 0.34, 0.45), CFrame.new(0.32, 2.52, 0.12) * CFrame.Angles(0, math.rad(18), math.rad(-14)), Color3.fromRGB(255, 198, 52), Enum.Material.SmoothPlastic),
-			partSpec("LongSpoon", "Block", Vector3.new(0.14, 1.65, 0.12), CFrame.new(0.45, 2.45, -0.15) * CFrame.Angles(0, 0, math.rad(-20)), Color3.fromRGB(222, 228, 236), Enum.Material.Metal),
-		},
+	-- ========================================================================
+	-- 2. PALENGKE (8): Night Market Curses & Town Folklore
+	-- ========================================================================
+	SorbetesCone = {
+		id = "SorbetesCone",
+		name = "Batibat",
+		rarity = "Common",
+		biomeId = "Palengke",
+		setId = "StreetGames",
+		basePhpPerSec = 45,
+		basePhpPerMin = 2700,
+		silhouette = "Batibat",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(112, 76, 48),
+		accentColor = Color3.fromRGB(255, 168, 38),
+		modelParts = makeGiantParts(Color3.fromRGB(112, 76, 48), Color3.fromRGB(68, 46, 32), Color3.fromRGB(255, 168, 38), Enum.Material.Wood, true),
 	},
-	BarongBust = {
-		id = "BarongBust",
-		name = "Barong Tagalog Bust",
-		rarity = "Rare",
-		setId = "FiestaIcons",
-		basePhpPerMin = 580,
-		silhouette = "Barong",
-		primaryColor = Color3.fromRGB(252, 245, 224),
-		accentColor = Color3.fromRGB(255, 209, 42),
+	KwekKwekSkewer = {
+		id = "KwekKwekSkewer",
+		name = "Mangkukulam",
+		rarity = "Common",
+		biomeId = "Palengke",
+		setId = "StreetGames",
+		basePhpPerSec = 65,
+		basePhpPerMin = 3900,
+		silhouette = "Mangkukulam",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(92, 46, 138),
+		accentColor = Color3.fromRGB(196, 112, 255),
+		modelParts = makeWitchParts(Color3.fromRGB(78, 38, 118), Color3.fromRGB(142, 62, 196), Color3.fromRGB(196, 112, 255)),
+	},
+	SumanWrap = {
+		id = "SumanWrap",
+		name = "Mambabarang",
+		rarity = "Uncommon",
+		biomeId = "Palengke",
+		setId = "StreetGames",
+		basePhpPerSec = 90,
+		basePhpPerMin = 5400,
+		silhouette = "Mambabarang",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(142, 42, 68),
+		accentColor = Color3.fromRGB(255, 142, 48),
+		modelParts = makeWitchParts(Color3.fromRGB(118, 34, 58), Color3.fromRGB(64, 32, 48), Color3.fromRGB(255, 142, 48)),
+	},
+	TahoCup = {
+		id = "TahoCup",
+		name = "Manananggal",
+		rarity = "Uncommon",
+		biomeId = "Palengke",
+		setId = "StreetGames",
+		basePhpPerSec = 120,
+		basePhpPerMin = 7200,
+		silhouette = "Manananggal",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(48, 34, 52),
+		accentColor = Color3.fromRGB(224, 42, 68),
 		modelParts = {
-			partSpec("StandBase", "Cylinder", Vector3.new(0.28, 1.35, 1.35), CFrame.new(0, 0.14, 0) * CYL_UP, Color3.fromRGB(118, 74, 38), Enum.Material.Wood),
-			partSpec("StandPost", "Cylinder", Vector3.new(0.65, 0.28, 0.28), CFrame.new(0, 0.6, 0) * CYL_UP, Color3.fromRGB(142, 92, 48), Enum.Material.Wood),
-			partSpec("Torso", "Block", Vector3.new(1.55, 1.48, 0.78), CFrame.new(0, 1.62, 0), Color3.fromRGB(252, 245, 224), Enum.Material.Fabric),
-			partSpec("EmbroideryPanel", "Block", Vector3.new(0.68, 1.18, 0.84), CFrame.new(0, 1.66, -0.02), Color3.fromRGB(244, 212, 128), Enum.Material.SmoothPlastic),
-			partSpec("Collar", "Cylinder", Vector3.new(0.32, 0.72, 0.72), CFrame.new(0, 2.46, 0) * CYL_UP, Color3.fromRGB(255, 250, 235), Enum.Material.Fabric),
-			partSpec("ShoulderTrim", "Block", Vector3.new(1.75, 0.24, 0.82), CFrame.new(0, 2.26, 0), Color3.fromRGB(246, 236, 206), Enum.Material.Fabric),
+			partSpec("HoverTorso", "Block", Vector3.new(0.92, 1.12, 0.56), CFrame.new(0, 1.58, 0), Color3.fromRGB(48, 34, 52), Enum.Material.Fabric),
+			partSpec("CrimsonSash", "Block", Vector3.new(0.98, 0.46, 0.62), CFrame.new(0, 0.96, 0), Color3.fromRGB(224, 42, 68), Enum.Material.Fabric),
+			partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.52, -0.06), Color3.fromRGB(232, 224, 234), Enum.Material.SmoothPlastic),
+			partSpec("HairSweep", "Block", Vector3.new(0.84, 1.18, 0.36), CFrame.new(0, 2.18, 0.38) * CFrame.Angles(math.rad(16), 0, 0), Color3.fromRGB(24, 20, 28), Enum.Material.SmoothPlastic),
+			partSpec("NightEyes", "Block", Vector3.new(0.52, 0.14, 0.14), CFrame.new(0, 2.58, -0.4), Color3.fromRGB(255, 52, 78), Enum.Material.Neon, nil, true),
+			partSpec("BatWingL", "Wedge", Vector3.new(0.18, 1.72, 1.65), CFrame.new(-1.26, 2.08, 0.24) * CFrame.Angles(0, 0, math.rad(54)), Color3.fromRGB(42, 26, 48), Enum.Material.SmoothPlastic),
+			partSpec("BatWingR", "Wedge", Vector3.new(0.18, 1.72, 1.65), CFrame.new(1.26, 2.08, 0.24) * CFrame.Angles(0, 0, math.rad(-54)), Color3.fromRGB(42, 26, 48), Enum.Material.SmoothPlastic),
 		},
 	},
 	PandesalBasket = {
 		id = "PandesalBasket",
-		name = "Pandesal Basket",
-		rarity = "Rare",
+		name = "Aswang",
+		rarity = "Uncommon",
+		biomeId = "Palengke",
 		setId = "StreetGames",
-		basePhpPerMin = 710,
-		silhouette = "Pandesal",
-		primaryColor = Color3.fromRGB(214, 146, 68),
-		accentColor = Color3.fromRGB(168, 114, 52),
-		modelParts = {
-			partSpec("BasketBase", "Cylinder", Vector3.new(0.85, 1.95, 1.95), CFrame.new(0, 0.43, 0) * CYL_UP, Color3.fromRGB(168, 112, 52), Enum.Material.WoodPlanks),
-			partSpec("BasketRim", "Cylinder", Vector3.new(0.24, 2.15, 2.15), CFrame.new(0, 0.88, 0) * CYL_UP, Color3.fromRGB(196, 138, 68), Enum.Material.Wood),
-			partSpec("Bun1", "Ball", Vector3.new(0.76, 0.56, 0.76), CFrame.new(-0.42, 1.05, 0.25), Color3.fromRGB(224, 158, 82), Enum.Material.Sandstone),
-			partSpec("Bun2", "Ball", Vector3.new(0.76, 0.56, 0.76), CFrame.new(0.42, 1.05, 0.2), Color3.fromRGB(214, 144, 68), Enum.Material.Sandstone),
-			partSpec("Bun3", "Ball", Vector3.new(0.78, 0.58, 0.78), CFrame.new(0, 1.08, -0.4), Color3.fromRGB(228, 162, 86), Enum.Material.Sandstone),
-			partSpec("BunTop", "Ball", Vector3.new(0.82, 0.62, 0.82), CFrame.new(0, 1.48, 0), Color3.fromRGB(234, 170, 92), Enum.Material.Sandstone),
-		},
+		basePhpPerSec = 160,
+		basePhpPerMin = 9600,
+		silhouette = "Aswang",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(54, 42, 58),
+		accentColor = Color3.fromRGB(244, 63, 94),
+		modelParts = makeWitchParts(Color3.fromRGB(48, 38, 52), Color3.fromRGB(132, 34, 48), Color3.fromRGB(244, 63, 94)),
 	},
+	WovenBilao = {
+		id = "WovenBilao",
+		name = "Wakwak",
+		rarity = "Rare",
+		biomeId = "Palengke",
+		setId = "FiestaIcons",
+		basePhpPerSec = 210,
+		basePhpPerMin = 12600,
+		silhouette = "Wakwak",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(56, 48, 64),
+		accentColor = Color3.fromRGB(255, 186, 48),
+		modelParts = makeWingedParts(Color3.fromRGB(56, 48, 64), Color3.fromRGB(38, 32, 46), Color3.fromRGB(255, 186, 48), Enum.Material.SmoothPlastic, true),
+	},
+	HaloHaloGoblet = {
+		id = "HaloHaloGoblet",
+		name = "Ekek",
+		rarity = "Rare",
+		biomeId = "Palengke",
+		setId = "FiestaIcons",
+		basePhpPerSec = 270,
+		basePhpPerMin = 16200,
+		silhouette = "Ekek",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(42, 128, 136),
+		accentColor = Color3.fromRGB(118, 245, 224),
+		modelParts = makeWingedParts(Color3.fromRGB(42, 128, 136), Color3.fromRGB(28, 92, 104), Color3.fromRGB(118, 245, 224), Enum.Material.SmoothPlastic, true),
+	},
+	MangoCrate = {
+		id = "MangoCrate",
+		name = "Pugot",
+		rarity = "Rare",
+		biomeId = "Palengke",
+		setId = "FiestaIcons",
+		basePhpPerSec = 340,
+		basePhpPerMin = 20400,
+		silhouette = "Pugot",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(68, 52, 82),
+		accentColor = Color3.fromRGB(255, 128, 42),
+		modelParts = makeWitchParts(Color3.fromRGB(58, 44, 72), Color3.fromRGB(168, 72, 42), Color3.fromRGB(255, 128, 42)),
+	},
+	-- ========================================================================
+	-- 3. FIESTA PLAZA (8): Town Legends & Cultural Champions
+	-- ========================================================================
 	SungkaBoard = {
 		id = "SungkaBoard",
-		name = "Sungka Board",
-		rarity = "Rare",
+		name = "Juan Tamad",
+		rarity = "Uncommon",
+		biomeId = "FiestaPlaza",
 		setId = "StreetGames",
-		basePhpPerMin = 850,
-		silhouette = "Sungka",
-		primaryColor = Color3.fromRGB(142, 82, 42),
-		accentColor = Color3.fromRGB(248, 240, 224),
-		modelParts = {
-			partSpec("StandFoot", "Block", Vector3.new(1.2, 0.34, 1.6), CFrame.new(0, 0.17, 0), Color3.fromRGB(96, 54, 28), Enum.Material.Wood),
-			partSpec("BoatBody", "Block", Vector3.new(1.15, 0.45, 2.75), CFrame.new(0, 0.58, 0), Color3.fromRGB(148, 86, 44), Enum.Material.Wood),
-			partSpec("HeadLeft", "Ball", Vector3.new(0.92, 0.55, 0.72), CFrame.new(0, 0.68, -1.45), Color3.fromRGB(168, 102, 54), Enum.Material.Wood),
-			partSpec("HeadRight", "Ball", Vector3.new(0.92, 0.55, 0.72), CFrame.new(0, 0.68, 1.45), Color3.fromRGB(168, 102, 54), Enum.Material.Wood),
-			partSpec("ShellPile1", "Ball", Vector3.new(0.32, 0.24, 0.32), CFrame.new(-0.24, 0.88, -0.45), Color3.fromRGB(248, 242, 228), Enum.Material.Marble),
-			partSpec("ShellPile2", "Ball", Vector3.new(0.32, 0.24, 0.32), CFrame.new(0.24, 0.88, 0.45), Color3.fromRGB(248, 242, 228), Enum.Material.Marble),
-		},
+		basePhpPerSec = 550,
+		basePhpPerMin = 33000,
+		silhouette = "JuanTamad",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(248, 242, 224),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = makeHeroParts(Color3.fromRGB(248, 242, 224), Color3.fromRGB(180, 122, 64), Color3.fromRGB(255, 209, 42), Color3.fromRGB(134, 198, 68), false),
 	},
-
-	-- ========================================================================
-	-- EPIC (8): basePhpPerMin 4500..35000
-	-- ========================================================================
-	GoldenSalakot = {
-		id = "GoldenSalakot",
-		name = "Golden Salakot",
-		rarity = "Epic",
+	MiniJeepney = {
+		id = "MiniJeepney",
+		name = "Pilandok",
+		rarity = "Rare",
+		biomeId = "FiestaPlaza",
 		setId = "FiestaIcons",
-		basePhpPerMin = 4500,
-		silhouette = "Salakot",
-		primaryColor = Color3.fromRGB(255, 209, 42),
-		accentColor = Color3.fromRGB(239, 68, 68),
-		modelParts = {
-			partSpec("StandBase", "Cylinder", Vector3.new(0.28, 1.35, 1.35), CFrame.new(0, 0.14, 0) * CYL_UP, Color3.fromRGB(130, 84, 44), Enum.Material.Wood),
-			partSpec("StandPost", "Cylinder", Vector3.new(0.85, 0.34, 0.34), CFrame.new(0, 0.68, 0) * CYL_UP, Color3.fromRGB(150, 98, 52), Enum.Material.Wood),
-			partSpec("BrimLower", "Cylinder", Vector3.new(0.26, 2.9, 2.9), CFrame.new(0, 1.18, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("CrownMid", "Cylinder", Vector3.new(0.42, 2.05, 2.05), CFrame.new(0, 1.52, 0) * CYL_UP, Color3.fromRGB(245, 192, 32), Enum.Material.Metal),
-			partSpec("RedRibbon", "Cylinder", Vector3.new(0.2, 1.38, 1.38), CFrame.new(0, 1.82, 0) * CYL_UP, Color3.fromRGB(239, 68, 68), Enum.Material.SmoothPlastic),
-			partSpec("CrownTop", "Ball", Vector3.new(1.1, 0.85, 1.1), CFrame.new(0, 2.05, 0), Color3.fromRGB(255, 218, 64), Enum.Material.Metal),
-			partSpec("SpireFinial", "Cylinder", Vector3.new(0.58, 0.24, 0.24), CFrame.new(0, 2.55, 0) * CYL_UP, Color3.fromRGB(255, 238, 130), Enum.Material.Neon, nil, true),
-		},
+		basePhpPerSec = 800,
+		basePhpPerMin = 48000,
+		silhouette = "Pilandok",
+		moveStyle = "hop",
+		primaryColor = Color3.fromRGB(196, 138, 76),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = makeImpParts(Color3.fromRGB(196, 138, 76), Color3.fromRGB(255, 209, 42), Color3.fromRGB(56, 189, 248), false),
 	},
-	GlowingParol = {
-		id = "GlowingParol",
-		name = "Glowing Star Parol",
-		rarity = "Epic",
+	TricycleSidecar = {
+		id = "TricycleSidecar",
+		name = "Maria Labo",
+		rarity = "Rare",
+		biomeId = "FiestaPlaza",
 		setId = "FiestaIcons",
-		basePhpPerMin = 7000,
-		silhouette = "Parol",
-		primaryColor = Color3.fromRGB(255, 224, 90),
+		basePhpPerSec = 1150,
+		basePhpPerMin = 69000,
+		silhouette = "MariaLabo",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(186, 42, 58),
+		accentColor = Color3.fromRGB(244, 198, 204),
+		modelParts = makeWitchParts(Color3.fromRGB(54, 42, 48), Color3.fromRGB(218, 42, 58), Color3.fromRGB(255, 96, 118)),
+	},
+	BarongBust = {
+		id = "BarongBust",
+		name = "Higante Spirit",
+		rarity = "Rare",
+		biomeId = "FiestaPlaza",
+		setId = "FiestaIcons",
+		basePhpPerSec = 1600,
+		basePhpPerMin = 96000,
+		silhouette = "Higante",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(239, 68, 68),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = makeGiantParts(Color3.fromRGB(238, 192, 148), Color3.fromRGB(239, 68, 68), Color3.fromRGB(255, 209, 42), Enum.Material.SmoothPlastic, false),
+	},
+	BanderitasArch = {
+		id = "BanderitasArch",
+		name = "Multo ng Plaza",
+		rarity = "Rare",
+		biomeId = "FiestaPlaza",
+		setId = "FiestaIcons",
+		basePhpPerSec = 2100,
+		basePhpPerMin = 126000,
+		silhouette = "Multo",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(214, 236, 255),
 		accentColor = Color3.fromRGB(56, 189, 248),
-		modelParts = {
-			partSpec("StandBase", "Cylinder", Vector3.new(0.3, 1.4, 1.4), CFrame.new(0, 0.15, 0) * CYL_UP, Color3.fromRGB(140, 92, 46), Enum.Material.Wood),
-			partSpec("StandPost", "Cylinder", Vector3.new(0.65, 0.24, 0.24), CFrame.new(0, 0.6, 0) * CYL_UP, Color3.fromRGB(163, 190, 76), Enum.Material.Wood),
-			partSpec("StarCore", "Ball", Vector3.new(1.15, 1.15, 0.55), CFrame.new(0, 1.95, 0), Color3.fromRGB(255, 232, 110), Enum.Material.Neon, nil, true),
-			partSpec("StarRayVertical", "Block", Vector3.new(0.52, 2.35, 0.36), CFrame.new(0, 1.95, 0), Color3.fromRGB(255, 215, 65), Enum.Material.Neon, nil, true),
-			partSpec("StarRayDiag1", "Block", Vector3.new(0.48, 2.25, 0.34), CFrame.new(0, 1.95, 0) * CFrame.Angles(0, 0, math.rad(60)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
-			partSpec("StarRayDiag2", "Block", Vector3.new(0.48, 2.25, 0.34), CFrame.new(0, 1.95, 0) * CFrame.Angles(0, 0, math.rad(-60)), Color3.fromRGB(239, 68, 68), Enum.Material.Neon, nil, true),
-			partSpec("TasselLeft", "Block", Vector3.new(0.22, 0.9, 0.14), CFrame.new(-0.55, 0.72, 0) * CFrame.Angles(0, 0, math.rad(12)), Color3.fromRGB(255, 209, 42), Enum.Material.SmoothPlastic),
-			partSpec("TasselRight", "Block", Vector3.new(0.22, 0.9, 0.14), CFrame.new(0.55, 0.72, 0) * CFrame.Angles(0, 0, math.rad(-12)), Color3.fromRGB(56, 189, 248), Enum.Material.SmoothPlastic),
-		},
+		modelParts = makeDiwataParts(Color3.fromRGB(214, 236, 255), Color3.fromRGB(56, 189, 248), Color3.fromRGB(255, 248, 225), true),
 	},
 	LechonPlatter = {
 		id = "LechonPlatter",
-		name = "Lechon Fiesta Platter",
+		name = "Babaylan",
 		rarity = "Epic",
+		biomeId = "FiestaPlaza",
 		setId = "FiestaIcons",
-		basePhpPerMin = 10500,
-		silhouette = "Lechon",
-		primaryColor = Color3.fromRGB(196, 86, 28),
+		basePhpPerSec = 2800,
+		basePhpPerMin = 168000,
+		silhouette = "Babaylan",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(252, 244, 224),
+		accentColor = Color3.fromRGB(239, 68, 68),
+		modelParts = makeDiwataParts(Color3.fromRGB(252, 244, 224), Color3.fromRGB(239, 68, 68), Color3.fromRGB(255, 209, 42), true),
+	},
+	GlowingParol = {
+		id = "GlowingParol",
+		name = "Gabriela Silang",
+		rarity = "Epic",
+		biomeId = "FiestaPlaza",
+		setId = "FiestaIcons",
+		basePhpPerSec = 3600,
+		basePhpPerMin = 216000,
+		silhouette = "GabrielaSilang",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(56, 142, 238),
 		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("SilverPlatter", "Cylinder", Vector3.new(0.24, 2.55, 2.55), CFrame.new(0, 0.12, 0) * CYL_UP, Color3.fromRGB(224, 232, 240), Enum.Material.Metal),
-			partSpec("LeafBed", "Cylinder", Vector3.new(0.14, 2.2, 2.2), CFrame.new(0, 0.28, 0) * CYL_UP, Color3.fromRGB(48, 152, 62), Enum.Material.Grass),
-			partSpec("RoastBody", "Ball", Vector3.new(1.38, 1.05, 1.95), CFrame.new(0, 0.88, 0.08), Color3.fromRGB(196, 86, 28), Enum.Material.SmoothPlastic),
-			partSpec("RoastHead", "Ball", Vector3.new(0.82, 0.74, 0.86), CFrame.new(0, 0.94, -0.95), Color3.fromRGB(208, 96, 34), Enum.Material.SmoothPlastic),
-			partSpec("AppleGarnish", "Ball", Vector3.new(0.36, 0.36, 0.36), CFrame.new(0, 0.88, -1.42), Color3.fromRGB(239, 68, 68), Enum.Material.SmoothPlastic),
-			partSpec("GoldSpit", "Cylinder", Vector3.new(2.8, 0.14, 0.14), CFrame.new(0, 0.88, 0) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-		},
+		modelParts = makeHeroParts(Color3.fromRGB(56, 142, 238), Color3.fromRGB(239, 68, 68), Color3.fromRGB(255, 209, 42), Color3.fromRGB(238, 244, 252), true),
 	},
-	VintaSailboat = {
-		id = "VintaSailboat",
-		name = "Vinta Sailboat",
+	GoldenSalakot = {
+		id = "GoldenSalakot",
+		name = "Lapulapu",
 		rarity = "Epic",
+		biomeId = "FiestaPlaza",
 		setId = "FiestaIcons",
-		basePhpPerMin = 14500,
-		silhouette = "Vinta",
-		primaryColor = Color3.fromRGB(239, 68, 68),
-		accentColor = Color3.fromRGB(56, 189, 248),
-		modelParts = {
-			partSpec("WaveBase", "Block", Vector3.new(1.85, 0.24, 2.55), CFrame.new(0, 0.12, 0), Color3.fromRGB(38, 158, 224), Enum.Material.Glass, 0.2),
-			partSpec("Hull", "Block", Vector3.new(0.75, 0.45, 2.35), CFrame.new(0, 0.44, 0), Color3.fromRGB(142, 86, 44), Enum.Material.Wood),
-			partSpec("OutriggerLeft", "Cylinder", Vector3.new(2.05, 0.16, 0.16), CFrame.new(-0.88, 0.36, 0) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(186, 162, 92), Enum.Material.Wood),
-			partSpec("OutriggerRight", "Cylinder", Vector3.new(2.05, 0.16, 0.16), CFrame.new(0.88, 0.36, 0) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(186, 162, 92), Enum.Material.Wood),
-			partSpec("Mast", "Cylinder", Vector3.new(2.25, 0.14, 0.14), CFrame.new(0, 1.55, -0.1) * CYL_UP, Color3.fromRGB(168, 118, 62), Enum.Material.Wood),
-			partSpec("SailStripe1", "Block", Vector3.new(0.14, 0.65, 1.65), CFrame.new(0, 1.25, 0.12), Color3.fromRGB(239, 68, 68), Enum.Material.Fabric),
-			partSpec("SailStripe2", "Block", Vector3.new(0.14, 0.58, 1.55), CFrame.new(0, 1.85, 0.12), Color3.fromRGB(255, 209, 42), Enum.Material.Fabric),
-			partSpec("SailStripe3", "Block", Vector3.new(0.14, 0.52, 1.42), CFrame.new(0, 2.38, 0.12), Color3.fromRGB(168, 85, 247), Enum.Material.Fabric),
-		},
+		basePhpPerSec = 4500,
+		basePhpPerMin = 270000,
+		silhouette = "Lapulapu",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(218, 158, 42),
+		accentColor = Color3.fromRGB(239, 68, 68),
+		modelParts = makeHeroParts(Color3.fromRGB(218, 158, 42), Color3.fromRGB(224, 48, 52), Color3.fromRGB(255, 218, 68), Color3.fromRGB(255, 232, 118), true),
 	},
-	KulintangGongs = {
-		id = "KulintangGongs",
-		name = "Kulintang Gong Set",
-		rarity = "Epic",
+	-- ========================================================================
+	-- 4. RICE TERRACES (8): Cordillera Spirits & Northern Heroes
+	-- ========================================================================
+	IfugaoBale = {
+		id = "IfugaoBale",
+		name = "Bulul Spirit",
+		rarity = "Rare",
+		biomeId = "RiceTerraces",
 		setId = "FiestaIcons",
-		basePhpPerMin = 19000,
-		silhouette = "Kulintang",
-		primaryColor = Color3.fromRGB(238, 184, 48),
-		accentColor = Color3.fromRGB(168, 85, 247),
-		modelParts = {
-			partSpec("RackFrame", "Block", Vector3.new(2.55, 0.62, 0.95), CFrame.new(0, 0.31, 0), Color3.fromRGB(118, 42, 34), Enum.Material.Wood),
-			partSpec("GoldTrim", "Block", Vector3.new(2.62, 0.16, 1.02), CFrame.new(0, 0.62, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("Gong1", "Cylinder", Vector3.new(0.45, 0.68, 0.68), CFrame.new(-0.85, 0.92, 0) * CYL_UP, Color3.fromRGB(236, 178, 42), Enum.Material.Metal),
-			partSpec("Gong2", "Cylinder", Vector3.new(0.42, 0.62, 0.62), CFrame.new(-0.28, 0.9, 0) * CYL_UP, Color3.fromRGB(246, 192, 54), Enum.Material.Metal),
-			partSpec("Gong3", "Cylinder", Vector3.new(0.38, 0.56, 0.56), CFrame.new(0.28, 0.88, 0) * CYL_UP, Color3.fromRGB(236, 178, 42), Enum.Material.Metal),
-			partSpec("Gong4", "Cylinder", Vector3.new(0.34, 0.5, 0.5), CFrame.new(0.82, 0.86, 0) * CYL_UP, Color3.fromRGB(246, 192, 54), Enum.Material.Metal),
-			partSpec("BossGlow", "Ball", Vector3.new(0.28, 0.22, 0.28), CFrame.new(-0.85, 1.18, 0), Color3.fromRGB(255, 232, 118), Enum.Material.Neon, nil, true),
-		},
+		basePhpPerSec = 7000,
+		basePhpPerMin = 420000,
+		silhouette = "BululSpirit",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(134, 78, 38),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = makeGiantParts(Color3.fromRGB(134, 78, 38), Color3.fromRGB(186, 48, 48), Color3.fromRGB(255, 209, 42), Enum.Material.Wood, true),
+	},
+	PalaySheaf = {
+		id = "PalaySheaf",
+		name = "Aliguyon",
+		rarity = "Rare",
+		biomeId = "RiceTerraces",
+		setId = "FiestaIcons",
+		basePhpPerSec = 10500,
+		basePhpPerMin = 630000,
+		silhouette = "Aliguyon",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(196, 48, 52),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = makeHeroParts(Color3.fromRGB(196, 48, 52), Color3.fromRGB(242, 198, 62), Color3.fromRGB(255, 209, 42), Color3.fromRGB(224, 232, 240), false),
+	},
+	BululGuardian = {
+		id = "BululGuardian",
+		name = "Alan",
+		rarity = "Rare",
+		biomeId = "RiceTerraces",
+		setId = "AlamatLegends",
+		basePhpPerSec = 15000,
+		basePhpPerMin = 900000,
+		silhouette = "Alan",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(72, 186, 98),
+		accentColor = Color3.fromRGB(255, 218, 72),
+		modelParts = makeWingedParts(Color3.fromRGB(72, 186, 98), Color3.fromRGB(255, 218, 72), Color3.fromRGB(52, 224, 148), Enum.Material.SmoothPlastic, true),
+	},
+	CordilleraGong = {
+		id = "CordilleraGong",
+		name = "Buso",
+		rarity = "Epic",
+		biomeId = "RiceTerraces",
+		setId = "FiestaIcons",
+		basePhpPerSec = 21000,
+		basePhpPerMin = 1260000,
+		silhouette = "Buso",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(58, 52, 68),
+		accentColor = Color3.fromRGB(244, 63, 94),
+		modelParts = makeGiantParts(Color3.fromRGB(58, 52, 68), Color3.fromRGB(142, 34, 48), Color3.fromRGB(244, 63, 94), Enum.Material.Slate, true),
 	},
 	TamarawHorn = {
 		id = "TamarawHorn",
-		name = "Tamaraw Horn Trophy",
+		name = "Tamaraw Spirit",
 		rarity = "Epic",
+		biomeId = "RiceTerraces",
 		setId = "AlamatLegends",
-		basePhpPerMin = 24000,
-		silhouette = "Tamaraw",
+		basePhpPerSec = 28000,
+		basePhpPerMin = 1680000,
+		silhouette = "TamarawSpirit",
+		moveStyle = "stride",
 		primaryColor = Color3.fromRGB(68, 62, 74),
 		accentColor = Color3.fromRGB(168, 85, 247),
-		modelParts = {
-			partSpec("Plinth", "Block", Vector3.new(1.75, 0.34, 1.55), CFrame.new(0, 0.17, 0), Color3.fromRGB(72, 46, 30), Enum.Material.Wood),
-			partSpec("MountPost", "Cylinder", Vector3.new(0.75, 0.42, 0.42), CFrame.new(0, 0.68, 0) * CYL_UP, Color3.fromRGB(238, 192, 56), Enum.Material.Metal),
-			partSpec("SkullShield", "Block", Vector3.new(1.05, 1.12, 0.72), CFrame.new(0, 1.38, 0), Color3.fromRGB(58, 54, 64), Enum.Material.Slate),
-			partSpec("HornLeft", "Wedge", Vector3.new(0.32, 1.35, 0.38), CFrame.new(-0.68, 2.08, -0.05) * CFrame.Angles(0, 0, math.rad(28)), Color3.fromRGB(224, 214, 194), Enum.Material.Marble),
-			partSpec("HornRight", "Wedge", Vector3.new(0.32, 1.35, 0.38), CFrame.new(0.68, 2.08, -0.05) * CFrame.Angles(0, 0, math.rad(-28)), Color3.fromRGB(224, 214, 194), Enum.Material.Marble),
-			partSpec("CrestGem", "Ball", Vector3.new(0.36, 0.36, 0.36), CFrame.new(0, 1.62, -0.38), Color3.fromRGB(168, 85, 247), Enum.Material.Neon, nil, true),
-		},
+		modelParts = makeBeastParts(Color3.fromRGB(68, 62, 74), Color3.fromRGB(238, 224, 198), Color3.fromRGB(168, 85, 247), Enum.Material.Slate, true),
 	},
-	ChocolateHills = {
-		id = "ChocolateHills",
-		name = "Chocolate Hills Diorama",
+	WovenTapis = {
+		id = "WovenTapis",
+		name = "Kabunian Envoy",
 		rarity = "Epic",
+		biomeId = "RiceTerraces",
 		setId = "FiestaIcons",
-		basePhpPerMin = 29500,
-		silhouette = "ChocolateHills",
-		primaryColor = Color3.fromRGB(134, 86, 46),
-		accentColor = Color3.fromRGB(52, 168, 72),
-		modelParts = {
-			partSpec("DioramaBase", "Cylinder", Vector3.new(0.32, 2.6, 2.6), CFrame.new(0, 0.16, 0) * CYL_UP, Color3.fromRGB(54, 146, 62), Enum.Material.Grass),
-			partSpec("GoldRim", "Cylinder", Vector3.new(0.18, 2.68, 2.68), CFrame.new(0, 0.09, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("HillCenter", "Ball", Vector3.new(1.32, 1.48, 1.32), CFrame.new(0, 0.78, -0.15), Color3.fromRGB(138, 86, 46), Enum.Material.Sandstone),
-			partSpec("HillLeft", "Ball", Vector3.new(1.08, 1.15, 1.08), CFrame.new(-0.72, 0.62, 0.45), Color3.fromRGB(122, 74, 38), Enum.Material.Sandstone),
-			partSpec("HillRight", "Ball", Vector3.new(1.12, 1.22, 1.12), CFrame.new(0.72, 0.66, 0.38), Color3.fromRGB(148, 94, 52), Enum.Material.Sandstone),
-			partSpec("SunOrb", "Ball", Vector3.new(0.52, 0.52, 0.52), CFrame.new(0.65, 2.05, -0.45), Color3.fromRGB(255, 224, 92), Enum.Material.Neon, nil, true),
-		},
+		basePhpPerSec = 37000,
+		basePhpPerMin = 2220000,
+		silhouette = "KabunianEnvoy",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(214, 48, 56),
+		accentColor = Color3.fromRGB(255, 214, 68),
+		modelParts = makeDiwataParts(Color3.fromRGB(214, 48, 56), Color3.fromRGB(255, 214, 68), Color3.fromRGB(255, 232, 118), true),
 	},
-	MayonCrest = {
-		id = "MayonCrest",
-		name = "Mayon Volcano Crest",
+	PineMistLantern = {
+		id = "PineMistLantern",
+		name = "Amomongo",
 		rarity = "Epic",
-		setId = "AlamatLegends",
-		basePhpPerMin = 35000,
-		silhouette = "Mayon",
-		primaryColor = Color3.fromRGB(92, 108, 98),
-		accentColor = Color3.fromRGB(255, 114, 38),
-		modelParts = {
-			partSpec("BaseRing", "Cylinder", Vector3.new(0.3, 2.55, 2.55), CFrame.new(0, 0.15, 0) * CYL_UP, Color3.fromRGB(52, 134, 64), Enum.Material.Grass),
-			partSpec("ConeLower", "Cylinder", Vector3.new(0.85, 2.15, 2.15), CFrame.new(0, 0.72, 0) * CYL_UP, Color3.fromRGB(78, 104, 82), Enum.Material.Slate),
-			partSpec("ConeMid", "Cylinder", Vector3.new(0.75, 1.45, 1.45), CFrame.new(0, 1.48, 0) * CYL_UP, Color3.fromRGB(98, 94, 92), Enum.Material.Slate),
-			partSpec("ConePeak", "Cylinder", Vector3.new(0.62, 0.82, 0.82), CFrame.new(0, 2.12, 0) * CYL_UP, Color3.fromRGB(118, 108, 102), Enum.Material.Slate),
-			partSpec("LavaCrater", "Ball", Vector3.new(0.56, 0.38, 0.56), CFrame.new(0, 2.48, 0), Color3.fromRGB(255, 108, 28), Enum.Material.Neon, nil, true),
-			partSpec("CloudRing", "Cylinder", Vector3.new(0.18, 1.68, 1.68), CFrame.new(0, 1.82, 0) * CYL_UP, Color3.fromRGB(248, 250, 255), Enum.Material.SmoothPlastic, 0.25),
-		},
-	},
-
-	-- ========================================================================
-	-- LEGENDARY (8): basePhpPerMin 250000..2500000
-	-- ========================================================================
-	SilverCarabao = {
-		id = "SilverCarabao",
-		name = "Silver Carabao",
-		rarity = "Legendary",
-		setId = "AlamatLegends",
-		basePhpPerMin = 250000,
-		silhouette = "Carabao",
-		primaryColor = Color3.fromRGB(198, 208, 218),
-		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("Plinth", "Block", Vector3.new(1.7, 0.32, 2.5), CFrame.new(0, 0.16, 0), Color3.fromRGB(74, 58, 98), Enum.Material.Marble),
-			partSpec("LegFL", "Block", Vector3.new(0.28, 0.7, 0.28), CFrame.new(-0.42, 0.66, -0.68), Color3.fromRGB(184, 194, 206), Enum.Material.Metal),
-			partSpec("LegFR", "Block", Vector3.new(0.28, 0.7, 0.28), CFrame.new(0.42, 0.66, -0.68), Color3.fromRGB(184, 194, 206), Enum.Material.Metal),
-			partSpec("LegRL", "Block", Vector3.new(0.28, 0.7, 0.28), CFrame.new(-0.42, 0.66, 0.68), Color3.fromRGB(184, 194, 206), Enum.Material.Metal),
-			partSpec("LegRR", "Block", Vector3.new(0.28, 0.7, 0.28), CFrame.new(0.42, 0.66, 0.68), Color3.fromRGB(184, 194, 206), Enum.Material.Metal),
-			partSpec("Body", "Block", Vector3.new(1.18, 0.92, 1.92), CFrame.new(0, 1.32, 0), Color3.fromRGB(208, 218, 228), Enum.Material.Metal),
-			partSpec("Head", "Block", Vector3.new(0.76, 0.68, 0.82), CFrame.new(0, 1.62, -1.18) * CFrame.Angles(math.rad(-12), 0, 0), Color3.fromRGB(218, 226, 236), Enum.Material.Metal),
-			partSpec("HornLeft", "Wedge", Vector3.new(0.22, 0.85, 0.28), CFrame.new(-0.68, 2.02, -1.05) * CFrame.Angles(math.rad(15), math.rad(35), math.rad(42)), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
-			partSpec("HornRight", "Wedge", Vector3.new(0.22, 0.85, 0.28), CFrame.new(0.68, 2.02, -1.05) * CFrame.Angles(math.rad(15), math.rad(-35), math.rad(-42)), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
-		},
-	},
-	RizalMonument = {
-		id = "RizalMonument",
-		name = "Rizal Monument Miniature",
-		rarity = "Legendary",
+		biomeId = "RiceTerraces",
 		setId = "FiestaIcons",
-		basePhpPerMin = 420000,
-		silhouette = "Monument",
-		primaryColor = Color3.fromRGB(214, 212, 204),
-		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("StepBase", "Block", Vector3.new(2.2, 0.32, 2.2), CFrame.new(0, 0.16, 0), Color3.fromRGB(192, 188, 178), Enum.Material.Granite),
-			partSpec("Pedestal", "Block", Vector3.new(1.45, 0.72, 1.45), CFrame.new(0, 0.68, 0), Color3.fromRGB(216, 212, 202), Enum.Material.Marble),
-			partSpec("Obelisk", "Block", Vector3.new(0.62, 1.75, 0.62), CFrame.new(0, 1.92, 0.18), Color3.fromRGB(228, 224, 214), Enum.Material.Marble),
-			partSpec("StatueBody", "Block", Vector3.new(0.42, 0.92, 0.34), CFrame.new(0, 1.48, -0.45), Color3.fromRGB(82, 68, 52), Enum.Material.Metal),
-			partSpec("StatueHead", "Ball", Vector3.new(0.32, 0.32, 0.32), CFrame.new(0, 2.08, -0.45), Color3.fromRGB(92, 76, 58), Enum.Material.Metal),
-			partSpec("GoldStarTop", "Ball", Vector3.new(0.36, 0.36, 0.36), CFrame.new(0, 2.95, 0.18), Color3.fromRGB(255, 218, 68), Enum.Material.Neon, nil, true),
-		},
-	},
-	JeepneyCrown = {
-		id = "JeepneyCrown",
-		name = "Jeepney King Chrome Crown",
-		rarity = "Legendary",
-		setId = "FiestaIcons",
-		basePhpPerMin = 650000,
-		silhouette = "Crown",
-		primaryColor = Color3.fromRGB(232, 238, 246),
-		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("VelvetBase", "Cylinder", Vector3.new(0.34, 1.95, 1.95), CFrame.new(0, 0.17, 0) * CYL_UP, Color3.fromRGB(178, 32, 48), Enum.Material.Fabric),
-			partSpec("ChromeBand", "Cylinder", Vector3.new(0.62, 1.78, 1.78), CFrame.new(0, 0.65, 0) * CYL_UP, Color3.fromRGB(232, 238, 246), Enum.Material.Metal),
-			partSpec("GoldRim", "Cylinder", Vector3.new(0.22, 1.88, 1.88), CFrame.new(0, 0.98, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("HorseOrnament", "Wedge", Vector3.new(0.32, 0.95, 0.72), CFrame.new(0, 1.55, -0.45), Color3.fromRGB(242, 246, 252), Enum.Material.Metal),
-			partSpec("SpikeLeft", "Wedge", Vector3.new(0.26, 0.75, 0.34), CFrame.new(-0.72, 1.38, 0) * CFrame.Angles(0, 0, math.rad(16)), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("SpikeRight", "Wedge", Vector3.new(0.26, 0.75, 0.34), CFrame.new(0.72, 1.38, 0) * CFrame.Angles(0, 0, math.rad(-16)), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("NeonJewel", "Ball", Vector3.new(0.42, 0.42, 0.42), CFrame.new(0, 1.15, -0.88), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
-		},
-	},
-	SantoNinoStandard = {
-		id = "SantoNinoStandard",
-		name = "Santo Nino Fiesta Standard",
-		rarity = "Legendary",
-		setId = "FiestaIcons",
-		basePhpPerMin = 950000,
-		silhouette = "Standard",
-		primaryColor = Color3.fromRGB(224, 42, 54),
-		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("Plinth", "Cylinder", Vector3.new(0.32, 1.55, 1.55), CFrame.new(0, 0.16, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("Staff", "Cylinder", Vector3.new(2.55, 0.18, 0.18), CFrame.new(0, 1.48, 0) * CYL_UP, Color3.fromRGB(245, 198, 48), Enum.Material.Metal),
-			partSpec("Crossbar", "Cylinder", Vector3.new(1.85, 0.16, 0.16), CFrame.new(0, 2.38, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("BannerCloth", "Block", Vector3.new(1.48, 1.42, 0.14), CFrame.new(0, 1.62, 0.08), Color3.fromRGB(224, 42, 54), Enum.Material.Fabric),
-			partSpec("GoldEmblem", "Ball", Vector3.new(0.58, 0.58, 0.24), CFrame.new(0, 1.72, -0.02), Color3.fromRGB(255, 224, 86), Enum.Material.Neon, nil, true),
-			partSpec("TopOrb", "Ball", Vector3.new(0.42, 0.42, 0.42), CFrame.new(0, 2.86, 0), Color3.fromRGB(255, 218, 62), Enum.Material.Metal),
-		},
+		basePhpPerSec = 48000,
+		basePhpPerMin = 2880000,
+		silhouette = "Amomongo",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(138, 122, 108),
+		accentColor = Color3.fromRGB(118, 238, 196),
+		modelParts = makeGiantParts(Color3.fromRGB(138, 122, 108), Color3.fromRGB(82, 112, 92), Color3.fromRGB(118, 238, 196), Enum.Material.SmoothPlastic, true),
 	},
 	BanaueTerraces = {
 		id = "BanaueTerraces",
-		name = "Banaue Rice Terraces Gold",
+		name = "Lam-ang",
 		rarity = "Legendary",
+		biomeId = "RiceTerraces",
 		setId = "AlamatLegends",
-		basePhpPerMin = 1300000,
-		silhouette = "Terraces",
-		primaryColor = Color3.fromRGB(72, 184, 72),
+		basePhpPerSec = 60000,
+		basePhpPerMin = 3600000,
+		silhouette = "LamAng",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(48, 168, 86),
 		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("GoldBase", "Cylinder", Vector3.new(0.28, 2.55, 2.55), CFrame.new(0, 0.14, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("Tier1", "Cylinder", Vector3.new(0.42, 2.25, 2.25), CFrame.new(0, 0.48, 0) * CYL_UP, Color3.fromRGB(54, 152, 62), Enum.Material.Grass),
-			partSpec("Tier2", "Cylinder", Vector3.new(0.42, 1.75, 1.75), CFrame.new(0, 0.9, 0.08) * CYL_UP, Color3.fromRGB(78, 178, 72), Enum.Material.Grass),
-			partSpec("Tier3", "Cylinder", Vector3.new(0.42, 1.25, 1.25), CFrame.new(0, 1.32, 0.16) * CYL_UP, Color3.fromRGB(118, 202, 78), Enum.Material.Grass),
-			partSpec("Tier4Gold", "Cylinder", Vector3.new(0.38, 0.78, 0.78), CFrame.new(0, 1.72, 0.24) * CYL_UP, Color3.fromRGB(255, 214, 62), Enum.Material.Metal),
-			partSpec("HutRoof", "Wedge", Vector3.new(0.48, 0.45, 0.48), CFrame.new(0, 2.12, 0.24), Color3.fromRGB(186, 128, 64), Enum.Material.Wood),
-		},
+		modelParts = makeHeroParts(Color3.fromRGB(48, 168, 86), Color3.fromRGB(239, 68, 68), Color3.fromRGB(255, 209, 42), Color3.fromRGB(255, 224, 92), true),
+	},
+	-- ========================================================================
+	-- 5. MAYON RIDGE (8): Volcanic Legends & Bicolano Heroes
+	-- ========================================================================
+	CagsawaBelfry = {
+		id = "CagsawaBelfry",
+		name = "Daragang Magayon",
+		rarity = "Epic",
+		biomeId = "MayonRidge",
+		setId = "FiestaIcons",
+		basePhpPerSec = 95000,
+		basePhpPerMin = 5700000,
+		silhouette = "DaragangMagayon",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(244, 82, 98),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = makeDiwataParts(Color3.fromRGB(244, 82, 98), Color3.fromRGB(255, 168, 52), Color3.fromRGB(255, 224, 92), true),
+	},
+	SiliEmberPot = {
+		id = "SiliEmberPot",
+		name = "Panganoron",
+		rarity = "Epic",
+		biomeId = "MayonRidge",
+		setId = "FiestaIcons",
+		basePhpPerSec = 140000,
+		basePhpPerMin = 8400000,
+		silhouette = "Panganoron",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(56, 178, 248),
+		accentColor = Color3.fromRGB(255, 186, 48),
+		modelParts = makeDiwataParts(Color3.fromRGB(56, 178, 248), Color3.fromRGB(255, 186, 48), Color3.fromRGB(235, 248, 255), true),
+	},
+	AbacaLoom = {
+		id = "AbacaLoom",
+		name = "Oryol",
+		rarity = "Epic",
+		biomeId = "MayonRidge",
+		setId = "FiestaIcons",
+		basePhpPerSec = 200000,
+		basePhpPerMin = 12000000,
+		silhouette = "Oryol",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(224, 58, 48),
+		accentColor = Color3.fromRGB(255, 198, 48),
+		modelParts = makeWingedParts(Color3.fromRGB(224, 58, 48), Color3.fromRGB(255, 148, 42), Color3.fromRGB(255, 218, 72), Enum.Material.Metal, true),
+	},
+	MagmaBanga = {
+		id = "MagmaBanga",
+		name = "Tandayag",
+		rarity = "Epic",
+		biomeId = "MayonRidge",
+		setId = "AlamatLegends",
+		basePhpPerSec = 280000,
+		basePhpPerMin = 16800000,
+		silhouette = "Tandayag",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(78, 52, 48),
+		accentColor = Color3.fromRGB(255, 108, 28),
+		modelParts = makeBeastParts(Color3.fromRGB(78, 52, 48), Color3.fromRGB(255, 138, 38), Color3.fromRGB(255, 92, 24), Enum.Material.Granite, true),
+	},
+	MayonCrest = {
+		id = "MayonCrest",
+		name = "Rabot",
+		rarity = "Epic",
+		biomeId = "MayonRidge",
+		setId = "AlamatLegends",
+		basePhpPerSec = 380000,
+		basePhpPerMin = 22800000,
+		silhouette = "Rabot",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(92, 88, 94),
+		accentColor = Color3.fromRGB(255, 114, 38),
+		modelParts = makeGiantParts(Color3.fromRGB(92, 88, 94), Color3.fromRGB(64, 54, 52), Color3.fromRGB(255, 114, 38), Enum.Material.Granite, true),
+	},
+	ObsidianCarabao = {
+		id = "ObsidianCarabao",
+		name = "Baltog",
+		rarity = "Legendary",
+		biomeId = "MayonRidge",
+		setId = "AlamatLegends",
+		basePhpPerSec = 500000,
+		basePhpPerMin = 30000000,
+		silhouette = "Baltog",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(62, 54, 68),
+		accentColor = Color3.fromRGB(255, 128, 38),
+		modelParts = makeHeroParts(Color3.fromRGB(62, 54, 68), Color3.fromRGB(239, 68, 48), Color3.fromRGB(255, 148, 42), Color3.fromRGB(255, 118, 32), true),
+	},
+	LavaParol = {
+		id = "LavaParol",
+		name = "Handiong",
+		rarity = "Legendary",
+		biomeId = "MayonRidge",
+		setId = "FiestaIcons",
+		basePhpPerSec = 660000,
+		basePhpPerMin = 39600000,
+		silhouette = "Handiong",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(238, 86, 38),
+		accentColor = Color3.fromRGB(255, 214, 62),
+		modelParts = makeHeroParts(Color3.fromRGB(238, 86, 38), Color3.fromRGB(168, 38, 34), Color3.fromRGB(255, 214, 62), Color3.fromRGB(255, 168, 42), true),
+	},
+	DaragangCrown = {
+		id = "DaragangCrown",
+		name = "Bantong",
+		rarity = "Legendary",
+		biomeId = "MayonRidge",
+		setId = "AlamatLegends",
+		basePhpPerSec = 850000,
+		basePhpPerMin = 51000000,
+		silhouette = "Bantong",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(255, 186, 52),
+		accentColor = Color3.fromRGB(52, 232, 148),
+		modelParts = makeHeroParts(Color3.fromRGB(255, 186, 52), Color3.fromRGB(224, 48, 62), Color3.fromRGB(52, 232, 148), Color3.fromRGB(72, 248, 178), true),
+	},
+	-- ========================================================================
+	-- 6. CHOCOLATE HILLS (8): Visayan Folklore & Mythic Giants
+	-- ========================================================================
+	BoholTarsier = {
+		id = "BoholTarsier",
+		name = "Tarsier Diwata",
+		rarity = "Epic",
+		biomeId = "ChocolateHills",
+		setId = "FiestaIcons",
+		basePhpPerSec = 1400000,
+		basePhpPerMin = 84000000,
+		silhouette = "TarsierDiwata",
+		moveStyle = "hop",
+		primaryColor = Color3.fromRGB(168, 128, 86),
+		accentColor = Color3.fromRGB(255, 214, 72),
+		modelParts = makeImpParts(Color3.fromRGB(168, 128, 86), Color3.fromRGB(72, 178, 76), Color3.fromRGB(255, 214, 72), true),
+	},
+	LobocGuitar = {
+		id = "LobocGuitar",
+		name = "Arogo",
+		rarity = "Epic",
+		biomeId = "ChocolateHills",
+		setId = "FiestaIcons",
+		basePhpPerSec = 2100000,
+		basePhpPerMin = 126000000,
+		silhouette = "Arogo",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(148, 96, 54),
+		accentColor = Color3.fromRGB(118, 208, 86),
+		modelParts = makeGiantParts(Color3.fromRGB(148, 96, 54), Color3.fromRGB(96, 62, 36), Color3.fromRGB(118, 208, 86), Enum.Material.Sandstone, false),
+	},
+	CalamayShell = {
+		id = "CalamayShell",
+		name = "Aloya",
+		rarity = "Epic",
+		biomeId = "ChocolateHills",
+		setId = "FiestaIcons",
+		basePhpPerSec = 3000000,
+		basePhpPerMin = 180000000,
+		silhouette = "Aloya",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(118, 214, 152),
+		accentColor = Color3.fromRGB(255, 224, 112),
+		modelParts = makeDiwataParts(Color3.fromRGB(118, 214, 152), Color3.fromRGB(255, 224, 112), Color3.fromRGB(255, 238, 148), true),
+	},
+	ChocolateHills = {
+		id = "ChocolateHills",
+		name = "Berberoka",
+		rarity = "Epic",
+		biomeId = "ChocolateHills",
+		setId = "FiestaIcons",
+		basePhpPerSec = 4200000,
+		basePhpPerMin = 252000000,
+		silhouette = "Berberoka",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(78, 124, 72),
+		accentColor = Color3.fromRGB(168, 248, 96),
+		modelParts = makeGiantParts(Color3.fromRGB(78, 124, 72), Color3.fromRGB(54, 88, 52), Color3.fromRGB(168, 248, 96), Enum.Material.Grass, true),
 	},
 	HigantesMask = {
 		id = "HigantesMask",
-		name = "Higantes Giant Mask",
+		name = "Bungot",
 		rarity = "Legendary",
+		biomeId = "ChocolateHills",
 		setId = "FiestaIcons",
-		basePhpPerMin = 1680000,
-		silhouette = "Mask",
-		primaryColor = Color3.fromRGB(255, 198, 148),
+		basePhpPerSec = 5600000,
+		basePhpPerMin = 336000000,
+		silhouette = "Bungot",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(168, 118, 78),
 		accentColor = Color3.fromRGB(239, 68, 68),
-		modelParts = {
-			partSpec("StandBase", "Cylinder", Vector3.new(0.3, 1.5, 1.5), CFrame.new(0, 0.15, 0) * CYL_UP, Color3.fromRGB(142, 86, 44), Enum.Material.Wood),
-			partSpec("StandNeck", "Cylinder", Vector3.new(0.55, 0.45, 0.45), CFrame.new(0, 0.58, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("MaskHead", "Ball", Vector3.new(1.58, 1.75, 1.32), CFrame.new(0, 1.65, 0), Color3.fromRGB(252, 202, 152), Enum.Material.SmoothPlastic),
-			partSpec("CheekLeft", "Ball", Vector3.new(0.45, 0.35, 0.25), CFrame.new(-0.48, 1.48, -0.58), Color3.fromRGB(244, 92, 108), Enum.Material.SmoothPlastic),
-			partSpec("CheekRight", "Ball", Vector3.new(0.45, 0.35, 0.25), CFrame.new(0.48, 1.48, -0.58), Color3.fromRGB(244, 92, 108), Enum.Material.SmoothPlastic),
-			partSpec("FiestaHat", "Cylinder", Vector3.new(0.34, 2.15, 2.15), CFrame.new(0, 2.48, 0) * CYL_UP, Color3.fromRGB(239, 68, 68), Enum.Material.SmoothPlastic),
-			partSpec("HatCrown", "Cylinder", Vector3.new(0.55, 1.25, 1.25), CFrame.new(0, 2.86, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
-		},
+		modelParts = makeGiantParts(Color3.fromRGB(168, 118, 78), Color3.fromRGB(196, 54, 54), Color3.fromRGB(255, 209, 42), Enum.Material.Wood, false),
 	},
 	AtiAtihanHeaddress = {
 		id = "AtiAtihanHeaddress",
-		name = "Ati-Atihan Feather Headdress",
+		name = "Tambaloslos",
 		rarity = "Legendary",
+		biomeId = "ChocolateHills",
 		setId = "FiestaIcons",
-		basePhpPerMin = 2080000,
-		silhouette = "Headdress",
-		primaryColor = Color3.fromRGB(239, 68, 68),
-		accentColor = Color3.fromRGB(255, 209, 42),
-		modelParts = {
-			partSpec("StandBase", "Cylinder", Vector3.new(0.3, 1.45, 1.45), CFrame.new(0, 0.15, 0) * CYL_UP, Color3.fromRGB(48, 38, 36), Enum.Material.Marble),
-			partSpec("Headband", "Cylinder", Vector3.new(0.52, 1.32, 1.32), CFrame.new(0, 0.78, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("PlumeCenter", "Block", Vector3.new(0.36, 1.85, 0.18), CFrame.new(0, 1.88, 0), Color3.fromRGB(239, 68, 68), Enum.Material.Neon, nil, true),
-			partSpec("PlumeL1", "Block", Vector3.new(0.32, 1.68, 0.16), CFrame.new(-0.58, 1.74, 0) * CFrame.Angles(0, 0, math.rad(22)), Color3.fromRGB(255, 209, 42), Enum.Material.SmoothPlastic),
-			partSpec("PlumeR1", "Block", Vector3.new(0.32, 1.68, 0.16), CFrame.new(0.58, 1.74, 0) * CFrame.Angles(0, 0, math.rad(-22)), Color3.fromRGB(56, 189, 248), Enum.Material.SmoothPlastic),
-			partSpec("PlumeL2", "Block", Vector3.new(0.28, 1.42, 0.16), CFrame.new(-1.02, 1.48, 0) * CFrame.Angles(0, 0, math.rad(44)), Color3.fromRGB(34, 197, 94), Enum.Material.SmoothPlastic),
-			partSpec("PlumeR2", "Block", Vector3.new(0.28, 1.42, 0.16), CFrame.new(1.02, 1.48, 0) * CFrame.Angles(0, 0, math.rad(-44)), Color3.fromRGB(168, 85, 247), Enum.Material.SmoothPlastic),
-		},
+		basePhpPerSec = 7400000,
+		basePhpPerMin = 444000000,
+		silhouette = "Tambaloslos",
+		moveStyle = "hop",
+		primaryColor = Color3.fromRGB(112, 158, 64),
+		accentColor = Color3.fromRGB(244, 63, 94),
+		modelParts = makeImpParts(Color3.fromRGB(112, 158, 64), Color3.fromRGB(239, 68, 68), Color3.fromRGB(255, 209, 42), true),
 	},
 	MorionesHelm = {
 		id = "MorionesHelm",
-		name = "Moriones Centurion Helm",
+		name = "Kataw",
 		rarity = "Legendary",
+		biomeId = "ChocolateHills",
 		setId = "FiestaIcons",
-		basePhpPerMin = 2500000,
-		silhouette = "Helm",
-		primaryColor = Color3.fromRGB(232, 192, 54),
-		accentColor = Color3.fromRGB(224, 42, 54),
-		modelParts = {
-			partSpec("Plinth", "Cylinder", Vector3.new(0.3, 1.48, 1.48), CFrame.new(0, 0.15, 0) * CYL_UP, Color3.fromRGB(68, 52, 46), Enum.Material.Marble),
-			partSpec("HelmDome", "Ball", Vector3.new(1.48, 1.48, 1.56), CFrame.new(0, 1.38, 0), Color3.fromRGB(238, 194, 52), Enum.Material.Metal),
-			partSpec("FaceMask", "Block", Vector3.new(1.12, 0.92, 0.36), CFrame.new(0, 1.12, -0.68), Color3.fromRGB(244, 212, 172), Enum.Material.SmoothPlastic),
-			partSpec("VisorRim", "Block", Vector3.new(1.38, 0.22, 0.52), CFrame.new(0, 1.62, -0.64), Color3.fromRGB(255, 218, 68), Enum.Material.Metal),
-			partSpec("CrestArch", "Block", Vector3.new(0.28, 0.85, 1.85), CFrame.new(0, 2.32, 0.08), Color3.fromRGB(224, 42, 54), Enum.Material.Fabric),
-			partSpec("CrestGlow", "Block", Vector3.new(0.18, 0.35, 1.92), CFrame.new(0, 2.68, 0.08), Color3.fromRGB(255, 224, 92), Enum.Material.Neon, nil, true),
-		},
+		basePhpPerSec = 9500000,
+		basePhpPerMin = 570000000,
+		silhouette = "Kataw",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(42, 178, 168),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = makeHeroParts(Color3.fromRGB(42, 178, 168), Color3.fromRGB(24, 122, 148), Color3.fromRGB(255, 209, 42), Color3.fromRGB(56, 224, 255), true),
 	},
-
-	-- ========================================================================
-	-- MYTHIC (8): basePhpPerMin 50M..800M
-	-- ========================================================================
-	MythicSarimanok = {
-		id = "MythicSarimanok",
-		name = "Mythic Sarimanok",
-		rarity = "Mythic",
+	SilverCarabao = {
+		id = "SilverCarabao",
+		name = "Bernardo Carpio",
+		rarity = "Legendary",
+		biomeId = "ChocolateHills",
 		setId = "AlamatLegends",
-		basePhpPerMin = 50000000,
-		silhouette = "Sarimanok",
-		primaryColor = Color3.fromRGB(244, 63, 94),
+		basePhpPerSec = 12000000,
+		basePhpPerMin = 720000000,
+		silhouette = "BernardoCarpio",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(186, 134, 96),
 		accentColor = Color3.fromRGB(255, 209, 42),
 		modelParts = {
-			partSpec("Pedestal", "Cylinder", Vector3.new(0.36, 1.6, 1.6), CFrame.new(0, 0.18, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("Legs", "Block", Vector3.new(0.48, 0.62, 0.28), CFrame.new(0, 0.65, 0), Color3.fromRGB(240, 190, 32), Enum.Material.Metal),
-			partSpec("Body", "Ball", Vector3.new(1.15, 1.05, 1.68), CFrame.new(0, 1.38, 0), Color3.fromRGB(244, 63, 94), Enum.Material.SmoothPlastic),
-			partSpec("NeckHead", "Block", Vector3.new(0.5, 0.95, 0.56), CFrame.new(0, 2.1, -0.68) * CFrame.Angles(math.rad(14), 0, 0), Color3.fromRGB(244, 63, 94), Enum.Material.SmoothPlastic),
-			partSpec("Beak", "Wedge", Vector3.new(0.24, 0.45, 0.26), CFrame.new(0, 2.38, -1.12) * CFrame.Angles(math.rad(-90), 0, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("CrownCrest", "Wedge", Vector3.new(0.2, 0.58, 0.72), CFrame.new(0, 2.74, -0.58), Color3.fromRGB(255, 224, 80), Enum.Material.Neon, nil, true),
-			partSpec("WingLeft", "Wedge", Vector3.new(0.24, 1.25, 1.35), CFrame.new(-0.92, 1.68, 0.08) * CFrame.Angles(0, 0, math.rad(34)), Color3.fromRGB(56, 189, 248), Enum.Material.SmoothPlastic),
-			partSpec("TailFan", "Block", Vector3.new(1.35, 1.45, 0.22), CFrame.new(0, 2.05, 1.05) * CFrame.Angles(math.rad(-38), 0, 0), Color3.fromRGB(255, 110, 130), Enum.Material.Neon, nil, true),
+			partSpec("LegL", "Block", Vector3.new(0.58, 1.16, 0.58), CFrame.new(-0.52, 0.58, 0), Color3.fromRGB(118, 124, 136), Enum.Material.Granite),
+			partSpec("LegR", "Block", Vector3.new(0.58, 1.16, 0.58), CFrame.new(0.52, 0.58, 0), Color3.fromRGB(118, 124, 136), Enum.Material.Granite),
+			partSpec("Torso", "Block", Vector3.new(1.88, 1.42, 1.12), CFrame.new(0, 1.88, 0), Color3.fromRGB(186, 134, 96), Enum.Material.SmoothPlastic),
+			partSpec("RockShoulderL", "Ball", Vector3.new(0.86, 0.86, 0.86), CFrame.new(-1.18, 2.38, 0), Color3.fromRGB(128, 134, 146), Enum.Material.Granite),
+			partSpec("RockShoulderR", "Ball", Vector3.new(0.86, 0.86, 0.86), CFrame.new(1.18, 2.38, 0), Color3.fromRGB(128, 134, 146), Enum.Material.Granite),
+			partSpec("ArmL", "Block", Vector3.new(0.52, 1.32, 0.52), CFrame.new(-1.32, 1.68, -0.22) * CFrame.Angles(math.rad(-26), 0, math.rad(16)), Color3.fromRGB(186, 134, 96), Enum.Material.SmoothPlastic),
+			partSpec("ArmR", "Block", Vector3.new(0.52, 1.32, 0.52), CFrame.new(1.32, 1.68, -0.22) * CFrame.Angles(math.rad(-26), 0, math.rad(-16)), Color3.fromRGB(186, 134, 96), Enum.Material.SmoothPlastic),
+			partSpec("ChainCuffL", "Cylinder", Vector3.new(0.28, 0.68, 0.68), CFrame.new(-1.38, 1.16, -0.46) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+			partSpec("ChainCuffR", "Cylinder", Vector3.new(0.28, 0.68, 0.68), CFrame.new(1.38, 1.16, -0.46) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+			partSpec("Head", "Ball", Vector3.new(0.92, 0.92, 0.92), CFrame.new(0, 3.04, 0), Color3.fromRGB(198, 146, 108), Enum.Material.SmoothPlastic),
+			partSpec("Headband", "Cylinder", Vector3.new(0.22, 0.98, 0.98), CFrame.new(0, 3.24, 0) * CYL_UP, Color3.fromRGB(239, 68, 68), Enum.Material.Neon, nil, true),
 		},
 	},
-	IbongAdarna = {
-		id = "IbongAdarna",
-		name = "Ibong Adarna Phoenix",
-		rarity = "Mythic",
+	-- ========================================================================
+	-- 7. ENCHANTED FOREST (8): Balete Icons & Supernatural Guardians
+	-- ========================================================================
+	BaleteShrine = {
+		id = "BaleteShrine",
+		name = "Dalaketnon",
+		rarity = "Legendary",
+		biomeId = "EnchantedForest",
 		setId = "AlamatLegends",
-		basePhpPerMin = 95000000,
-		silhouette = "Adarna",
-		primaryColor = Color3.fromRGB(255, 114, 68),
-		accentColor = Color3.fromRGB(56, 189, 248),
-		modelParts = {
-			partSpec("BranchBase", "Cylinder", Vector3.new(0.34, 1.75, 1.75), CFrame.new(0, 0.17, 0) * CYL_UP, Color3.fromRGB(112, 72, 42), Enum.Material.Wood),
-			partSpec("Body", "Ball", Vector3.new(1.12, 1.08, 1.52), CFrame.new(0, 1.35, 0), Color3.fromRGB(255, 96, 62), Enum.Material.Neon, nil, true),
-			partSpec("WingL", "Wedge", Vector3.new(0.22, 1.55, 1.35), CFrame.new(-1.05, 1.82, 0) * CFrame.Angles(0, 0, math.rad(42)), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
-			partSpec("WingR", "Wedge", Vector3.new(0.22, 1.55, 1.35), CFrame.new(1.05, 1.82, 0) * CFrame.Angles(0, 0, math.rad(-42)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
-			partSpec("Head", "Ball", Vector3.new(0.62, 0.62, 0.68), CFrame.new(0, 2.22, -0.52), Color3.fromRGB(255, 224, 96), Enum.Material.Metal),
-			partSpec("TailPlume1", "Block", Vector3.new(0.32, 1.75, 0.16), CFrame.new(-0.38, 1.48, 0.92) * CFrame.Angles(math.rad(-45), 0, math.rad(14)), Color3.fromRGB(168, 85, 247), Enum.Material.Neon, nil, true),
-			partSpec("TailPlume2", "Block", Vector3.new(0.32, 1.75, 0.16), CFrame.new(0.38, 1.48, 0.92) * CFrame.Angles(math.rad(-45), 0, math.rad(-14)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-		},
+		basePhpPerSec = 22000000,
+		basePhpPerMin = 1320000000,
+		silhouette = "Dalaketnon",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(118, 58, 196),
+		accentColor = Color3.fromRGB(196, 168, 255),
+		modelParts = makeDiwataParts(Color3.fromRGB(96, 48, 168), Color3.fromRGB(196, 152, 255), Color3.fromRGB(232, 238, 248), true),
 	},
-	MakilingHarp = {
-		id = "MakilingHarp",
-		name = "Diwata Maria Makiling Harp",
-		rarity = "Mythic",
+	FireflyBanga = {
+		id = "FireflyBanga",
+		name = "Engkanto",
+		rarity = "Legendary",
+		biomeId = "EnchantedForest",
 		setId = "AlamatLegends",
-		basePhpPerMin = 155000000,
-		silhouette = "Harp",
-		primaryColor = Color3.fromRGB(255, 214, 78),
-		accentColor = Color3.fromRGB(52, 218, 148),
+		basePhpPerSec = 34000000,
+		basePhpPerMin = 2040000000,
+		silhouette = "Engkanto",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(62, 214, 142),
+		accentColor = Color3.fromRGB(255, 224, 92),
+		modelParts = makeDiwataParts(Color3.fromRGB(62, 214, 142), Color3.fromRGB(255, 224, 92), Color3.fromRGB(142, 255, 196), true),
+	},
+	DiwataMirror = {
+		id = "DiwataMirror",
+		name = "Diwata ng Balete",
+		rarity = "Legendary",
+		biomeId = "EnchantedForest",
+		setId = "AlamatLegends",
+		basePhpPerSec = 50000000,
+		basePhpPerMin = 3000000000,
+		silhouette = "DiwataBalete",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(168, 96, 248),
+		accentColor = Color3.fromRGB(96, 245, 214),
+		modelParts = makeDiwataParts(Color3.fromRGB(148, 86, 232), Color3.fromRGB(96, 245, 214), Color3.fromRGB(235, 255, 248), true),
+	},
+	RizalMonument = {
+		id = "RizalMonument",
+		name = "Panday",
+		rarity = "Legendary",
+		biomeId = "EnchantedForest",
+		setId = "FiestaIcons",
+		basePhpPerSec = 70000000,
+		basePhpPerMin = 4200000000,
+		silhouette = "Panday",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(48, 42, 46),
+		accentColor = Color3.fromRGB(72, 245, 255),
 		modelParts = {
-			partSpec("MossBase", "Cylinder", Vector3.new(0.32, 1.7, 1.7), CFrame.new(0, 0.16, 0) * CYL_UP, Color3.fromRGB(42, 148, 88), Enum.Material.Grass),
-			partSpec("Pillar", "Cylinder", Vector3.new(2.25, 0.28, 0.28), CFrame.new(-0.68, 1.42, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("SoundBox", "Block", Vector3.new(0.38, 2.15, 0.45), CFrame.new(0.45, 1.32, 0) * CFrame.Angles(0, 0, math.rad(-22)), Color3.fromRGB(238, 186, 52), Enum.Material.Metal),
-			partSpec("TopArch", "Block", Vector3.new(1.55, 0.28, 0.34), CFrame.new(-0.08, 2.48, 0) * CFrame.Angles(0, 0, math.rad(12)), Color3.fromRGB(255, 224, 96), Enum.Material.Metal),
-			partSpec("StringsGlow", "Block", Vector3.new(0.95, 1.65, 0.08), CFrame.new(-0.1, 1.45, 0), Color3.fromRGB(72, 248, 188), Enum.Material.Neon, 0.15, true),
-			partSpec("ForestGem", "Ball", Vector3.new(0.44, 0.44, 0.44), CFrame.new(-0.68, 2.68, 0), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("LegL", "Block", Vector3.new(0.38, 1.0, 0.38), CFrame.new(-0.28, 0.5, 0), Color3.fromRGB(36, 36, 44), Enum.Material.Fabric),
+			partSpec("LegR", "Block", Vector3.new(0.38, 1.0, 0.38), CFrame.new(0.28, 0.5, 0), Color3.fromRGB(36, 36, 44), Enum.Material.Fabric),
+			partSpec("Vest", "Block", Vector3.new(1.16, 1.22, 0.64), CFrame.new(0, 1.6, 0), Color3.fromRGB(48, 42, 46), Enum.Material.Fabric),
+			partSpec("RedScarf", "Block", Vector3.new(1.24, 0.3, 0.72), CFrame.new(0, 2.12, 0), Color3.fromRGB(224, 42, 54), Enum.Material.Fabric),
+			partSpec("Head", "Ball", Vector3.new(0.76, 0.78, 0.76), CFrame.new(0, 2.58, 0), Color3.fromRGB(218, 168, 128), Enum.Material.SmoothPlastic),
+			partSpec("ArmR", "Block", Vector3.new(0.32, 0.96, 0.32), CFrame.new(0.78, 1.82, -0.26) * CFrame.Angles(math.rad(-54), 0, math.rad(-12)), Color3.fromRGB(218, 168, 128), Enum.Material.SmoothPlastic),
+			partSpec("BalarawHilt", "Block", Vector3.new(0.68, 0.18, 0.2), CFrame.new(0.88, 2.24, -0.62), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
+			partSpec("BalarawBlade", "Block", Vector3.new(0.22, 1.95, 0.1), CFrame.new(0.88, 3.24, -0.68), Color3.fromRGB(72, 245, 255), Enum.Material.Neon, nil, true),
 		},
 	},
 	KapreLantern = {
 		id = "KapreLantern",
-		name = "Kapre Pipe & Lantern",
+		name = "Kapre",
 		rarity = "Mythic",
+		biomeId = "EnchantedForest",
 		setId = "AlamatLegends",
-		basePhpPerMin = 240000000,
-		silhouette = "Lantern",
-		primaryColor = Color3.fromRGB(244, 88, 42),
-		accentColor = Color3.fromRGB(255, 209, 42),
+		basePhpPerSec = 95000000,
+		basePhpPerMin = 5700000000,
+		silhouette = "Kapre",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(62, 44, 34),
+		accentColor = Color3.fromRGB(255, 118, 32),
 		modelParts = {
-			partSpec("RootBase", "Cylinder", Vector3.new(0.36, 1.85, 1.85), CFrame.new(0, 0.18, 0) * CYL_UP, Color3.fromRGB(82, 52, 34), Enum.Material.Wood),
-			partSpec("LanternFrame", "Block", Vector3.new(1.15, 1.45, 1.15), CFrame.new(0, 1.15, 0), Color3.fromRGB(48, 44, 48), Enum.Material.Metal),
-			partSpec("EmberCore", "Ball", Vector3.new(0.86, 1.05, 0.86), CFrame.new(0, 1.15, 0), Color3.fromRGB(255, 118, 32), Enum.Material.Neon, nil, true),
-			partSpec("LanternCap", "Cylinder", Vector3.new(0.45, 1.45, 1.45), CFrame.new(0, 2.02, 0) * CYL_UP, Color3.fromRGB(58, 52, 58), Enum.Material.Metal),
-			partSpec("PipeStem", "Cylinder", Vector3.new(1.35, 0.22, 0.22), CFrame.new(0.75, 0.65, -0.45) * CFrame.Angles(0, math.rad(35), math.rad(12)), Color3.fromRGB(122, 72, 40), Enum.Material.Wood),
-			partSpec("PipeEmber", "Ball", Vector3.new(0.38, 0.38, 0.38), CFrame.new(1.32, 0.82, -0.78), Color3.fromRGB(255, 78, 38), Enum.Material.Neon, nil, true),
+			partSpec("LegL", "Block", Vector3.new(0.62, 1.28, 0.62), CFrame.new(-0.54, 0.64, 0), Color3.fromRGB(62, 44, 34), Enum.Material.Wood),
+			partSpec("LegR", "Block", Vector3.new(0.62, 1.28, 0.62), CFrame.new(0.54, 0.64, 0), Color3.fromRGB(62, 44, 34), Enum.Material.Wood),
+			partSpec("Torso", "Block", Vector3.new(1.92, 1.56, 1.18), CFrame.new(0, 2.04, 0), Color3.fromRGB(54, 38, 30), Enum.Material.Wood),
+			partSpec("ArmL", "Block", Vector3.new(0.52, 1.48, 0.52), CFrame.new(-1.26, 1.92, -0.08), Color3.fromRGB(62, 44, 34), Enum.Material.Wood),
+			partSpec("ArmR", "Block", Vector3.new(0.52, 1.48, 0.52), CFrame.new(1.26, 2.02, -0.28) * CFrame.Angles(math.rad(-32), 0, 0), Color3.fromRGB(62, 44, 34), Enum.Material.Wood),
+			partSpec("Head", "Ball", Vector3.new(1.04, 1.02, 1.02), CFrame.new(0, 3.26, -0.06), Color3.fromRGB(58, 42, 34), Enum.Material.Wood),
+			partSpec("AmberEyes", "Block", Vector3.new(0.68, 0.2, 0.18), CFrame.new(0, 3.38, -0.52), Color3.fromRGB(255, 178, 38), Enum.Material.Neon, nil, true),
+			partSpec("CigarStick", "Cylinder", Vector3.new(1.48, 0.24, 0.24), CFrame.new(0.76, 3.04, -0.82) * CFrame.Angles(0, math.rad(48), 0), Color3.fromRGB(128, 78, 42), Enum.Material.Wood),
+			partSpec("CigarEmber", "Ball", Vector3.new(0.42, 0.42, 0.42), CFrame.new(1.28, 3.04, -1.32), Color3.fromRGB(255, 92, 24), Enum.Material.Neon, nil, true),
 		},
 	},
 	TikbalangMane = {
 		id = "TikbalangMane",
-		name = "Tikbalang Golden Mane",
+		name = "Tikbalang",
 		rarity = "Mythic",
+		biomeId = "EnchantedForest",
 		setId = "AlamatLegends",
-		basePhpPerMin = 350000000,
+		basePhpPerSec = 125000000,
+		basePhpPerMin = 7500000000,
 		silhouette = "Tikbalang",
-		primaryColor = Color3.fromRGB(255, 198, 42),
-		accentColor = Color3.fromRGB(244, 63, 94),
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(82, 62, 52),
+		accentColor = Color3.fromRGB(255, 214, 64),
 		modelParts = {
-			partSpec("Plinth", "Cylinder", Vector3.new(0.34, 1.65, 1.65), CFrame.new(0, 0.17, 0) * CYL_UP, Color3.fromRGB(42, 34, 48), Enum.Material.Marble),
-			partSpec("Neck", "Block", Vector3.new(0.78, 1.35, 0.88), CFrame.new(0, 1.05, 0.15) * CFrame.Angles(math.rad(-14), 0, 0), Color3.fromRGB(68, 54, 48), Enum.Material.Slate),
-			partSpec("HorseHead", "Block", Vector3.new(0.72, 0.78, 1.35), CFrame.new(0, 1.95, -0.35) * CFrame.Angles(math.rad(16), 0, 0), Color3.fromRGB(78, 62, 54), Enum.Material.Slate),
-			partSpec("GoldenMane1", "Wedge", Vector3.new(0.34, 1.15, 0.72), CFrame.new(0, 2.38, 0.25), Color3.fromRGB(255, 214, 64), Enum.Material.Neon, nil, true),
-			partSpec("GoldenMane2", "Wedge", Vector3.new(0.3, 0.95, 0.65), CFrame.new(0, 1.62, 0.62) * CFrame.Angles(math.rad(-25), 0, 0), Color3.fromRGB(255, 184, 38), Enum.Material.Neon, nil, true),
-			partSpec("EyeGlow", "Block", Vector3.new(0.78, 0.18, 0.22), CFrame.new(0, 2.08, -0.62), Color3.fromRGB(244, 63, 94), Enum.Material.Neon, nil, true),
+			partSpec("LegL", "Block", Vector3.new(0.42, 1.42, 0.46), CFrame.new(-0.42, 0.71, 0), Color3.fromRGB(72, 54, 44), Enum.Material.Slate),
+			partSpec("LegR", "Block", Vector3.new(0.42, 1.42, 0.46), CFrame.new(0.42, 0.71, 0), Color3.fromRGB(72, 54, 44), Enum.Material.Slate),
+			partSpec("Torso", "Block", Vector3.new(1.36, 1.38, 0.88), CFrame.new(0, 2.08, 0), Color3.fromRGB(82, 62, 52), Enum.Material.Slate),
+			partSpec("ArmL", "Block", Vector3.new(0.36, 1.36, 0.36), CFrame.new(-0.92, 1.98, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(12)), Color3.fromRGB(72, 54, 44), Enum.Material.Slate),
+			partSpec("ArmR", "Block", Vector3.new(0.36, 1.36, 0.36), CFrame.new(0.92, 1.98, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(-12)), Color3.fromRGB(72, 54, 44), Enum.Material.Slate),
+			partSpec("HorseSnout", "Block", Vector3.new(0.72, 0.76, 1.42), CFrame.new(0, 3.16, -0.34) * CFrame.Angles(math.rad(16), 0, 0), Color3.fromRGB(88, 68, 56), Enum.Material.Slate),
+			partSpec("GoldenMane", "Wedge", Vector3.new(0.34, 1.28, 0.78), CFrame.new(0, 3.48, 0.28), Color3.fromRGB(255, 214, 64), Enum.Material.Neon, nil, true),
+			partSpec("EyeGlow", "Block", Vector3.new(0.76, 0.18, 0.2), CFrame.new(0, 3.28, -0.68), Color3.fromRGB(244, 63, 94), Enum.Material.Neon, nil, true),
 		},
+	},
+	MakilingHarp = {
+		id = "MakilingHarp",
+		name = "Mariang Makiling",
+		rarity = "Mythic",
+		biomeId = "EnchantedForest",
+		setId = "AlamatLegends",
+		basePhpPerSec = 160000000,
+		basePhpPerMin = 9600000000,
+		silhouette = "MariangMakiling",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(52, 206, 134),
+		accentColor = Color3.fromRGB(255, 214, 78),
+		modelParts = {
+			partSpec("EmeraldGown", "Cylinder", Vector3.new(1.52, 1.28, 1.28), CFrame.new(0, 1.12, 0) * CYL_UP, Color3.fromRGB(46, 186, 118), Enum.Material.Fabric),
+			partSpec("GoldSash", "Cylinder", Vector3.new(0.24, 1.12, 1.12), CFrame.new(0, 1.62, 0) * CYL_UP, Color3.fromRGB(255, 214, 72), Enum.Material.Metal),
+			partSpec("Torso", "Block", Vector3.new(0.84, 0.92, 0.52), CFrame.new(0, 2.12, 0), Color3.fromRGB(58, 206, 134), Enum.Material.Fabric),
+			partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.94, 0), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
+			partSpec("FlowerTiara", "Cylinder", Vector3.new(0.24, 0.86, 0.86), CFrame.new(0, 3.24, 0) * CYL_UP, Color3.fromRGB(255, 218, 86), Enum.Material.Neon, nil, true),
+			partSpec("ForestHalo", "Cylinder", Vector3.new(0.14, 1.95, 1.95), CFrame.new(0, 2.74, 0.38) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(72, 248, 188), Enum.Material.Neon, 0.15, true),
+			partSpec("MistRing", "Cylinder", Vector3.new(0.16, 1.92, 1.92), CFrame.new(0, 0.52, 0) * CYL_UP, Color3.fromRGB(45, 245, 216), Enum.Material.Neon, 0.2, true),
+		},
+	},
+	IbongAdarna = {
+		id = "IbongAdarna",
+		name = "Ibong Adarna",
+		rarity = "Mythic",
+		biomeId = "EnchantedForest",
+		setId = "AlamatLegends",
+		basePhpPerSec = 200000000,
+		basePhpPerMin = 12000000000,
+		silhouette = "IbongAdarna",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(255, 114, 68),
+		accentColor = Color3.fromRGB(56, 189, 248),
+		modelParts = {
+			partSpec("Body", "Ball", Vector3.new(1.12, 1.06, 1.56), CFrame.new(0, 1.52, 0), Color3.fromRGB(255, 96, 62), Enum.Material.Neon, nil, true),
+			partSpec("WingL", "Wedge", Vector3.new(0.22, 1.72, 1.48), CFrame.new(-1.16, 2.02, 0) * CFrame.Angles(0, 0, math.rad(46)), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+			partSpec("WingR", "Wedge", Vector3.new(0.22, 1.72, 1.48), CFrame.new(1.16, 2.02, 0) * CFrame.Angles(0, 0, math.rad(-46)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
+			partSpec("Head", "Ball", Vector3.new(0.64, 0.64, 0.72), CFrame.new(0, 2.28, -0.62), Color3.fromRGB(255, 224, 96), Enum.Material.Metal),
+			partSpec("TailPlumeL", "Block", Vector3.new(0.32, 1.85, 0.16), CFrame.new(-0.38, 1.56, 0.98) * CFrame.Angles(math.rad(-48), 0, math.rad(14)), Color3.fromRGB(168, 85, 247), Enum.Material.Neon, nil, true),
+			partSpec("TailPlumeR", "Block", Vector3.new(0.32, 1.85, 0.16), CFrame.new(0.38, 1.56, 0.98) * CFrame.Angles(math.rad(-48), 0, math.rad(-14)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+		},
+	},
+	-- ========================================================================
+	-- 8. PEARL SEA (8): Ocean Spirits & Sea Legends
+	-- ========================================================================
+	VintaSailboat = {
+		id = "VintaSailboat",
+		name = "Siyokoy",
+		rarity = "Legendary",
+		biomeId = "PearlSea",
+		setId = "FiestaIcons",
+		basePhpPerSec = 360000000,
+		basePhpPerMin = 21600000000,
+		silhouette = "Siyokoy",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(38, 148, 128),
+		accentColor = Color3.fromRGB(56, 238, 218),
+		modelParts = makeGiantParts(Color3.fromRGB(38, 148, 128), Color3.fromRGB(24, 96, 98), Color3.fromRGB(56, 238, 218), Enum.Material.SmoothPlastic, true),
+	},
+	KulintangGongs = {
+		id = "KulintangGongs",
+		name = "Ugkoy",
+		rarity = "Legendary",
+		biomeId = "PearlSea",
+		setId = "FiestaIcons",
+		basePhpPerSec = 540000000,
+		basePhpPerMin = 32400000000,
+		silhouette = "Ugkoy",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(46, 118, 124),
+		accentColor = Color3.fromRGB(112, 245, 228),
+		modelParts = makeWitchParts(Color3.fromRGB(34, 92, 102), Color3.fromRGB(52, 148, 132), Color3.fromRGB(112, 245, 228)),
+	},
+	SouthSeaPearl = {
+		id = "SouthSeaPearl",
+		name = "Magindara",
+		rarity = "Legendary",
+		biomeId = "PearlSea",
+		setId = "FiestaIcons",
+		basePhpPerSec = 800000000,
+		basePhpPerMin = 48000000000,
+		silhouette = "Magindara",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(244, 142, 186),
+		accentColor = Color3.fromRGB(118, 238, 255),
+		modelParts = makeDiwataParts(Color3.fromRGB(244, 142, 186), Color3.fromRGB(118, 238, 255), Color3.fromRGB(255, 248, 232), true),
+	},
+	JeepneyCrown = {
+		id = "JeepneyCrown",
+		name = "Lalahon",
+		rarity = "Legendary",
+		biomeId = "PearlSea",
+		setId = "FiestaIcons",
+		basePhpPerSec = 1150000000,
+		basePhpPerMin = 69000000000,
+		silhouette = "Lalahon",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(239, 78, 52),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = makeDiwataParts(Color3.fromRGB(239, 78, 52), Color3.fromRGB(255, 209, 42), Color3.fromRGB(255, 168, 48), true),
+	},
+	CoralPagoda = {
+		id = "CoralPagoda",
+		name = "Berbalang",
+		rarity = "Mythic",
+		biomeId = "PearlSea",
+		setId = "AlamatLegends",
+		basePhpPerSec = 1600000000,
+		basePhpPerMin = 96000000000,
+		silhouette = "Berbalang",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(96, 82, 198),
+		accentColor = Color3.fromRGB(45, 245, 216),
+		modelParts = makeWingedParts(Color3.fromRGB(96, 82, 198), Color3.fromRGB(45, 245, 216), Color3.fromRGB(244, 114, 148), Enum.Material.Metal, true),
+	},
+	CapizChandelier = {
+		id = "CapizChandelier",
+		name = "Mebuyan",
+		rarity = "Mythic",
+		biomeId = "PearlSea",
+		setId = "FiestaIcons",
+		basePhpPerSec = 2150000000,
+		basePhpPerMin = 129000000000,
+		silhouette = "Mebuyan",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(82, 98, 196),
+		accentColor = Color3.fromRGB(224, 248, 255),
+		modelParts = makeDiwataParts(Color3.fromRGB(82, 98, 196), Color3.fromRGB(224, 248, 255), Color3.fromRGB(255, 224, 118), true),
 	},
 	SirenaTrident = {
 		id = "SirenaTrident",
-		name = "Sirena Pearl Trident",
+		name = "Sirena",
 		rarity = "Mythic",
+		biomeId = "PearlSea",
 		setId = "AlamatLegends",
-		basePhpPerMin = 480000000,
-		silhouette = "Trident",
-		primaryColor = Color3.fromRGB(56, 214, 248),
+		basePhpPerSec = 2800000000,
+		basePhpPerMin = 168000000000,
+		silhouette = "Sirena",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(32, 192, 228),
 		accentColor = Color3.fromRGB(255, 248, 232),
 		modelParts = {
-			partSpec("CoralBase", "Cylinder", Vector3.new(0.34, 1.65, 1.65), CFrame.new(0, 0.17, 0) * CYL_UP, Color3.fromRGB(244, 96, 128), Enum.Material.Sandstone),
-			partSpec("Shaft", "Cylinder", Vector3.new(1.85, 0.22, 0.22), CFrame.new(0, 1.18, 0) * CYL_UP, Color3.fromRGB(255, 214, 72), Enum.Material.Metal),
-			partSpec("CrossGuard", "Block", Vector3.new(1.55, 0.24, 0.24), CFrame.new(0, 2.02, 0), Color3.fromRGB(255, 214, 72), Enum.Material.Metal),
-			partSpec("CenterProng", "Wedge", Vector3.new(0.24, 1.05, 0.24), CFrame.new(0, 2.58, 0), Color3.fromRGB(56, 224, 255), Enum.Material.Neon, nil, true),
-			partSpec("LeftProng", "Wedge", Vector3.new(0.22, 0.85, 0.22), CFrame.new(-0.68, 2.45, 0), Color3.fromRGB(56, 224, 255), Enum.Material.Neon, nil, true),
-			partSpec("RightProng", "Wedge", Vector3.new(0.22, 0.85, 0.22), CFrame.new(0.68, 2.45, 0), Color3.fromRGB(56, 224, 255), Enum.Material.Neon, nil, true),
-			partSpec("PearlOrb", "Ball", Vector3.new(0.52, 0.52, 0.52), CFrame.new(0, 2.02, 0), Color3.fromRGB(255, 252, 242), Enum.Material.Neon, nil, true),
-		},
-	},
-	BernabeGauntlet = {
-		id = "BernabeGauntlet",
-		name = "Bernabe Stone Gauntlet",
-		rarity = "Mythic",
-		setId = "AlamatLegends",
-		basePhpPerMin = 630000000,
-		silhouette = "Gauntlet",
-		primaryColor = Color3.fromRGB(132, 138, 148),
-		accentColor = Color3.fromRGB(244, 63, 94),
-		modelParts = {
-			partSpec("RockBase", "Cylinder", Vector3.new(0.36, 1.75, 1.75), CFrame.new(0, 0.18, 0) * CYL_UP, Color3.fromRGB(78, 82, 92), Enum.Material.Granite),
-			partSpec("Forearm", "Block", Vector3.new(0.95, 1.05, 0.92), CFrame.new(0, 0.92, 0), Color3.fromRGB(124, 130, 142), Enum.Material.Slate),
-			partSpec("FistCore", "Block", Vector3.new(1.28, 1.02, 1.15), CFrame.new(0, 1.88, 0), Color3.fromRGB(142, 148, 160), Enum.Material.Granite),
-			partSpec("Thumb", "Block", Vector3.new(0.45, 0.72, 0.45), CFrame.new(-0.72, 1.78, -0.32) * CFrame.Angles(0, 0, math.rad(22)), Color3.fromRGB(132, 138, 148), Enum.Material.Slate),
-			partSpec("RuneCrack1", "Block", Vector3.new(1.34, 0.18, 1.22), CFrame.new(0, 1.52, 0), Color3.fromRGB(244, 63, 94), Enum.Material.Neon, nil, true),
-			partSpec("KnuckleGlow", "Block", Vector3.new(1.18, 0.24, 0.28), CFrame.new(0, 2.38, -0.35), Color3.fromRGB(255, 178, 48), Enum.Material.Neon, nil, true),
-		},
-	},
-	BathalaSunDisc = {
-		id = "BathalaSunDisc",
-		name = "Bathala Sun Disc",
-		rarity = "Mythic",
-		setId = "AlamatLegends",
-		basePhpPerMin = 800000000,
-		silhouette = "SunDisc",
-		primaryColor = Color3.fromRGB(255, 209, 42),
-		accentColor = Color3.fromRGB(244, 63, 94),
-		modelParts = {
-			partSpec("AltarBase", "Cylinder", Vector3.new(0.36, 1.75, 1.75), CFrame.new(0, 0.18, 0) * CYL_UP, Color3.fromRGB(62, 42, 34), Enum.Material.Marble),
-			partSpec("StandPost", "Cylinder", Vector3.new(0.75, 0.34, 0.34), CFrame.new(0, 0.68, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("SunCore", "Cylinder", Vector3.new(0.32, 1.55, 1.55), CFrame.new(0, 1.88, 0) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 214, 62), Enum.Material.Neon, nil, true),
-			partSpec("RayVert", "Block", Vector3.new(0.34, 2.55, 0.2), CFrame.new(0, 1.88, 0), Color3.fromRGB(255, 184, 38), Enum.Material.Metal),
-			partSpec("RayHoriz", "Block", Vector3.new(2.55, 0.34, 0.2), CFrame.new(0, 1.88, 0), Color3.fromRGB(255, 184, 38), Enum.Material.Metal),
-			partSpec("RayDiag1", "Block", Vector3.new(0.28, 2.35, 0.18), CFrame.new(0, 1.88, 0) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(244, 63, 94), Enum.Material.Neon, nil, true),
-			partSpec("RayDiag2", "Block", Vector3.new(0.28, 2.35, 0.18), CFrame.new(0, 1.88, 0) * CFrame.Angles(0, 0, math.rad(-45)), Color3.fromRGB(244, 63, 94), Enum.Material.Neon, nil, true),
-		},
-	},
-
-	-- ========================================================================
-	-- CELESTIAL (8): basePhpPerMin 25B..1.2T
-	-- ========================================================================
-	CelestialBakunawa = {
-		id = "CelestialBakunawa",
-		name = "Celestial Bakunawa",
-		rarity = "Celestial",
-		setId = "AlamatLegends",
-		basePhpPerMin = 25000000000,
-		silhouette = "Bakunawa",
-		primaryColor = Color3.fromRGB(45, 245, 216),
-		accentColor = Color3.fromRGB(255, 255, 255),
-		modelParts = {
-			partSpec("MoonBase", "Cylinder", Vector3.new(0.36, 2.1, 2.1), CFrame.new(0, 0.18, 0) * CYL_UP, Color3.fromRGB(24, 34, 64), Enum.Material.Marble),
-			partSpec("CoilLower", "Block", Vector3.new(1.65, 0.52, 0.62), CFrame.new(0, 0.62, 0.35) * CFrame.Angles(0, math.rad(22), 0), Color3.fromRGB(45, 245, 216), Enum.Material.SmoothPlastic),
-			partSpec("CoilMid", "Block", Vector3.new(1.55, 0.48, 0.56), CFrame.new(-0.45, 1.18, -0.25) * CFrame.Angles(math.rad(16), math.rad(-35), math.rad(18)), Color3.fromRGB(32, 210, 200), Enum.Material.SmoothPlastic),
-			partSpec("CoilUpper", "Block", Vector3.new(1.4, 0.46, 0.52), CFrame.new(0.38, 1.78, -0.15) * CFrame.Angles(math.rad(-14), math.rad(32), math.rad(-18)), Color3.fromRGB(45, 245, 216), Enum.Material.SmoothPlastic),
-			partSpec("DragonHead", "Block", Vector3.new(0.76, 0.64, 1.05), CFrame.new(0, 2.48, -0.55) * CFrame.Angles(math.rad(12), 0, 0), Color3.fromRGB(75, 255, 232), Enum.Material.Metal),
-			partSpec("CrestFin", "Wedge", Vector3.new(0.22, 0.58, 0.85), CFrame.new(0, 2.95, -0.32), Color3.fromRGB(235, 255, 255), Enum.Material.Neon, nil, true),
-			partSpec("LunarOrb", "Ball", Vector3.new(0.88, 0.88, 0.88), CFrame.new(0, 1.75, 0.42), Color3.fromRGB(255, 255, 240), Enum.Material.Neon, nil, true),
-			partSpec("WingLeft", "Wedge", Vector3.new(0.2, 1.15, 0.95), CFrame.new(-1.05, 2.05, -0.25) * CFrame.Angles(0, 0, math.rad(40)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-		},
-	},
-	MayariMoonCrest = {
-		id = "MayariMoonCrest",
-		name = "Cosmic Mayari Moon Crest",
-		rarity = "Celestial",
-		setId = "AlamatLegends",
-		basePhpPerMin = 55000000000,
-		silhouette = "Mayari",
-		primaryColor = Color3.fromRGB(168, 224, 255),
-		accentColor = Color3.fromRGB(45, 245, 216),
-		modelParts = {
-			partSpec("CosmicBase", "Cylinder", Vector3.new(0.36, 1.95, 1.95), CFrame.new(0, 0.18, 0) * CYL_UP, Color3.fromRGB(22, 28, 58), Enum.Material.Marble),
-			partSpec("CrescentLower", "Block", Vector3.new(1.55, 0.34, 0.34), CFrame.new(0, 1.05, 0) * CFrame.Angles(0, 0, math.rad(-14)), Color3.fromRGB(186, 238, 255), Enum.Material.Neon, nil, true),
-			partSpec("CrescentLeft", "Block", Vector3.new(0.34, 1.65, 0.34), CFrame.new(-0.78, 1.85, 0) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(186, 238, 255), Enum.Material.Neon, nil, true),
-			partSpec("CrescentUpper", "Block", Vector3.new(1.35, 0.32, 0.32), CFrame.new(-0.08, 2.68, 0) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(224, 248, 255), Enum.Material.Neon, nil, true),
-			partSpec("StarCore", "Ball", Vector3.new(0.76, 0.76, 0.76), CFrame.new(0.28, 1.85, 0), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("OrbitRing", "Cylinder", Vector3.new(0.12, 2.25, 2.25), CFrame.new(0, 1.85, 0) * CFrame.Angles(math.rad(65), 0, math.rad(25)), Color3.fromRGB(168, 85, 247), Enum.Material.Neon, 0.15, true),
-		},
-	},
-	TalaCrown = {
-		id = "TalaCrown",
-		name = "Tala Starlight Crown",
-		rarity = "Celestial",
-		setId = "AlamatLegends",
-		basePhpPerMin = 110000000000,
-		silhouette = "TalaCrown",
-		primaryColor = Color3.fromRGB(110, 245, 255),
-		accentColor = Color3.fromRGB(255, 238, 148),
-		modelParts = {
-			partSpec("StarBase", "Cylinder", Vector3.new(0.32, 1.95, 1.95), CFrame.new(0, 0.16, 0) * CYL_UP, Color3.fromRGB(24, 34, 68), Enum.Material.Marble),
-			partSpec("CrownBand", "Cylinder", Vector3.new(0.55, 1.72, 1.72), CFrame.new(0, 0.85, 0) * CYL_UP, Color3.fromRGB(218, 246, 255), Enum.Material.Metal),
-			partSpec("SpikeCenter", "Wedge", Vector3.new(0.28, 1.35, 0.32), CFrame.new(0, 1.75, -0.78), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("SpikeLeft", "Wedge", Vector3.new(0.24, 1.05, 0.28), CFrame.new(-0.78, 1.58, 0) * CFrame.Angles(0, 0, math.rad(14)), Color3.fromRGB(128, 234, 255), Enum.Material.Neon, nil, true),
-			partSpec("SpikeRight", "Wedge", Vector3.new(0.24, 1.05, 0.28), CFrame.new(0.78, 1.58, 0) * CFrame.Angles(0, 0, math.rad(-14)), Color3.fromRGB(128, 234, 255), Enum.Material.Neon, nil, true),
-			partSpec("FloatingStar", "Ball", Vector3.new(0.68, 0.68, 0.68), CFrame.new(0, 2.28, 0), Color3.fromRGB(255, 246, 168), Enum.Material.Neon, nil, true),
-		},
-	},
-	ApolakiChariot = {
-		id = "ApolakiChariot",
-		name = "Apolaki Solar Chariot",
-		rarity = "Celestial",
-		setId = "AlamatLegends",
-		basePhpPerMin = 210000000000,
-		silhouette = "Chariot",
-		primaryColor = Color3.fromRGB(255, 209, 42),
-		accentColor = Color3.fromRGB(45, 245, 216),
-		modelParts = {
-			partSpec("SolarWheelL", "Cylinder", Vector3.new(0.22, 1.25, 1.25), CFrame.new(-1.05, 0.62, 0.2), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
-			partSpec("SolarWheelR", "Cylinder", Vector3.new(0.22, 1.25, 1.25), CFrame.new(1.05, 0.62, 0.2), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
-			partSpec("ChariotBody", "Block", Vector3.new(1.65, 0.95, 1.55), CFrame.new(0, 0.95, 0.15), Color3.fromRGB(255, 198, 52), Enum.Material.Metal),
-			partSpec("FrontShield", "Block", Vector3.new(1.75, 1.25, 0.28), CFrame.new(0, 1.22, -0.68), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("SunCore", "Ball", Vector3.new(0.88, 0.88, 0.88), CFrame.new(0, 2.02, 0.15), Color3.fromRGB(255, 244, 152), Enum.Material.Neon, nil, true),
-			partSpec("WingCrestL", "Wedge", Vector3.new(0.2, 1.15, 1.25), CFrame.new(-1.02, 1.85, 0.1) * CFrame.Angles(0, 0, math.rad(35)), Color3.fromRGB(255, 142, 42), Enum.Material.Neon, nil, true),
-			partSpec("WingCrestR", "Wedge", Vector3.new(0.2, 1.15, 1.25), CFrame.new(1.02, 1.85, 0.1) * CFrame.Angles(0, 0, math.rad(-35)), Color3.fromRGB(255, 142, 42), Enum.Material.Neon, nil, true),
+			partSpec("TailFin", "Wedge", Vector3.new(0.96, 0.78, 0.42), CFrame.new(0, 0.64, 0.56) * CFrame.Angles(math.rad(36), 0, 0), Color3.fromRGB(45, 224, 248), Enum.Material.Neon, nil, true),
+			partSpec("MermaidTail", "Cylinder", Vector3.new(1.26, 0.88, 0.88), CFrame.new(0, 1.24, 0.12) * CFrame.Angles(math.rad(16), 0, math.rad(90)), Color3.fromRGB(32, 192, 228), Enum.Material.SmoothPlastic),
+			partSpec("Torso", "Block", Vector3.new(0.84, 0.92, 0.52), CFrame.new(0, 2.18, 0), Color3.fromRGB(238, 198, 174), Enum.Material.SmoothPlastic),
+			partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.98, 0), Color3.fromRGB(238, 198, 174), Enum.Material.SmoothPlastic),
+			partSpec("PearlCrown", "Cylinder", Vector3.new(0.24, 0.84, 0.84), CFrame.new(0, 3.28, 0) * CYL_UP, Color3.fromRGB(255, 248, 232), Enum.Material.Neon, nil, true),
+			partSpec("TridentShaft", "Cylinder", Vector3.new(2.25, 0.14, 0.14), CFrame.new(0.84, 2.08, -0.24) * CYL_UP, Color3.fromRGB(255, 214, 72), Enum.Material.Metal),
+			partSpec("TridentProngs", "Block", Vector3.new(0.88, 0.56, 0.16), CFrame.new(0.84, 3.32, -0.24), Color3.fromRGB(56, 224, 255), Enum.Material.Neon, nil, true),
 		},
 	},
 	AmanSinayaOrb = {
 		id = "AmanSinayaOrb",
-		name = "Aman Sinaya Ocean Orb",
+		name = "Aman Sinaya",
 		rarity = "Celestial",
+		biomeId = "PearlSea",
 		setId = "AlamatLegends",
-		basePhpPerMin = 360000000000,
-		silhouette = "OceanOrb",
+		basePhpPerSec = 3500000000,
+		basePhpPerMin = 210000000000,
+		silhouette = "AmanSinaya",
+		moveStyle = "float",
 		primaryColor = Color3.fromRGB(32, 218, 255),
 		accentColor = Color3.fromRGB(45, 245, 216),
+		modelParts = makeDiwataParts(Color3.fromRGB(32, 198, 248), Color3.fromRGB(45, 245, 216), Color3.fromRGB(235, 255, 255), true),
+	},
+	-- ========================================================================
+	-- 9. MYTHIC DIWATA (8): Komiks Heroes & Mythic Guardians
+	-- ========================================================================
+	SantoNinoStandard = {
+		id = "SantoNinoStandard",
+		name = "Darna",
+		rarity = "Mythic",
+		biomeId = "MythicDiwata",
+		setId = "FiestaIcons",
+		basePhpPerSec = 6500000000,
+		basePhpPerMin = 390000000000,
+		silhouette = "Darna",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(232, 38, 52),
+		accentColor = Color3.fromRGB(255, 209, 42),
 		modelParts = {
-			partSpec("AbyssBase", "Cylinder", Vector3.new(0.36, 1.95, 1.95), CFrame.new(0, 0.18, 0) * CYL_UP, Color3.fromRGB(18, 54, 92), Enum.Material.Marble),
-			partSpec("WavePillar", "Cylinder", Vector3.new(0.85, 0.65, 0.65), CFrame.new(0, 0.78, 0) * CYL_UP, Color3.fromRGB(45, 204, 248), Enum.Material.Glass, 0.2),
-			partSpec("OceanSphere", "Ball", Vector3.new(1.38, 1.38, 1.38), CFrame.new(0, 1.82, 0), Color3.fromRGB(32, 218, 255), Enum.Material.Neon, nil, true),
-			partSpec("TidalRing1", "Cylinder", Vector3.new(0.14, 2.25, 2.25), CFrame.new(0, 1.82, 0) * CFrame.Angles(math.rad(68), 0, math.rad(22)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("TidalRing2", "Cylinder", Vector3.new(0.14, 2.15, 2.15), CFrame.new(0, 1.82, 0) * CFrame.Angles(math.rad(-68), 0, math.rad(-22)), Color3.fromRGB(168, 244, 255), Enum.Material.Neon, nil, true),
-			partSpec("CrownDrop", "Ball", Vector3.new(0.45, 0.58, 0.45), CFrame.new(0, 2.86, 0), Color3.fromRGB(235, 255, 255), Enum.Material.Neon, nil, true),
+			partSpec("BootL", "Block", Vector3.new(0.36, 0.96, 0.36), CFrame.new(-0.28, 0.86, 0.24) * CFrame.Angles(math.rad(22), 0, 0), Color3.fromRGB(228, 36, 48), Enum.Material.SmoothPlastic),
+			partSpec("BootR", "Block", Vector3.new(0.36, 0.96, 0.36), CFrame.new(0.28, 0.86, 0.24) * CFrame.Angles(math.rad(22), 0, 0), Color3.fromRGB(228, 36, 48), Enum.Material.SmoothPlastic),
+			partSpec("HeroTorso", "Block", Vector3.new(1.06, 1.18, 0.62), CFrame.new(0, 1.88, 0), Color3.fromRGB(232, 38, 52), Enum.Material.SmoothPlastic),
+			partSpec("GoldBelt", "Block", Vector3.new(1.12, 0.26, 0.68), CFrame.new(0, 1.38, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
+			partSpec("StarEmblem", "Ball", Vector3.new(0.46, 0.46, 0.22), CFrame.new(0, 1.96, -0.34), Color3.fromRGB(255, 228, 86), Enum.Material.Neon, nil, true),
+			partSpec("RedCape", "Block", Vector3.new(1.22, 1.56, 0.14), CFrame.new(0, 1.66, 0.54) * CFrame.Angles(math.rad(24), 0, 0), Color3.fromRGB(224, 34, 46), Enum.Material.Fabric),
+			partSpec("ArmL", "Block", Vector3.new(0.3, 0.96, 0.3), CFrame.new(-0.74, 2.28, -0.26) * CFrame.Angles(math.rad(-68), 0, math.rad(16)), Color3.fromRGB(238, 194, 158), Enum.Material.SmoothPlastic),
+			partSpec("ArmR", "Block", Vector3.new(0.3, 0.96, 0.3), CFrame.new(0.74, 2.28, -0.26) * CFrame.Angles(math.rad(-68), 0, math.rad(-16)), Color3.fromRGB(238, 194, 158), Enum.Material.SmoothPlastic),
+			partSpec("Head", "Ball", Vector3.new(0.76, 0.78, 0.76), CFrame.new(0, 2.84, -0.06), Color3.fromRGB(238, 194, 158), Enum.Material.SmoothPlastic),
+			partSpec("WingedHelm", "Wedge", Vector3.new(0.2, 0.76, 0.68), CFrame.new(-0.56, 3.12, -0.04) * CFrame.Angles(0, 0, math.rad(38)), Color3.fromRGB(255, 214, 52), Enum.Material.Neon, nil, true),
+			partSpec("WingedHelmR", "Wedge", Vector3.new(0.2, 0.76, 0.68), CFrame.new(0.56, 3.12, -0.04) * CFrame.Angles(0, 0, math.rad(-38)), Color3.fromRGB(255, 214, 52), Enum.Material.Neon, nil, true),
+		},
+	},
+	BernabeGauntlet = {
+		id = "BernabeGauntlet",
+		name = "Captain Barbell",
+		rarity = "Mythic",
+		biomeId = "MythicDiwata",
+		setId = "AlamatLegends",
+		basePhpPerSec = 10000000000,
+		basePhpPerMin = 600000000000,
+		silhouette = "CaptainBarbell",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(37, 99, 235),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = {
+			partSpec("BootL", "Block", Vector3.new(0.42, 0.98, 0.42), CFrame.new(-0.32, 0.88, 0.24) * CFrame.Angles(math.rad(22), 0, 0), Color3.fromRGB(228, 38, 52), Enum.Material.SmoothPlastic),
+			partSpec("BootR", "Block", Vector3.new(0.42, 0.98, 0.42), CFrame.new(0.32, 0.88, 0.24) * CFrame.Angles(math.rad(22), 0, 0), Color3.fromRGB(228, 38, 52), Enum.Material.SmoothPlastic),
+			partSpec("SuitTorso", "Block", Vector3.new(1.36, 1.32, 0.76), CFrame.new(0, 1.96, 0), Color3.fromRGB(37, 99, 235), Enum.Material.SmoothPlastic),
+			partSpec("BarbellBar", "Cylinder", Vector3.new(0.84, 0.16, 0.16), CFrame.new(0, 2.08, -0.42), Color3.fromRGB(255, 224, 72), Enum.Material.Neon, nil, true),
+			partSpec("RedCape", "Block", Vector3.new(1.34, 1.62, 0.14), CFrame.new(0, 1.72, 0.58) * CFrame.Angles(math.rad(24), 0, 0), Color3.fromRGB(232, 38, 48), Enum.Material.Fabric),
+			partSpec("ArmL", "Block", Vector3.new(0.38, 1.04, 0.38), CFrame.new(-0.92, 2.34, -0.3) * CFrame.Angles(math.rad(-72), 0, math.rad(12)), Color3.fromRGB(37, 99, 235), Enum.Material.SmoothPlastic),
+			partSpec("ArmR", "Block", Vector3.new(0.38, 1.04, 0.38), CFrame.new(0.92, 2.34, -0.3) * CFrame.Angles(math.rad(-72), 0, math.rad(-12)), Color3.fromRGB(37, 99, 235), Enum.Material.SmoothPlastic),
+			partSpec("Head", "Ball", Vector3.new(0.78, 0.8, 0.78), CFrame.new(0, 2.98, -0.06), Color3.fromRGB(228, 178, 138), Enum.Material.SmoothPlastic),
+			partSpec("GoldCrest", "Block", Vector3.new(0.42, 0.3, 0.24), CFrame.new(0, 3.36, -0.26), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+		},
+	},
+	SampaguitaScepter = {
+		id = "SampaguitaScepter",
+		name = "Maria Sinukuan",
+		rarity = "Mythic",
+		biomeId = "MythicDiwata",
+		setId = "AlamatLegends",
+		basePhpPerSec = 15000000000,
+		basePhpPerMin = 900000000000,
+		silhouette = "MariaSinukuan",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(255, 250, 236),
+		accentColor = Color3.fromRGB(244, 63, 94),
+		modelParts = makeDiwataParts(Color3.fromRGB(255, 250, 236), Color3.fromRGB(244, 63, 94), Color3.fromRGB(255, 218, 86), true),
+	},
+	KampilanBlade = {
+		id = "KampilanBlade",
+		name = "Indarapatra",
+		rarity = "Mythic",
+		biomeId = "MythicDiwata",
+		setId = "AlamatLegends",
+		basePhpPerSec = 22000000000,
+		basePhpPerMin = 1320000000000,
+		silhouette = "Indarapatra",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(224, 48, 68),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = makeHeroParts(Color3.fromRGB(224, 48, 68), Color3.fromRGB(255, 209, 42), Color3.fromRGB(255, 224, 96), Color3.fromRGB(235, 246, 255), true),
+	},
+	BathalaSunDisc = {
+		id = "BathalaSunDisc",
+		name = "Sulayman",
+		rarity = "Mythic",
+		biomeId = "MythicDiwata",
+		setId = "AlamatLegends",
+		basePhpPerSec = 31000000000,
+		basePhpPerMin = 1860000000000,
+		silhouette = "Sulayman",
+		moveStyle = "stride",
+		primaryColor = Color3.fromRGB(255, 198, 42),
+		accentColor = Color3.fromRGB(244, 63, 94),
+		modelParts = makeHeroParts(Color3.fromRGB(255, 198, 42), Color3.fromRGB(244, 63, 94), Color3.fromRGB(255, 232, 112), Color3.fromRGB(255, 168, 42), true),
+	},
+	MythicSarimanok = {
+		id = "MythicSarimanok",
+		name = "Sarimanok",
+		rarity = "Mythic",
+		biomeId = "MythicDiwata",
+		setId = "AlamatLegends",
+		basePhpPerSec = 42000000000,
+		basePhpPerMin = 2520000000000,
+		silhouette = "Sarimanok",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(244, 63, 94),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		modelParts = {
+			partSpec("Body", "Ball", Vector3.new(1.18, 1.08, 1.72), CFrame.new(0, 1.48, 0), Color3.fromRGB(244, 63, 94), Enum.Material.SmoothPlastic),
+			partSpec("NeckHead", "Block", Vector3.new(0.52, 0.96, 0.58), CFrame.new(0, 2.2, -0.72) * CFrame.Angles(math.rad(14), 0, 0), Color3.fromRGB(244, 63, 94), Enum.Material.SmoothPlastic),
+			partSpec("Beak", "Wedge", Vector3.new(0.24, 0.46, 0.28), CFrame.new(0, 2.48, -1.18) * CFrame.Angles(math.rad(-90), 0, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
+			partSpec("CrownCrest", "Wedge", Vector3.new(0.22, 0.62, 0.76), CFrame.new(0, 2.86, -0.62), Color3.fromRGB(255, 224, 80), Enum.Material.Neon, nil, true),
+			partSpec("WingLeft", "Wedge", Vector3.new(0.24, 1.48, 1.45), CFrame.new(-1.08, 1.88, 0.08) * CFrame.Angles(0, 0, math.rad(42)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
+			partSpec("WingRight", "Wedge", Vector3.new(0.24, 1.48, 1.45), CFrame.new(1.08, 1.88, 0.08) * CFrame.Angles(0, 0, math.rad(-42)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
+			partSpec("TailFan", "Block", Vector3.new(1.42, 1.52, 0.22), CFrame.new(0, 2.12, 1.12) * CFrame.Angles(math.rad(-38), 0, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
 		},
 	},
 	HananPhoenix = {
 		id = "HananPhoenix",
-		name = "Hanan Dawn Phoenix",
+		name = "Hanan",
 		rarity = "Celestial",
+		biomeId = "MythicDiwata",
 		setId = "AlamatLegends",
-		basePhpPerMin = 580000000000,
-		silhouette = "DawnPhoenix",
+		basePhpPerSec = 52000000000,
+		basePhpPerMin = 3120000000000,
+		silhouette = "Hanan",
+		moveStyle = "fly",
 		primaryColor = Color3.fromRGB(255, 168, 92),
 		accentColor = Color3.fromRGB(45, 245, 216),
-		modelParts = {
-			partSpec("DawnBase", "Cylinder", Vector3.new(0.36, 1.95, 1.95), CFrame.new(0, 0.18, 0) * CYL_UP, Color3.fromRGB(52, 34, 72), Enum.Material.Marble),
-			partSpec("PhoenixBody", "Ball", Vector3.new(1.18, 1.22, 1.48), CFrame.new(0, 1.48, 0), Color3.fromRGB(255, 148, 86), Enum.Material.Neon, nil, true),
-			partSpec("WingLeft", "Wedge", Vector3.new(0.24, 1.85, 1.55), CFrame.new(-1.18, 2.02, 0) * CFrame.Angles(0, 0, math.rad(46)), Color3.fromRGB(255, 218, 96), Enum.Material.Neon, nil, true),
-			partSpec("WingRight", "Wedge", Vector3.new(0.24, 1.85, 1.55), CFrame.new(1.18, 2.02, 0) * CFrame.Angles(0, 0, math.rad(-46)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("DawnHalo", "Cylinder", Vector3.new(0.14, 1.85, 1.85), CFrame.new(0, 2.32, 0.45) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 242, 168), Enum.Material.Neon, nil, true),
-			partSpec("CrestHead", "Wedge", Vector3.new(0.36, 0.78, 0.68), CFrame.new(0, 2.48, -0.45), Color3.fromRGB(255, 232, 132), Enum.Material.Metal),
-		},
+		modelParts = makeWingedParts(Color3.fromRGB(255, 148, 86), Color3.fromRGB(255, 218, 96), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, true),
 	},
 	AnitunStormIdol = {
 		id = "AnitunStormIdol",
-		name = "Anitun Tabu Storm Idol",
+		name = "Anitun Tabu",
 		rarity = "Celestial",
+		biomeId = "MythicDiwata",
 		setId = "AlamatLegends",
-		basePhpPerMin = 850000000000,
-		silhouette = "StormIdol",
+		basePhpPerSec = 65000000000,
+		basePhpPerMin = 3900000000000,
+		silhouette = "AnitunTabu",
+		moveStyle = "float",
 		primaryColor = Color3.fromRGB(118, 214, 255),
 		accentColor = Color3.fromRGB(168, 85, 247),
+		modelParts = makeDiwataParts(Color3.fromRGB(118, 214, 255), Color3.fromRGB(168, 85, 247), Color3.fromRGB(45, 245, 216), true),
+	},
+	-- ========================================================================
+	-- 10. BATHALA SKY (8): Celestial Deities & Cosmic Dragons
+	-- ========================================================================
+	StarlightParol = {
+		id = "StarlightParol",
+		name = "Minokawa",
+		rarity = "Celestial",
+		biomeId = "BathalaSky",
+		setId = "FiestaIcons",
+		basePhpPerSec = 120000000000,
+		basePhpPerMin = 7200000000000,
+		silhouette = "Minokawa",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(168, 228, 248),
+		accentColor = Color3.fromRGB(45, 245, 216),
 		modelParts = {
-			partSpec("CloudBase", "Ball", Vector3.new(2.15, 0.58, 2.15), CFrame.new(0, 0.29, 0), Color3.fromRGB(72, 86, 128), Enum.Material.SmoothPlastic),
-			partSpec("IdolTorso", "Block", Vector3.new(1.05, 1.35, 0.85), CFrame.new(0, 1.28, 0), Color3.fromRGB(198, 234, 255), Enum.Material.Marble),
-			partSpec("IdolHead", "Ball", Vector3.new(0.75, 0.78, 0.75), CFrame.new(0, 2.28, 0), Color3.fromRGB(218, 244, 255), Enum.Material.Marble),
-			partSpec("BoltLeft", "Block", Vector3.new(0.24, 1.55, 0.24), CFrame.new(-0.98, 1.72, 0) * CFrame.Angles(0, 0, math.rad(24)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("BoltRight", "Block", Vector3.new(0.24, 1.55, 0.24), CFrame.new(0.98, 1.72, 0) * CFrame.Angles(0, 0, math.rad(-24)), Color3.fromRGB(168, 85, 247), Enum.Material.Neon, nil, true),
-			partSpec("StormRing", "Cylinder", Vector3.new(0.14, 2.35, 2.35), CFrame.new(0, 1.72, 0) * CFrame.Angles(math.rad(78), 0, 0), Color3.fromRGB(96, 224, 255), Enum.Material.Neon, nil, true),
+			partSpec("DragonBody", "Ball", Vector3.new(1.24, 1.08, 1.92), CFrame.new(0, 1.56, 0), Color3.fromRGB(168, 228, 248), Enum.Material.Metal),
+			partSpec("DragonHead", "Block", Vector3.new(0.76, 0.68, 1.12), CFrame.new(0, 2.18, -1.04) * CFrame.Angles(math.rad(12), 0, 0), Color3.fromRGB(214, 244, 255), Enum.Material.Metal),
+			partSpec("MoonEyes", "Block", Vector3.new(0.78, 0.2, 0.22), CFrame.new(0, 2.28, -1.42), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("RazorWingL", "Wedge", Vector3.new(0.22, 2.05, 1.78), CFrame.new(-1.38, 2.08, 0.06) * CFrame.Angles(0, 0, math.rad(52)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("RazorWingR", "Wedge", Vector3.new(0.22, 2.05, 1.78), CFrame.new(1.38, 2.08, 0.06) * CFrame.Angles(0, 0, math.rad(-52)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("TailBlade", "Wedge", Vector3.new(0.32, 1.38, 1.24), CFrame.new(0, 1.78, 1.36) * CFrame.Angles(math.rad(-36), 0, 0), Color3.fromRGB(255, 242, 168), Enum.Material.Neon, nil, true),
 		},
+	},
+	CloudCarabao = {
+		id = "CloudCarabao",
+		name = "Lakapati",
+		rarity = "Celestial",
+		biomeId = "BathalaSky",
+		setId = "AlamatLegends",
+		basePhpPerSec = 200000000000,
+		basePhpPerMin = 12000000000000,
+		silhouette = "Lakapati",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(224, 248, 232),
+		accentColor = Color3.fromRGB(255, 218, 86),
+		modelParts = makeDiwataParts(Color3.fromRGB(224, 248, 232), Color3.fromRGB(255, 218, 86), Color3.fromRGB(45, 245, 216), true),
+	},
+	TalaCrown = {
+		id = "TalaCrown",
+		name = "Tala",
+		rarity = "Celestial",
+		biomeId = "BathalaSky",
+		setId = "AlamatLegends",
+		basePhpPerSec = 320000000000,
+		basePhpPerMin = 19200000000000,
+		silhouette = "Tala",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(110, 245, 255),
+		accentColor = Color3.fromRGB(255, 238, 148),
+		modelParts = {
+			partSpec("StarGown", "Cylinder", Vector3.new(1.52, 1.24, 1.24), CFrame.new(0, 1.12, 0) * CYL_UP, Color3.fromRGB(72, 198, 255), Enum.Material.Fabric),
+			partSpec("Torso", "Block", Vector3.new(0.84, 0.94, 0.52), CFrame.new(0, 2.12, 0), Color3.fromRGB(118, 234, 255), Enum.Material.Fabric),
+			partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.94, 0), Color3.fromRGB(242, 246, 255), Enum.Material.SmoothPlastic),
+			partSpec("StarSpike", "Wedge", Vector3.new(0.28, 0.92, 0.28), CFrame.new(0, 3.58, 0), Color3.fromRGB(255, 246, 168), Enum.Material.Neon, nil, true),
+			partSpec("StarRing", "Cylinder", Vector3.new(0.14, 2.24, 2.24), CFrame.new(0, 2.18, 0) * CFrame.Angles(math.rad(68), 0, math.rad(22)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("OrbitStar", "Ball", Vector3.new(0.48, 0.48, 0.48), CFrame.new(-0.96, 2.52, -0.28), Color3.fromRGB(255, 246, 168), Enum.Material.Neon, nil, true),
+		},
+	},
+	MayariMoonCrest = {
+		id = "MayariMoonCrest",
+		name = "Mayari",
+		rarity = "Celestial",
+		biomeId = "BathalaSky",
+		setId = "AlamatLegends",
+		basePhpPerSec = 480000000000,
+		basePhpPerMin = 28800000000000,
+		silhouette = "Mayari",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(168, 224, 255),
+		accentColor = Color3.fromRGB(45, 245, 216),
+		modelParts = {
+			partSpec("LunarGown", "Cylinder", Vector3.new(1.52, 1.24, 1.24), CFrame.new(0, 1.12, 0) * CYL_UP, Color3.fromRGB(168, 224, 255), Enum.Material.Fabric),
+			partSpec("Torso", "Block", Vector3.new(0.86, 0.94, 0.52), CFrame.new(0, 2.12, 0), Color3.fromRGB(198, 238, 255), Enum.Material.Fabric),
+			partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.94, 0), Color3.fromRGB(238, 242, 255), Enum.Material.SmoothPlastic),
+			partSpec("CrescentHalo", "Cylinder", Vector3.new(0.16, 2.18, 2.18), CFrame.new(0, 2.82, 0.42) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(186, 238, 255), Enum.Material.Neon, nil, true),
+			partSpec("LunarOrb", "Ball", Vector3.new(0.58, 0.58, 0.58), CFrame.new(0.88, 2.38, -0.28), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("OrbitRing", "Cylinder", Vector3.new(0.12, 2.25, 2.25), CFrame.new(0, 0.62, 0) * CYL_UP, Color3.fromRGB(168, 85, 247), Enum.Material.Neon, 0.15, true),
+		},
+	},
+	ApolakiChariot = {
+		id = "ApolakiChariot",
+		name = "Apolaki",
+		rarity = "Celestial",
+		biomeId = "BathalaSky",
+		setId = "AlamatLegends",
+		basePhpPerSec = 700000000000,
+		basePhpPerMin = 42000000000000,
+		silhouette = "Apolaki",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(255, 209, 42),
+		accentColor = Color3.fromRGB(255, 118, 32),
+		modelParts = {
+			partSpec("SolarRobe", "Cylinder", Vector3.new(1.48, 1.26, 1.26), CFrame.new(0, 1.12, 0) * CYL_UP, Color3.fromRGB(255, 168, 38), Enum.Material.Metal),
+			partSpec("Torso", "Block", Vector3.new(1.08, 1.08, 0.64), CFrame.new(0, 2.12, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
+			partSpec("Head", "Ball", Vector3.new(0.76, 0.78, 0.76), CFrame.new(0, 2.98, 0), Color3.fromRGB(255, 224, 168), Enum.Material.SmoothPlastic),
+			partSpec("SunRayVert", "Block", Vector3.new(0.28, 2.48, 0.18), CFrame.new(0, 2.74, 0.44), Color3.fromRGB(255, 228, 86), Enum.Material.Neon, nil, true),
+			partSpec("SunRayHoriz", "Block", Vector3.new(2.48, 0.28, 0.18), CFrame.new(0, 2.74, 0.44), Color3.fromRGB(255, 228, 86), Enum.Material.Neon, nil, true),
+			partSpec("SolarSpear", "Cylinder", Vector3.new(2.45, 0.16, 0.16), CFrame.new(0.92, 2.18, -0.24) * CYL_UP, Color3.fromRGB(255, 118, 32), Enum.Material.Neon, nil, true),
+		},
+	},
+	CelestialBakunawa = {
+		id = "CelestialBakunawa",
+		name = "Bakunawa",
+		rarity = "Celestial",
+		biomeId = "BathalaSky",
+		setId = "AlamatLegends",
+		basePhpPerSec = 950000000000,
+		basePhpPerMin = 57000000000000,
+		silhouette = "Bakunawa",
+		moveStyle = "fly",
+		primaryColor = Color3.fromRGB(45, 245, 216),
+		accentColor = Color3.fromRGB(255, 255, 255),
+		modelParts = {
+			partSpec("CoilLower", "Block", Vector3.new(1.65, 0.52, 0.68), CFrame.new(0, 0.72, 0.45) * CFrame.Angles(0, math.rad(22), 0), Color3.fromRGB(45, 245, 216), Enum.Material.SmoothPlastic),
+			partSpec("CoilMid", "Block", Vector3.new(1.55, 0.48, 0.62), CFrame.new(-0.48, 1.32, -0.22) * CFrame.Angles(math.rad(16), math.rad(-35), math.rad(18)), Color3.fromRGB(32, 210, 200), Enum.Material.SmoothPlastic),
+			partSpec("CoilUpper", "Block", Vector3.new(1.42, 0.46, 0.56), CFrame.new(0.42, 1.92, -0.15) * CFrame.Angles(math.rad(-14), math.rad(32), math.rad(-18)), Color3.fromRGB(45, 245, 216), Enum.Material.SmoothPlastic),
+			partSpec("DragonHead", "Block", Vector3.new(0.82, 0.68, 1.12), CFrame.new(0, 2.58, -0.62) * CFrame.Angles(math.rad(12), 0, 0), Color3.fromRGB(75, 255, 232), Enum.Material.Metal),
+			partSpec("CrestFin", "Wedge", Vector3.new(0.24, 0.62, 0.88), CFrame.new(0, 3.06, -0.36), Color3.fromRGB(235, 255, 255), Enum.Material.Neon, nil, true),
+			partSpec("LunarOrb", "Ball", Vector3.new(0.88, 0.88, 0.88), CFrame.new(0, 1.82, 0.48), Color3.fromRGB(255, 255, 240), Enum.Material.Neon, nil, true),
+			partSpec("WingLeft", "Wedge", Vector3.new(0.2, 1.28, 1.05), CFrame.new(-1.12, 2.18, -0.25) * CFrame.Angles(0, 0, math.rad(42)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("WingRight", "Wedge", Vector3.new(0.2, 1.28, 1.05), CFrame.new(1.12, 2.18, -0.25) * CFrame.Angles(0, 0, math.rad(-42)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+		},
+	},
+	BituinOrrery = {
+		id = "BituinOrrery",
+		name = "Kaptan",
+		rarity = "Celestial",
+		biomeId = "BathalaSky",
+		setId = "AlamatLegends",
+		basePhpPerSec = 1200000000000,
+		basePhpPerMin = 72000000000000,
+		silhouette = "Kaptan",
+		moveStyle = "float",
+		primaryColor = Color3.fromRGB(128, 224, 255),
+		accentColor = Color3.fromRGB(255, 224, 112),
+		modelParts = makeDiwataParts(Color3.fromRGB(128, 224, 255), Color3.fromRGB(255, 224, 112), Color3.fromRGB(45, 245, 216), true),
 	},
 	BathalaThrone = {
 		id = "BathalaThrone",
-		name = "Bathala Eternal Throne",
+		name = "Bathala",
 		rarity = "Celestial",
+		biomeId = "BathalaSky",
 		setId = "AlamatLegends",
-		basePhpPerMin = 1200000000000,
-		silhouette = "Throne",
+		basePhpPerSec = 1500000000000,
+		basePhpPerMin = 90000000000000,
+		silhouette = "Bathala",
+		moveStyle = "float",
 		primaryColor = Color3.fromRGB(255, 218, 72),
 		accentColor = Color3.fromRGB(45, 245, 216),
 		modelParts = {
-			partSpec("DaisBase", "Cylinder", Vector3.new(0.38, 2.35, 2.35), CFrame.new(0, 0.19, 0) * CYL_UP, Color3.fromRGB(24, 30, 58), Enum.Material.Marble),
-			partSpec("Seat", "Block", Vector3.new(1.45, 0.58, 1.25), CFrame.new(0, 0.68, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("ArmLeft", "Block", Vector3.new(0.28, 0.72, 1.25), CFrame.new(-0.78, 1.05, 0), Color3.fromRGB(255, 218, 68), Enum.Material.Metal),
-			partSpec("ArmRight", "Block", Vector3.new(0.28, 0.72, 1.25), CFrame.new(0.78, 1.05, 0), Color3.fromRGB(255, 218, 68), Enum.Material.Metal),
-			partSpec("ThroneBack", "Block", Vector3.new(1.55, 1.95, 0.34), CFrame.new(0, 1.82, 0.52), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("CelestialHalo", "Cylinder", Vector3.new(0.16, 2.05, 2.05), CFrame.new(0, 2.38, 0.68) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("EternalOrb", "Ball", Vector3.new(0.68, 0.68, 0.68), CFrame.new(0, 1.55, -0.05), Color3.fromRGB(235, 255, 255), Enum.Material.Neon, nil, true),
+			partSpec("DivineRobe", "Cylinder", Vector3.new(1.68, 1.48, 1.48), CFrame.new(0, 1.18, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
+			partSpec("Torso", "Block", Vector3.new(1.18, 1.18, 0.72), CFrame.new(0, 2.26, 0), Color3.fromRGB(255, 224, 92), Enum.Material.Metal),
+			partSpec("Head", "Ball", Vector3.new(0.82, 0.84, 0.82), CFrame.new(0, 3.2, 0), Color3.fromRGB(248, 252, 255), Enum.Material.Neon, nil, true),
+			partSpec("OuterHalo", "Cylinder", Vector3.new(0.16, 2.65, 2.65), CFrame.new(0, 2.86, 0.48) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("InnerHalo", "Cylinder", Vector3.new(0.14, 1.85, 1.85), CFrame.new(0, 2.86, 0.44) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 236, 128), Enum.Material.Neon, nil, true),
+			partSpec("EternalOrb", "Ball", Vector3.new(0.64, 0.64, 0.64), CFrame.new(0, 2.26, -0.68), Color3.fromRGB(235, 255, 255), Enum.Material.Neon, nil, true),
+			partSpec("SkyRing", "Cylinder", Vector3.new(0.16, 2.38, 2.38), CFrame.new(0, 0.56, 0) * CYL_UP, Color3.fromRGB(45, 245, 216), Enum.Material.Neon, 0.15, true),
 		},
 	},
 } :: { [TrophyId]: TrophyDef }
 
 GameConfig.TrophyOrder = {
-	-- Common (8)
+	-- 1. Barangay Yard (8)
 	"BambooSipa",
 	"ClayBanga",
 	"TsinelasTrophy",
+	"ToyTrumpo",
+	"LataTinCan",
+	"KawayanStilts",
+	"WovenBanig",
+	"BambooAlkansiya",
+	-- 2. Palengke (8)
 	"SorbetesCone",
 	"KwekKwekSkewer",
 	"SumanWrap",
 	"TahoCup",
-	"ToyTrumpo",
-	-- Rare (8)
+	"PandesalBasket",
+	"WovenBilao",
+	"HaloHaloGoblet",
+	"MangoCrate",
+	-- 3. Fiesta Plaza (8)
+	"SungkaBoard",
 	"MiniJeepney",
 	"TricycleSidecar",
-	"WovenBilao",
-	"BambooAlkansiya",
-	"HaloHaloGoblet",
 	"BarongBust",
-	"PandesalBasket",
-	"SungkaBoard",
-	-- Epic (8)
-	"GoldenSalakot",
-	"GlowingParol",
+	"BanderitasArch",
 	"LechonPlatter",
-	"VintaSailboat",
-	"KulintangGongs",
+	"GlowingParol",
+	"GoldenSalakot",
+	-- 4. Rice Terraces (8)
+	"IfugaoBale",
+	"PalaySheaf",
+	"BululGuardian",
+	"CordilleraGong",
 	"TamarawHorn",
-	"ChocolateHills",
-	"MayonCrest",
-	-- Legendary (8)
-	"SilverCarabao",
-	"RizalMonument",
-	"JeepneyCrown",
-	"SantoNinoStandard",
+	"WovenTapis",
+	"PineMistLantern",
 	"BanaueTerraces",
+	-- 5. Mayon Ridge (8)
+	"CagsawaBelfry",
+	"SiliEmberPot",
+	"AbacaLoom",
+	"MagmaBanga",
+	"MayonCrest",
+	"ObsidianCarabao",
+	"LavaParol",
+	"DaragangCrown",
+	-- 6. Chocolate Hills (8)
+	"BoholTarsier",
+	"LobocGuitar",
+	"CalamayShell",
+	"ChocolateHills",
 	"HigantesMask",
 	"AtiAtihanHeaddress",
 	"MorionesHelm",
-	-- Mythic (8)
-	"MythicSarimanok",
-	"IbongAdarna",
-	"MakilingHarp",
+	"SilverCarabao",
+	-- 7. Enchanted Forest (8)
+	"BaleteShrine",
+	"FireflyBanga",
+	"DiwataMirror",
+	"RizalMonument",
 	"KapreLantern",
 	"TikbalangMane",
+	"MakilingHarp",
+	"IbongAdarna",
+	-- 8. Pearl Sea (8)
+	"VintaSailboat",
+	"KulintangGongs",
+	"SouthSeaPearl",
+	"JeepneyCrown",
+	"CoralPagoda",
+	"CapizChandelier",
 	"SirenaTrident",
-	"BernabeGauntlet",
-	"BathalaSunDisc",
-	-- Celestial (8)
-	"CelestialBakunawa",
-	"MayariMoonCrest",
-	"TalaCrown",
-	"ApolakiChariot",
 	"AmanSinayaOrb",
+	-- 9. Mythic Diwata (8)
+	"SantoNinoStandard",
+	"BernabeGauntlet",
+	"SampaguitaScepter",
+	"KampilanBlade",
+	"BathalaSunDisc",
+	"MythicSarimanok",
 	"HananPhoenix",
 	"AnitunStormIdol",
+	-- 10. Bathala Sky (8)
+	"StarlightParol",
+	"CloudCarabao",
+	"TalaCrown",
+	"MayariMoonCrest",
+	"ApolakiChariot",
+	"CelestialBakunawa",
+	"BituinOrrery",
 	"BathalaThrone",
 } :: { TrophyId }
 
@@ -1833,7 +2527,19 @@ function GameConfig.getTrophy(trophyId: string): TrophyDef?
 	return (GameConfig.Trophies :: { [string]: TrophyDef })[trophyId]
 end
 
+local LEGACY_GIANT_VARIANT: TrophyVariantDef = {
+	id = "Crystal",
+	label = "GIANT",
+	multiplier = 2.0,
+	scale = 1.48,
+	weight = 0,
+	color = Color3.fromRGB(244, 63, 94),
+}
+
 function GameConfig.getTrophyVariant(variantId: string): TrophyVariantDef
+	if variantId == "Giant" then
+		return LEGACY_GIANT_VARIANT
+	end
 	local found = (GameConfig.TrophyVariants :: { [string]: TrophyVariantDef })[variantId]
 	return found or GameConfig.TrophyVariants.Normal
 end
@@ -1866,13 +2572,75 @@ function GameConfig.computeSetBonus(ownedTrophies: { [string]: unknown }): numbe
 	return math.min(totalBonus, 0.30)
 end
 
-local GOLDEN_TINT = Color3.fromRGB(255, 209, 42)
-local GOLDEN_NEON_TINT = Color3.fromRGB(255, 224, 96)
+local VARIANT_TINTS = {
+	SilverBody = Color3.fromRGB(214, 224, 238),
+	SilverNeon = Color3.fromRGB(238, 246, 255),
+	GoldenBody = Color3.fromRGB(255, 209, 42),
+	GoldenNeon = Color3.fromRGB(255, 232, 118),
+	CrystalBody = Color3.fromRGB(118, 222, 255),
+	CrystalNeon = Color3.fromRGB(186, 248, 255),
+	BathalaBody = Color3.fromRGB(45, 245, 216),
+	BathalaNeon = Color3.fromRGB(255, 232, 108),
+}
+
+local function applyVariantStyle(
+	part: BasePart,
+	variantId: string?,
+	baseColor: Color3,
+	baseMaterial: Enum.Material,
+	isNeon: boolean,
+	baseTransparency: number?
+)
+	if variantId == "Silver" then
+		if isNeon then
+			part.Material = Enum.Material.Neon
+			part.Color = baseColor:Lerp(VARIANT_TINTS.SilverNeon, 0.65)
+		else
+			part.Material = Enum.Material.Metal
+			part.Reflectance = 0.35
+			part.Color = baseColor:Lerp(VARIANT_TINTS.SilverBody, 0.72)
+		end
+	elseif variantId == "Golden" then
+		if isNeon then
+			part.Material = Enum.Material.Neon
+			part.Color = baseColor:Lerp(VARIANT_TINTS.GoldenNeon, 0.65)
+		else
+			part.Material = Enum.Material.Metal
+			part.Reflectance = 0.25
+			part.Color = baseColor:Lerp(VARIANT_TINTS.GoldenBody, 0.72)
+		end
+	elseif variantId == "Crystal" then
+		if isNeon then
+			part.Material = Enum.Material.Neon
+			part.Color = baseColor:Lerp(VARIANT_TINTS.CrystalNeon, 0.7)
+		else
+			part.Material = Enum.Material.Glass
+			part.Reflectance = 0.4
+			part.Color = baseColor:Lerp(VARIANT_TINTS.CrystalBody, 0.68)
+			part.Transparency = math.max(baseTransparency or 0, 0.22)
+		end
+	elseif variantId == "Bathala" then
+		if isNeon then
+			part.Material = Enum.Material.Neon
+			part.Color = baseColor:Lerp(VARIANT_TINTS.BathalaNeon, 0.72)
+		else
+			part.Material = Enum.Material.Metal
+			part.Reflectance = 0.45
+			part.Color = baseColor:Lerp(VARIANT_TINTS.BathalaBody, 0.65)
+		end
+	else
+		part.Material = if isNeon then Enum.Material.Neon else baseMaterial
+		part.Color = baseColor
+	end
+
+	if variantId ~= "Crystal" and baseTransparency ~= nil then
+		part.Transparency = baseTransparency
+	end
+end
 
 function GameConfig.buildTrophyModel(trophyId: string, variantId: string?, scale: number?): Model
 	local variantDef = GameConfig.getTrophyVariant(variantId or "Normal")
 	local totalScale = variantDef.scale * (scale or 1)
-	local isGolden = (variantId == "Golden")
 
 	-- (a) Prefer custom artist asset in ReplicatedStorage.Assets.Trophies[trophyId] if present
 	local assetsFolder = ReplicatedStorage:FindFirstChild("Assets")
@@ -1922,14 +2690,15 @@ function GameConfig.buildTrophyModel(trophyId: string, variantId: string?, scale
 					desc.CanCollide = false
 					desc.CanTouch = false
 					desc.CanQuery = false
-					if isGolden then
-						if desc.Material == Enum.Material.Neon then
-							desc.Color = desc.Color:Lerp(GOLDEN_NEON_TINT, 0.65)
-						else
-							desc.Material = Enum.Material.Metal
-							desc.Reflectance = 0.2
-							desc.Color = desc.Color:Lerp(GOLDEN_TINT, 0.72)
-						end
+					if desc ~= model.PrimaryPart and variantId and variantId ~= "Normal" and variantId ~= "Giant" then
+						applyVariantStyle(
+							desc,
+							variantId,
+							desc.Color,
+							desc.Material,
+							desc.Material == Enum.Material.Neon,
+							desc.Transparency
+						)
 					end
 				end
 			end
@@ -1987,29 +2756,15 @@ function GameConfig.buildTrophyModel(trophyId: string, variantId: string?, scale
 		part.CanTouch = false
 		part.CanQuery = false
 
-		if isGolden then
-			if spec.neon then
-				part.Material = Enum.Material.Neon
-				part.Color = spec.color:Lerp(GOLDEN_NEON_TINT, 0.65)
-			else
-				part.Material = Enum.Material.Metal
-				part.Reflectance = 0.2
-				part.Color = spec.color:Lerp(GOLDEN_TINT, 0.72)
-			end
-		else
-			part.Material = if spec.neon then Enum.Material.Neon else spec.material
-			part.Color = spec.color
-		end
-
-		if spec.transparency ~= nil then
-			part.Transparency = spec.transparency
-		end
+		applyVariantStyle(part, variantId, spec.color, spec.material, spec.neon == true, spec.transparency)
 
 		part.Parent = model
 	end
 
 	return model
 end
+
+GameConfig.buildFolkloreModel = GameConfig.buildTrophyModel
 
 local function buildProceduralModelFromSpecs(
 	modelName: string,
@@ -2340,8 +3095,8 @@ function GameConfig.rollBonusRarity(streak: number): RarityDef?
 end
 
 function GameConfig.getMaxRangeStuds(throwPower: number, bonusRange: number?): number
-	local baseRange = math.clamp(35 + throwPower * 0.65, 35, 225)
-	return math.clamp(baseRange + (bonusRange or 0), 35, 255)
+	local baseRange = math.clamp(35 + throwPower * 0.65, 35, 320)
+	return math.clamp(baseRange + (bonusRange or 0), 35, 520)
 end
 
 function GameConfig.getRangeZone(distStuds: number): OpenRangeZoneDef
@@ -2565,6 +3320,880 @@ function GameConfig.getMapWaypoint(waypointId: string): MapWaypointDef?
 		end
 	end
 	return nil
+end
+
+-- ============================================================================
+-- SIZE ESCALATION TIERS (Normal -> Big -> Large -> Huge -> Massive -> Gigantic -> Colossal)
+-- ============================================================================
+GameConfig.SizeTiers = {
+	Normal = {
+		id = "Normal",
+		label = "NORMAL",
+		mult = 1.0,
+		scale = 1.0,
+		oddsText = "1 in 6",
+		oddsDenom = 6,
+		color = Color3.fromRGB(214, 220, 228),
+	},
+	Big = {
+		id = "Big",
+		label = "BIG",
+		mult = 1.4,
+		scale = 1.35,
+		oddsText = "1 in 31",
+		oddsDenom = 31,
+		color = Color3.fromRGB(56, 189, 248),
+	},
+	Large = {
+		id = "Large",
+		label = "LARGE",
+		mult = 1.9,
+		scale = 1.75,
+		oddsText = "1 in 80",
+		oddsDenom = 80,
+		color = Color3.fromRGB(168, 85, 247),
+	},
+	Huge = {
+		id = "Huge",
+		label = "HUGE",
+		mult = 2.6,
+		scale = 2.3,
+		oddsText = "1 in 280",
+		oddsDenom = 280,
+		color = Color3.fromRGB(255, 209, 42),
+	},
+	Massive = {
+		id = "Massive",
+		label = "MASSIVE",
+		mult = 3.5,
+		scale = 3.0,
+		oddsText = "1 in 1,440",
+		oddsDenom = 1440,
+		color = Color3.fromRGB(244, 63, 94),
+	},
+	Gigantic = {
+		id = "Gigantic",
+		label = "GIGANTIC",
+		mult = 4.5,
+		scale = 3.6,
+		oddsText = "1 in 11,400",
+		oddsDenom = 11400,
+		color = Color3.fromRGB(255, 118, 42),
+	},
+	Colossal = {
+		id = "Colossal",
+		label = "COLOSSAL",
+		mult = 6.0,
+		scale = 4.2,
+		oddsText = "1 in 34,800",
+		oddsDenom = 34800,
+		color = Color3.fromRGB(45, 245, 216),
+	},
+} :: { [SizeTierId]: SizeTierDef }
+
+GameConfig.SizeTierOrder = {
+	"Normal",
+	"Big",
+	"Large",
+	"Huge",
+	"Massive",
+	"Gigantic",
+	"Colossal",
+} :: { SizeTierId }
+
+function GameConfig.getSizeTier(tierId: string?): SizeTierDef
+	if tierId then
+		local found = (GameConfig.SizeTiers :: { [string]: SizeTierDef })[tierId]
+		if found then
+			return found
+		end
+	end
+	return GameConfig.SizeTiers.Normal
+end
+
+function GameConfig.computeTrophyRatePerSec(
+	trophyId: string,
+	sizeTierId: string?,
+	variantId: string?,
+	level: number?
+): number
+	local trophy = GameConfig.getTrophy(trophyId)
+	if not trophy then
+		return 0
+	end
+	local sizeTier = GameConfig.getSizeTier(sizeTierId)
+	local variant = GameConfig.getTrophyVariant(variantId or "Normal")
+	local lv = level or 1
+	local levelMult = 1 + math.max(lv - 1, 0) * 0.15
+	return math.max(1, math.floor(trophy.basePhpPerSec * sizeTier.mult * variant.multiplier * levelMult + 0.5))
+end
+
+-- ============================================================================
+-- 10 FILIPINO BIOMES (80 COLLECTIBLES + 10 UNLOCKABLE TRAILS)
+-- ============================================================================
+GameConfig.Biomes = {
+	BarangayYard = {
+		id = "BarangayYard",
+		name = "Barangay Yard",
+		index = 1,
+		minDist = 0,
+		maxDist = 50,
+		requiredRange = 0,
+		color = Color3.fromRGB(76, 175, 80),
+		accentColor = Color3.fromRGB(163, 190, 76),
+		tab = "World",
+		trophyIds = {
+			"BambooSipa",
+			"ClayBanga",
+			"TsinelasTrophy",
+			"ToyTrumpo",
+			"LataTinCan",
+			"KawayanStilts",
+			"WovenBanig",
+			"BambooAlkansiya",
+		},
+		trailId = "BanigTrail",
+		trailName = "Banig Trail +2%",
+		trailBonus = 0.02,
+		trailColor = Color3.fromRGB(163, 190, 76),
+	},
+	Palengke = {
+		id = "Palengke",
+		name = "Palengke",
+		index = 2,
+		minDist = 50,
+		maxDist = 100,
+		requiredRange = 50,
+		color = Color3.fromRGB(245, 158, 11),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		tab = "World",
+		trophyIds = {
+			"SorbetesCone",
+			"KwekKwekSkewer",
+			"SumanWrap",
+			"TahoCup",
+			"PandesalBasket",
+			"WovenBilao",
+			"HaloHaloGoblet",
+			"MangoCrate",
+		},
+		trailId = "SampaguitaTrail",
+		trailName = "Sampaguita Trail +4%",
+		trailBonus = 0.04,
+		trailColor = Color3.fromRGB(255, 248, 225),
+	},
+	FiestaPlaza = {
+		id = "FiestaPlaza",
+		name = "Fiesta Plaza",
+		index = 3,
+		minDist = 100,
+		maxDist = 150,
+		requiredRange = 100,
+		color = Color3.fromRGB(56, 189, 248),
+		accentColor = Color3.fromRGB(239, 68, 68),
+		tab = "World",
+		trophyIds = {
+			"SungkaBoard",
+			"MiniJeepney",
+			"TricycleSidecar",
+			"BarongBust",
+			"BanderitasArch",
+			"LechonPlatter",
+			"GlowingParol",
+			"GoldenSalakot",
+		},
+		trailId = "PalayokTrail",
+		trailName = "Palayok Trail +6%",
+		trailBonus = 0.06,
+		trailColor = Color3.fromRGB(194, 96, 46),
+	},
+	RiceTerraces = {
+		id = "RiceTerraces",
+		name = "Rice Terraces",
+		index = 4,
+		minDist = 150,
+		maxDist = 200,
+		requiredRange = 150,
+		color = Color3.fromRGB(34, 197, 94),
+		accentColor = Color3.fromRGB(255, 224, 90),
+		tab = "World",
+		trophyIds = {
+			"IfugaoBale",
+			"PalaySheaf",
+			"BululGuardian",
+			"CordilleraGong",
+			"TamarawHorn",
+			"WovenTapis",
+			"PineMistLantern",
+			"BanaueTerraces",
+		},
+		trailId = "ParolGlow",
+		trailName = "Parol Glow +8%",
+		trailBonus = 0.08,
+		trailColor = Color3.fromRGB(255, 224, 90),
+	},
+	MayonRidge = {
+		id = "MayonRidge",
+		name = "Mayon Ridge",
+		index = 5,
+		minDist = 200,
+		maxDist = 250,
+		requiredRange = 200,
+		color = Color3.fromRGB(239, 68, 68),
+		accentColor = Color3.fromRGB(255, 128, 42),
+		tab = "World",
+		trophyIds = {
+			"CagsawaBelfry",
+			"SiliEmberPot",
+			"AbacaLoom",
+			"MagmaBanga",
+			"MayonCrest",
+			"ObsidianCarabao",
+			"LavaParol",
+			"DaragangCrown",
+		},
+		trailId = "VolcanoEmber",
+		trailName = "Volcano Ember +10%",
+		trailBonus = 0.10,
+		trailColor = Color3.fromRGB(255, 108, 28),
+	},
+	ChocolateHills = {
+		id = "ChocolateHills",
+		name = "Chocolate Hills",
+		index = 6,
+		minDist = 250,
+		maxDist = 300,
+		requiredRange = 250,
+		color = Color3.fromRGB(148, 94, 52),
+		accentColor = Color3.fromRGB(134, 212, 82),
+		tab = "World",
+		trophyIds = {
+			"BoholTarsier",
+			"LobocGuitar",
+			"CalamayShell",
+			"ChocolateHills",
+			"HigantesMask",
+			"AtiAtihanHeaddress",
+			"MorionesHelm",
+			"SilverCarabao",
+		},
+		trailId = "TarsierBreeze",
+		trailName = "Tarsier Breeze +11%",
+		trailBonus = 0.11,
+		trailColor = Color3.fromRGB(134, 212, 82),
+	},
+	EnchantedForest = {
+		id = "EnchantedForest",
+		name = "Enchanted Forest",
+		index = 7,
+		minDist = 300,
+		maxDist = 350,
+		requiredRange = 300,
+		color = Color3.fromRGB(168, 85, 247),
+		accentColor = Color3.fromRGB(96, 232, 186),
+		tab = "Mystery",
+		trophyIds = {
+			"BaleteShrine",
+			"FireflyBanga",
+			"DiwataMirror",
+			"RizalMonument",
+			"KapreLantern",
+			"TikbalangMane",
+			"MakilingHarp",
+			"IbongAdarna",
+		},
+		trailId = "DiwataMist",
+		trailName = "Diwata Mist +12%",
+		trailBonus = 0.12,
+		trailColor = Color3.fromRGB(168, 85, 247),
+	},
+	PearlSea = {
+		id = "PearlSea",
+		name = "Pearl Sea",
+		index = 8,
+		minDist = 350,
+		maxDist = 400,
+		requiredRange = 350,
+		color = Color3.fromRGB(14, 165, 233),
+		accentColor = Color3.fromRGB(168, 244, 255),
+		tab = "Mystery",
+		trophyIds = {
+			"VintaSailboat",
+			"KulintangGongs",
+			"SouthSeaPearl",
+			"JeepneyCrown",
+			"CoralPagoda",
+			"CapizChandelier",
+			"SirenaTrident",
+			"AmanSinayaOrb",
+		},
+		trailId = "PearlWave",
+		trailName = "Pearl Wave +14%",
+		trailBonus = 0.14,
+		trailColor = Color3.fromRGB(56, 218, 255),
+	},
+	MythicDiwata = {
+		id = "MythicDiwata",
+		name = "Mythic Diwata",
+		index = 9,
+		minDist = 400,
+		maxDist = 450,
+		requiredRange = 400,
+		color = Color3.fromRGB(244, 63, 94),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		tab = "Special",
+		trophyIds = {
+			"SantoNinoStandard",
+			"BernabeGauntlet",
+			"SampaguitaScepter",
+			"KampilanBlade",
+			"BathalaSunDisc",
+			"MythicSarimanok",
+			"HananPhoenix",
+			"AnitunStormIdol",
+		},
+		trailId = "SarimanokFlame",
+		trailName = "Sarimanok Flame +16%",
+		trailBonus = 0.16,
+		trailColor = Color3.fromRGB(244, 63, 94),
+	},
+	BathalaSky = {
+		id = "BathalaSky",
+		name = "Bathala Sky",
+		index = 10,
+		minDist = 450,
+		maxDist = 500,
+		requiredRange = 450,
+		color = Color3.fromRGB(45, 245, 216),
+		accentColor = Color3.fromRGB(255, 242, 168),
+		tab = "Special",
+		trophyIds = {
+			"StarlightParol",
+			"CloudCarabao",
+			"TalaCrown",
+			"MayariMoonCrest",
+			"ApolakiChariot",
+			"CelestialBakunawa",
+			"BituinOrrery",
+			"BathalaThrone",
+		},
+		trailId = "BathalaAura",
+		trailName = "Bathala Aura +20%",
+		trailBonus = 0.20,
+		trailColor = Color3.fromRGB(45, 245, 216),
+	},
+} :: { [BiomeId]: BiomeDef }
+
+GameConfig.BiomeOrder = {
+	"BarangayYard",
+	"Palengke",
+	"FiestaPlaza",
+	"RiceTerraces",
+	"MayonRidge",
+	"ChocolateHills",
+	"EnchantedForest",
+	"PearlSea",
+	"MythicDiwata",
+	"BathalaSky",
+} :: { BiomeId }
+
+function GameConfig.getBiome(id: string): BiomeDef?
+	return (GameConfig.Biomes :: { [string]: BiomeDef })[id]
+end
+
+function GameConfig.getBiomeForDist(dist: number): BiomeDef
+	local clamped = math.max(dist, 0)
+	for _, biomeId in ipairs(GameConfig.BiomeOrder) do
+		local biome = GameConfig.Biomes[biomeId]
+		if clamped >= biome.minDist and clamped < biome.maxDist then
+			return biome
+		end
+	end
+	return GameConfig.Biomes[GameConfig.BiomeOrder[#GameConfig.BiomeOrder]]
+end
+
+function GameConfig.getNextBiome(maxRange: number): BiomeDef?
+	for _, biomeId in ipairs(GameConfig.BiomeOrder) do
+		local biome = GameConfig.Biomes[biomeId]
+		if maxRange < biome.requiredRange then
+			return biome
+		end
+	end
+	return nil
+end
+
+-- ============================================================================
+-- 21 PROGRESSIVE FILIPINO LAUNCHERS / GEAR & LUCK DICE SYSTEM
+-- ============================================================================
+GameConfig.DiceMults = {
+	Wood = {
+		tier = "Wood",
+		minMult = 1,
+		maxMult = 2,
+		color = Color3.fromRGB(180, 122, 64),
+		label = "x1-x2",
+	},
+	Bronze = {
+		tier = "Bronze",
+		minMult = 2,
+		maxMult = 3,
+		color = Color3.fromRGB(205, 127, 50),
+		label = "x2-x3",
+	},
+	Silver = {
+		tier = "Silver",
+		minMult = 2,
+		maxMult = 4,
+		color = Color3.fromRGB(198, 208, 218),
+		label = "x2-x4",
+	},
+	Gold = {
+		tier = "Gold",
+		minMult = 3,
+		maxMult = 5,
+		color = Color3.fromRGB(255, 209, 42),
+		label = "x3-x5",
+	},
+	Diamond = {
+		tier = "Diamond",
+		minMult = 4,
+		maxMult = 6,
+		color = Color3.fromRGB(56, 189, 248),
+		label = "x4-x6",
+	},
+	Mythic = {
+		tier = "Mythic",
+		minMult = 5,
+		maxMult = 7,
+		color = Color3.fromRGB(244, 63, 94),
+		label = "x5-x7",
+	},
+	Celestial = {
+		tier = "Celestial",
+		minMult = 6,
+		maxMult = 8,
+		color = Color3.fromRGB(45, 245, 216),
+		label = "x6-x8",
+	},
+} :: { [DiceTier]: DiceMultDef }
+
+GameConfig.Gear = {
+	KawayanTirador = {
+		id = "KawayanTirador",
+		name = "Kawayan Tirador",
+		rarity = "Common",
+		cost = 0,
+		rangeBonus = 0,
+		diceSlots = { "Wood" },
+		primaryColor = Color3.fromRGB(163, 190, 76),
+		accentColor = Color3.fromRGB(239, 68, 68),
+		shapeStyle = "Slingshot",
+	},
+	PalengkeSlingshot = {
+		id = "PalengkeSlingshot",
+		name = "Palengke Slingshot",
+		rarity = "Common",
+		cost = 2000,
+		rangeBonus = 10,
+		diceSlots = { "Wood", "Wood" },
+		primaryColor = Color3.fromRGB(180, 122, 64),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		shapeStyle = "Slingshot",
+	},
+	BangaSling = {
+		id = "BangaSling",
+		name = "Banga Clay Sling",
+		rarity = "Common",
+		cost = 25000,
+		rangeBonus = 22,
+		diceSlots = { "Wood", "Bronze" },
+		primaryColor = Color3.fromRGB(194, 96, 46),
+		accentColor = Color3.fromRGB(224, 194, 132),
+		shapeStyle = "Slingshot",
+	},
+	TsinelasBlaster = {
+		id = "TsinelasBlaster",
+		name = "Tsinelas Blaster",
+		rarity = "Uncommon",
+		cost = 300000,
+		rangeBonus = 36,
+		diceSlots = { "Bronze", "Bronze" },
+		primaryColor = Color3.fromRGB(56, 189, 248),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		shapeStyle = "Blaster",
+	},
+	LataPopCannon = {
+		id = "LataPopCannon",
+		name = "Lata Pop Cannon",
+		rarity = "Uncommon",
+		cost = 1500000,
+		rangeBonus = 52,
+		diceSlots = { "Bronze", "Silver" },
+		primaryColor = Color3.fromRGB(214, 222, 232),
+		accentColor = Color3.fromRGB(239, 68, 68),
+		shapeStyle = "Blaster",
+	},
+	BambooBoga = {
+		id = "BambooBoga",
+		name = "Bamboo Boga Blaster",
+		rarity = "Uncommon",
+		cost = 20000000,
+		rangeBonus = 70,
+		diceSlots = { "Bronze", "Bronze", "Silver" },
+		primaryColor = Color3.fromRGB(34, 197, 94),
+		accentColor = Color3.fromRGB(255, 168, 38),
+		shapeStyle = "Blaster",
+	},
+	JeepneyHornLauncher = {
+		id = "JeepneyHornLauncher",
+		name = "Jeepney Horn Launcher",
+		rarity = "Rare",
+		cost = 300000000,
+		rangeBonus = 90,
+		diceSlots = { "Silver", "Silver" },
+		primaryColor = Color3.fromRGB(239, 68, 68),
+		accentColor = Color3.fromRGB(232, 238, 246),
+		shapeStyle = "HornCannon",
+	},
+	VintaWindLauncher = {
+		id = "VintaWindLauncher",
+		name = "Vinta Wind Launcher",
+		rarity = "Rare",
+		cost = 3000000000,
+		rangeBonus = 112,
+		diceSlots = { "Silver", "Gold" },
+		primaryColor = Color3.fromRGB(56, 189, 248),
+		accentColor = Color3.fromRGB(239, 68, 68),
+		shapeStyle = "HornCannon",
+	},
+	KulintangSonicCannon = {
+		id = "KulintangSonicCannon",
+		name = "Kulintang Sonic Cannon",
+		rarity = "Rare",
+		cost = 40000000000,
+		rangeBonus = 135,
+		diceSlots = { "Silver", "Silver", "Gold" },
+		primaryColor = Color3.fromRGB(238, 184, 48),
+		accentColor = Color3.fromRGB(168, 85, 247),
+		shapeStyle = "HornCannon",
+	},
+	ParolStarCannon = {
+		id = "ParolStarCannon",
+		name = "Parol Star Cannon",
+		rarity = "Epic",
+		cost = 500000000000,
+		rangeBonus = 160,
+		diceSlots = { "Gold", "Gold" },
+		primaryColor = Color3.fromRGB(255, 224, 90),
+		accentColor = Color3.fromRGB(168, 85, 247),
+		shapeStyle = "StarCannon",
+	},
+	MayonMagmaLauncher = {
+		id = "MayonMagmaLauncher",
+		name = "Mayon Magma Launcher",
+		rarity = "Epic",
+		cost = 6000000000000,
+		rangeBonus = 185,
+		diceSlots = { "Gold", "Diamond" },
+		primaryColor = Color3.fromRGB(92, 86, 98),
+		accentColor = Color3.fromRGB(255, 108, 28),
+		shapeStyle = "StarCannon",
+	},
+	TamarawChargeCannon = {
+		id = "TamarawChargeCannon",
+		name = "Tamaraw Charge Cannon",
+		rarity = "Epic",
+		cost = 75000000000000,
+		rangeBonus = 212,
+		diceSlots = { "Gold", "Gold", "Diamond" },
+		primaryColor = Color3.fromRGB(148, 86, 247),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		shapeStyle = "StarCannon",
+	},
+	SalakotDiscLauncher = {
+		id = "SalakotDiscLauncher",
+		name = "Salakot Disc Launcher",
+		rarity = "Legendary",
+		cost = 750000000000000,
+		rangeBonus = 240,
+		diceSlots = { "Diamond", "Diamond" },
+		primaryColor = Color3.fromRGB(255, 209, 42),
+		accentColor = Color3.fromRGB(239, 68, 68),
+		shapeStyle = "OrnateBow",
+	},
+	CarabaoWarBow = {
+		id = "CarabaoWarBow",
+		name = "Carabao Horn Bow",
+		rarity = "Legendary",
+		cost = 6e15,
+		rangeBonus = 268,
+		diceSlots = { "Diamond", "Diamond", "Gold" },
+		primaryColor = Color3.fromRGB(208, 218, 228),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		shapeStyle = "OrnateBow",
+	},
+	BanaueSunBow = {
+		id = "BanaueSunBow",
+		name = "Banaue Sun Bow",
+		rarity = "Legendary",
+		cost = 40e15,
+		rangeBonus = 298,
+		diceSlots = { "Diamond", "Mythic" },
+		primaryColor = Color3.fromRGB(72, 198, 92),
+		accentColor = Color3.fromRGB(255, 218, 68),
+		shapeStyle = "OrnateBow",
+	},
+	SarimanokBow = {
+		id = "SarimanokBow",
+		name = "Sarimanok Flame Bow",
+		rarity = "Mythic",
+		cost = 300e15,
+		rangeBonus = 330,
+		diceSlots = { "Diamond", "Mythic", "Mythic" },
+		primaryColor = Color3.fromRGB(244, 63, 94),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		shapeStyle = "OrnateBow",
+	},
+	AdarnaChordLauncher = {
+		id = "AdarnaChordLauncher",
+		name = "Adarna Chord Cannon",
+		rarity = "Mythic",
+		cost = 1.5e18,
+		rangeBonus = 362,
+		diceSlots = { "Mythic", "Mythic", "Mythic" },
+		primaryColor = Color3.fromRGB(255, 114, 68),
+		accentColor = Color3.fromRGB(56, 189, 248),
+		shapeStyle = "StarCannon",
+	},
+	MakilingCrystalRail = {
+		id = "MakilingCrystalRail",
+		name = "Makiling Crystal Rail",
+		rarity = "Mythic",
+		cost = 6e18,
+		rangeBonus = 395,
+		diceSlots = { "Mythic", "Mythic", "Celestial" },
+		primaryColor = Color3.fromRGB(52, 218, 148),
+		accentColor = Color3.fromRGB(255, 214, 78),
+		shapeStyle = "CelestialRail",
+	},
+	BakunawaLunarRail = {
+		id = "BakunawaLunarRail",
+		name = "Bakunawa Lunar Rail",
+		rarity = "Celestial",
+		cost = 20e18,
+		rangeBonus = 430,
+		diceSlots = { "Mythic", "Celestial", "Celestial" },
+		primaryColor = Color3.fromRGB(45, 245, 216),
+		accentColor = Color3.fromRGB(235, 255, 255),
+		shapeStyle = "CelestialRail",
+	},
+	MayariStarlightRail = {
+		id = "MayariStarlightRail",
+		name = "Mayari Starlight Rail",
+		rarity = "Celestial",
+		cost = 300e18,
+		rangeBonus = 465,
+		diceSlots = { "Celestial", "Celestial", "Celestial" },
+		primaryColor = Color3.fromRGB(128, 224, 255),
+		accentColor = Color3.fromRGB(168, 85, 247),
+		shapeStyle = "CelestialRail",
+	},
+	BathalaCelestialRail = {
+		id = "BathalaCelestialRail",
+		name = "Bathala Celestial Rail",
+		rarity = "Celestial",
+		cost = 25e21,
+		rangeBonus = 500,
+		diceSlots = { "Celestial", "Celestial", "Celestial", "Celestial" },
+		primaryColor = Color3.fromRGB(255, 218, 72),
+		accentColor = Color3.fromRGB(45, 245, 216),
+		shapeStyle = "CelestialRail",
+	},
+} :: { [string]: GearDef }
+
+GameConfig.GearOrder = {
+	"KawayanTirador",
+	"PalengkeSlingshot",
+	"BangaSling",
+	"TsinelasBlaster",
+	"LataPopCannon",
+	"BambooBoga",
+	"JeepneyHornLauncher",
+	"VintaWindLauncher",
+	"KulintangSonicCannon",
+	"ParolStarCannon",
+	"MayonMagmaLauncher",
+	"TamarawChargeCannon",
+	"SalakotDiscLauncher",
+	"CarabaoWarBow",
+	"BanaueSunBow",
+	"SarimanokBow",
+	"AdarnaChordLauncher",
+	"MakilingCrystalRail",
+	"BakunawaLunarRail",
+	"MayariStarlightRail",
+	"BathalaCelestialRail",
+} :: { string }
+
+function GameConfig.getGear(gearId: string): GearDef?
+	return GameConfig.Gear[gearId]
+end
+
+function GameConfig.buildGearModel(gearId: string, scale: number?): Model
+	local gear = GameConfig.getGear(gearId) or GameConfig.Gear.KawayanTirador
+	local p = gear.primaryColor
+	local a = gear.accentColor
+	local highTier = (
+		gear.rarity == "Epic"
+		or gear.rarity == "Legendary"
+		or gear.rarity == "Mythic"
+		or gear.rarity == "Celestial"
+	)
+	local bodyMat = if highTier then Enum.Material.Metal else Enum.Material.Wood
+	local accentMat = if highTier then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	local specs: { TrophyPartSpec }
+
+	if gear.shapeStyle == "Slingshot" then
+		specs = {
+			partSpec("Grip", "Cylinder", Vector3.new(1.15, 0.34, 0.34), CFrame.new(0, 0.58, 0) * CYL_UP, p, Enum.Material.Wood),
+			partSpec("ForkLeft", "Cylinder", Vector3.new(1.1, 0.24, 0.24), CFrame.new(-0.42, 1.48, 0) * CFrame.Angles(0, 0, math.rad(118)), p, Enum.Material.Wood),
+			partSpec("ForkRight", "Cylinder", Vector3.new(1.1, 0.24, 0.24), CFrame.new(0.42, 1.48, 0) * CFrame.Angles(0, 0, math.rad(62)), p, Enum.Material.Wood),
+			partSpec("BandLeft", "Block", Vector3.new(0.12, 0.14, 0.85), CFrame.new(-0.68, 1.92, 0.38) * CFrame.Angles(0, math.rad(-22), 0), a, Enum.Material.SmoothPlastic),
+			partSpec("BandRight", "Block", Vector3.new(0.12, 0.14, 0.85), CFrame.new(0.68, 1.92, 0.38) * CFrame.Angles(0, math.rad(22), 0), a, Enum.Material.SmoothPlastic),
+			partSpec("Pouch", "Block", Vector3.new(0.42, 0.26, 0.18), CFrame.new(0, 1.92, 0.78), Color3.fromRGB(96, 56, 30), Enum.Material.Fabric),
+		}
+	elseif gear.shapeStyle == "Blaster" then
+		specs = {
+			partSpec("Grip", "Block", Vector3.new(0.36, 0.95, 0.44), CFrame.new(0, 0.52, 0.58) * CFrame.Angles(math.rad(-14), 0, 0), Color3.fromRGB(58, 56, 62), Enum.Material.SmoothPlastic),
+			partSpec("Receiver", "Block", Vector3.new(0.58, 0.68, 1.65), CFrame.new(0, 1.18, 0.08), p, Enum.Material.SmoothPlastic),
+			partSpec("Barrel", "Cylinder", Vector3.new(1.45, 0.48, 0.48), CFrame.new(0, 1.24, -1.12) * CFrame.Angles(0, math.rad(90), 0), a, Enum.Material.Metal),
+			partSpec("MuzzleRing", "Cylinder", Vector3.new(0.24, 0.64, 0.64), CFrame.new(0, 1.24, -1.82) * CFrame.Angles(0, math.rad(90), 0), p, accentMat, nil, highTier),
+			partSpec("TopSight", "Block", Vector3.new(0.22, 0.26, 0.78), CFrame.new(0, 1.64, -0.15), a, accentMat, nil, highTier),
+		}
+	elseif gear.shapeStyle == "HornCannon" then
+		specs = {
+			partSpec("Grip", "Block", Vector3.new(0.38, 0.92, 0.48), CFrame.new(0, 0.5, 0.62) * CFrame.Angles(math.rad(-12), 0, 0), Color3.fromRGB(52, 50, 56), Enum.Material.Metal),
+			partSpec("TubeBack", "Cylinder", Vector3.new(1.4, 0.62, 0.62), CFrame.new(0, 1.22, 0.15) * CFrame.Angles(0, math.rad(90), 0), p, Enum.Material.Metal),
+			partSpec("HornMid", "Cylinder", Vector3.new(0.95, 0.88, 0.88), CFrame.new(0, 1.22, -0.88) * CFrame.Angles(0, math.rad(90), 0), a, Enum.Material.Metal),
+			partSpec("HornBell", "Cylinder", Vector3.new(0.55, 1.32, 1.32), CFrame.new(0, 1.22, -1.52) * CFrame.Angles(0, math.rad(90), 0), p, Enum.Material.Metal),
+			partSpec("BellGlow", "Cylinder", Vector3.new(0.18, 1.02, 1.02), CFrame.new(0, 1.22, -1.78) * CFrame.Angles(0, math.rad(90), 0), a, Enum.Material.Neon, nil, true),
+			partSpec("FinTop", "Wedge", Vector3.new(0.2, 0.52, 0.92), CFrame.new(0, 1.78, -0.2), a, Enum.Material.Metal),
+		}
+	elseif gear.shapeStyle == "StarCannon" then
+		specs = {
+			partSpec("Grip", "Block", Vector3.new(0.42, 0.95, 0.52), CFrame.new(0, 0.52, 0.68) * CFrame.Angles(math.rad(-12), 0, 0), Color3.fromRGB(48, 42, 58), Enum.Material.Metal),
+			partSpec("CoreChamber", "Ball", Vector3.new(1.12, 1.12, 1.12), CFrame.new(0, 1.28, -0.08), a, Enum.Material.Neon, nil, true),
+			partSpec("Chassis", "Block", Vector3.new(0.86, 0.78, 1.85), CFrame.new(0, 1.24, -0.05), p, bodyMat),
+			partSpec("StarBarrel", "Cylinder", Vector3.new(1.45, 0.62, 0.62), CFrame.new(0, 1.28, -1.35) * CFrame.Angles(0, math.rad(90), 0), p, Enum.Material.Metal),
+			partSpec("StarFinL", "Wedge", Vector3.new(0.18, 0.78, 0.95), CFrame.new(-0.68, 1.32, -1.05) * CFrame.Angles(0, 0, math.rad(72)), a, Enum.Material.Neon, nil, true),
+			partSpec("StarFinR", "Wedge", Vector3.new(0.18, 0.78, 0.95), CFrame.new(0.68, 1.32, -1.05) * CFrame.Angles(0, 0, math.rad(-72)), a, Enum.Material.Neon, nil, true),
+		}
+	elseif gear.shapeStyle == "OrnateBow" then
+		specs = {
+			partSpec("Riser", "Block", Vector3.new(0.32, 1.05, 0.36), CFrame.new(0, 1.25, -0.25), p, bodyMat),
+			partSpec("LimbUpper", "Block", Vector3.new(0.24, 1.25, 0.24), CFrame.new(0, 2.22, 0.05) * CFrame.Angles(math.rad(24), 0, 0), p, bodyMat),
+			partSpec("LimbLower", "Block", Vector3.new(0.24, 1.25, 0.24), CFrame.new(0, 0.28, 0.05) * CFrame.Angles(math.rad(-24), 0, 0), p, bodyMat),
+			partSpec("BowString", "Cylinder", Vector3.new(2.55, 0.06, 0.06), CFrame.new(0, 1.25, 0.34) * CYL_UP, a, Enum.Material.Neon, nil, true),
+			partSpec("ArrowShaft", "Cylinder", Vector3.new(2.05, 0.12, 0.12), CFrame.new(0, 1.25, -0.45) * CFrame.Angles(0, math.rad(90), 0), a, Enum.Material.Neon, nil, true),
+			partSpec("CrestGem", "Ball", Vector3.new(0.46, 0.46, 0.46), CFrame.new(0, 1.25, -0.48), a, Enum.Material.Neon, nil, true),
+		}
+	else
+		-- CelestialRail
+		specs = {
+			partSpec("Grip", "Block", Vector3.new(0.38, 0.92, 0.48), CFrame.new(0, 0.52, 0.75) * CFrame.Angles(math.rad(-14), 0, 0), Color3.fromRGB(28, 34, 62), Enum.Material.Metal),
+			partSpec("RailTop", "Block", Vector3.new(0.32, 0.24, 2.85), CFrame.new(0, 1.56, -0.58), p, Enum.Material.Metal),
+			partSpec("RailBottom", "Block", Vector3.new(0.32, 0.24, 2.85), CFrame.new(0, 0.96, -0.58), p, Enum.Material.Metal),
+			partSpec("EnergyBeam", "Block", Vector3.new(0.22, 0.22, 2.72), CFrame.new(0, 1.26, -0.62), a, Enum.Material.Neon, nil, true),
+			partSpec("OrbitHalo", "Cylinder", Vector3.new(0.14, 1.38, 1.38), CFrame.new(0, 1.26, -0.95) * CFrame.Angles(0, math.rad(90), 0), a, Enum.Material.Neon, nil, true),
+			partSpec("CoreOrb", "Ball", Vector3.new(0.62, 0.62, 0.62), CFrame.new(0, 1.26, 0.28), a, Enum.Material.Neon, nil, true),
+		}
+	end
+
+	return buildProceduralModelFromSpecs(gear.id, specs, scale)
+end
+
+-- ============================================================================
+-- 6 DUMMY UPGRADE TIERS & 7 PEN CAPACITY TIERS
+-- ============================================================================
+GameConfig.DummyStages = {
+	{
+		stage = 1,
+		name = "Bamboo Dummy",
+		cost = 0,
+		gainPerShot = 5,
+		color = Color3.fromRGB(163, 190, 76),
+		accentColor = Color3.fromRGB(180, 122, 64),
+		material = Enum.Material.Wood,
+		scale = 1.0,
+	},
+	{
+		stage = 2,
+		name = "Clay Palayok Dummy",
+		cost = 250,
+		gainPerShot = 12,
+		color = Color3.fromRGB(194, 96, 46),
+		accentColor = Color3.fromRGB(255, 209, 42),
+		material = Enum.Material.Sandstone,
+		scale = 1.08,
+	},
+	{
+		stage = 3,
+		name = "Coconut Dummy",
+		cost = 2500,
+		gainPerShot = 28,
+		color = Color3.fromRGB(122, 74, 38),
+		accentColor = Color3.fromRGB(52, 168, 72),
+		material = Enum.Material.WoodPlanks,
+		scale = 1.15,
+	},
+	{
+		stage = 4,
+		name = "Adobe Stone Dummy",
+		cost = 25000,
+		gainPerShot = 65,
+		color = Color3.fromRGB(148, 146, 138),
+		accentColor = Color3.fromRGB(56, 189, 248),
+		material = Enum.Material.Slate,
+		scale = 1.24,
+	},
+	{
+		stage = 5,
+		name = "Golden Carabao Dummy",
+		cost = 350000,
+		gainPerShot = 150,
+		color = Color3.fromRGB(255, 209, 42),
+		accentColor = Color3.fromRGB(239, 68, 68),
+		material = Enum.Material.Metal,
+		scale = 1.34,
+	},
+	{
+		stage = 6,
+		name = "Mythic Bakunawa Dummy",
+		cost = 5000000,
+		gainPerShot = 350,
+		color = Color3.fromRGB(45, 245, 216),
+		accentColor = Color3.fromRGB(244, 63, 94),
+		material = Enum.Material.Neon,
+		scale = 1.45,
+	},
+} :: { DummyStageDef }
+
+function GameConfig.getDummyStage(stage: number): DummyStageDef?
+	return GameConfig.DummyStages[stage]
+end
+
+GameConfig.PenSlotTiers = {
+	{ tier = 1, slots = 4, cost = 0, label = "4 SLOTS" },
+	{ tier = 2, slots = 6, cost = 500, label = "6 SLOTS" },
+	{ tier = 3, slots = 8, cost = 5000, label = "8 SLOTS" },
+	{ tier = 4, slots = 10, cost = 50000, label = "10 SLOTS" },
+	{ tier = 5, slots = 12, cost = 750000, label = "12 SLOTS" },
+	{ tier = 6, slots = 14, cost = 12000000, label = "14 SLOTS" },
+	{ tier = 7, slots = 16, cost = 250000000, label = "16 SLOTS" },
+} :: { PenSlotTierDef }
+
+function GameConfig.getPenSlotTier(tier: number): PenSlotTierDef?
+	return GameConfig.PenSlotTiers[tier]
 end
 
 return GameConfig

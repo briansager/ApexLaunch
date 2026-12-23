@@ -82,15 +82,14 @@ type AnimatedFoam = {
 }
 
 type AnimatedRangeTarget = {
-	part: Part,
-	accent: Part?,
+	model: Model,
 	baseX: number,
 	baseY: number,
 	baseZ: number,
 	bobPhase: number,
 	moveSpeed: number,
 	moveAmp: number,
-	isCan: boolean,
+	spinSpeed: number,
 }
 
 local animatedNPCs: { AnimatedNPC } = {}
@@ -151,7 +150,7 @@ local function createSignBillboard(
 	billboard.Size = UDim2.fromOffset(widthPx or 180, heightPx or 46)
 	billboard.StudsOffset = Vector3.new(0, offsetY, 0)
 	billboard.AlwaysOnTop = false
-	billboard.MaxDistance = maxDistance or 85
+	billboard.MaxDistance = math.min(maxDistance or 42, 42)
 	billboard.Parent = parent
 
 	local card = Instance.new("Frame")
@@ -445,7 +444,7 @@ local function createEntryPad(
 	})
 
 	if not skipBillboard then
-		createSignBillboard(pad, labelTitle, labelSub, color, 4.6, 180, 46, 85)
+		createSignBillboard(pad, labelTitle, labelSub, color, 4.6, 180, 46, 42)
 	end
 	return pad
 end
@@ -1168,8 +1167,8 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 	})
 	makePart({
 		name = "OppositeBankGrass",
-		size = Vector3.new(spanX, 4, 358),
-		cframe = CFrame.new(0, 0, -321),
+		size = Vector3.new(spanX, 4, 638),
+		cframe = CFrame.new(0, 0, -461),
 		color = Color3.fromRGB(91, 189, 76),
 		material = Enum.Material.Plastic,
 		topStuds = true,
@@ -1693,7 +1692,7 @@ local function buildFiestaStage(root: Folder)
 	bannerSub.TextScaled = true
 	bannerSub.Parent = bannerBg
 
-	createSignBillboard(backdrop, "MALIGAYANG FIESTA!", "LIVE BARANGAY STAGE!", C.FiestaRed, 7.2, 196, 48, 110)
+	createSignBillboard(backdrop, "MALIGAYANG FIESTA!", "LIVE BARANGAY STAGE!", C.FiestaRed, 7.2, 196, 48, 42)
 
 	for _, sx in ipairs({ -11.5, 11.5 }) do
 		makePart({
@@ -1821,7 +1820,7 @@ local function buildNeighborhoodAndStreets(root: Folder)
 		Vector3.new(-152, 2, 64),
 	}
 
-	local poleHeight = 22
+	local poleHeight = 26
 	for i, basePos in ipairs(polePositions) do
 		makePart({
 			name = "ElectricPost_" .. tostring(i),
@@ -1866,15 +1865,15 @@ local function buildNeighborhoodAndStreets(root: Folder)
 		buildDroopingWire(streetFolder, pA - Vector3.new(0, 0.85, 0), pB - Vector3.new(0, 0.85, 0), 4.0)
 
 		if i == 1 or i == 2 or i == 3 or i == 5 or i == 6 or i == 7 then
-			buildBanderitasString(streetFolder, pA - Vector3.new(0, 1.6, 0), pB - Vector3.new(0, 1.6, 0), 14, 3.0)
+			buildBanderitasString(streetFolder, pA - Vector3.new(0, 1.2, 0), pB - Vector3.new(0, 1.2, 0), 14, 2.0)
 		end
 	end
 
-	-- Extra festive banderitas connecting court roof corners to street poles
-	buildBanderitasString(streetFolder, Vector3.new(-38, 24, -36), Vector3.new(-42, 20.5, -88), 12, 2.4)
-	buildBanderitasString(streetFolder, Vector3.new(38, 24, -36), Vector3.new(42, 20.5, -88), 12, 2.4)
-	buildBanderitasString(streetFolder, Vector3.new(-38, 24, 36), Vector3.new(-42, 20.5, 64), 12, 2.4)
-	buildBanderitasString(streetFolder, Vector3.new(38, 24, 36), Vector3.new(42, 20.5, 64), 12, 2.4)
+	-- Extra festive banderitas connecting court roof corners to street poles (kept high above FloorTopY + 18)
+	buildBanderitasString(streetFolder, Vector3.new(-38, 24.4, -36), Vector3.new(-42, 25.0, -88), 12, 1.8)
+	buildBanderitasString(streetFolder, Vector3.new(38, 24.4, -36), Vector3.new(42, 25.0, -88), 12, 1.8)
+	buildBanderitasString(streetFolder, Vector3.new(-38, 24.4, 36), Vector3.new(-42, 25.0, 64), 12, 1.8)
+	buildBanderitasString(streetFolder, Vector3.new(38, 24.4, 36), Vector3.new(42, 25.0, 64), 12, 1.8)
 end
 
 -- ============================================================================
@@ -3650,9 +3649,9 @@ local function buildFiestaBoulevard(root: Folder)
 		end
 	end
 
-	-- Fiesta Banderitas Poles + Overhead Crisscrossing Banderitas placed strictly at alleys & ends (zero lot fence/sign clipping!)
+	-- Fiesta Banderitas Poles + Overhead Crisscrossing Banderitas raised high (all flags >= FloorTopY + 22, clear of lot gate medallions)
 	local blvdPoleZs = { 56, 80, 178, 290, 392 }
-	local poleH = 22
+	local poleH = 27
 	for idx, pz in ipairs(blvdPoleZs) do
 		for _, side in ipairs({ -1, 1 }) do
 			local px = side * 18.6
@@ -3684,24 +3683,24 @@ local function buildFiestaBoulevard(root: Folder)
 			end
 		end
 
-		-- Cross-boulevard banderitas at every pole pair
+		-- Cross-boulevard banderitas at every pole pair (high overhead, clear of lot gate medallions)
 		local topY = 2.0 + poleH - 0.8
-		buildBanderitasString(blvdFolder, Vector3.new(-18.6, topY, pz), Vector3.new(18.6, topY, pz), 14, 2.3)
+		buildBanderitasString(blvdFolder, Vector3.new(-18.6, topY, pz), Vector3.new(18.6, topY, pz), 14, 1.6)
 		if idx % 2 == 0 then
-			buildStringLanterns(blvdFolder, Vector3.new(-18.6, topY - 0.9, pz), Vector3.new(18.6, topY - 0.9, pz), 8, 1.9)
+			buildStringLanterns(blvdFolder, Vector3.new(-18.6, topY - 0.9, pz), Vector3.new(18.6, topY - 0.9, pz), 8, 1.4)
 		end
 
-		-- Diagonal crisscrossing fiesta banderitas between consecutive pole pairs
+		-- Diagonal crisscrossing fiesta banderitas between consecutive pole pairs (high overhead canopy)
 		if idx < #blvdPoleZs then
 			local nextZ = blvdPoleZs[idx + 1]
-			buildBanderitasString(blvdFolder, Vector3.new(-18.6, topY, pz), Vector3.new(18.6, topY, nextZ), 16, 2.8)
-			buildBanderitasString(blvdFolder, Vector3.new(18.6, topY, pz), Vector3.new(-18.6, topY, nextZ), 16, 2.8)
+			buildBanderitasString(blvdFolder, Vector3.new(-18.6, topY, pz), Vector3.new(18.6, topY, nextZ), 16, 2.0)
+			buildBanderitasString(blvdFolder, Vector3.new(18.6, topY, pz), Vector3.new(-18.6, topY, nextZ), 16, 2.0)
 		end
 	end
 
 	-- Overhead welcome banderitas connecting Boulevard north poles straight into the Covered Court eaves
-	buildBanderitasString(blvdFolder, Vector3.new(-18.6, 23.2, 56), Vector3.new(-14, 24.4, 36), 10, 1.8)
-	buildBanderitasString(blvdFolder, Vector3.new(18.6, 23.2, 56), Vector3.new(14, 24.4, 36), 10, 1.8)
+	buildBanderitasString(blvdFolder, Vector3.new(-18.6, 28.2, 56), Vector3.new(-14, 24.4, 36), 10, 1.4)
+	buildBanderitasString(blvdFolder, Vector3.new(18.6, 28.2, 56), Vector3.new(14, 24.4, 36), 10, 1.4)
 
 	-- Warm Barangay Lampposts lining both sidewalks strictly in the open alley/end zones (never clipping lot gates or signs)
 	for _, lz in ipairs({ 82, 174, 182, 286, 294, 388 }) do
@@ -3838,10 +3837,10 @@ local function buildPerimeterHorizon(root: Folder)
 		{ pos = Vector3.new(-175, 2, 460), size = Vector3.new(150, 62, 75), color = hillNear, yaw = 8 },
 		{ pos = Vector3.new(0, 2, 468), size = Vector3.new(185, 74, 78), color = hillMid, yaw = 0 },
 		{ pos = Vector3.new(175, 2, 460), size = Vector3.new(150, 62, 75), color = hillNear, yaw = -8 },
-		-- North horizon beyond the Open Fiesta Range (Z = -450..-480)
-		{ pos = Vector3.new(-185, 2, -455), size = Vector3.new(150, 68, 70), color = hillNear, yaw = -10 },
-		{ pos = Vector3.new(0, 2, -465), size = Vector3.new(190, 82, 74), color = hillMid, yaw = 4 },
-		{ pos = Vector3.new(185, 2, -455), size = Vector3.new(150, 68, 70), color = hillNear, yaw = 10 },
+		-- North horizon beyond the 500-stud 10-Biome Open Fiesta Range (Z = -735..-745)
+		{ pos = Vector3.new(-185, 2, -735), size = Vector3.new(150, 68, 70), color = hillNear, yaw = -10 },
+		{ pos = Vector3.new(0, 2, -745), size = Vector3.new(190, 82, 74), color = hillMid, yaw = 4 },
+		{ pos = Vector3.new(185, 2, -735), size = Vector3.new(150, 68, 70), color = hillNear, yaw = 10 },
 	}
 	for i, h in ipairs(hillSpecs) do
 		buildLayeredHill(horizonFolder, "HorizonHill_" .. tostring(i), h.pos, h.size, h.color, h.yaw)
@@ -4106,6 +4105,459 @@ local function buildStartupBahayKubo(houseModel: Model, baseCF: CFrame)
 	light.Parent = lantern
 end
 
+local function buildPicketFenceRun(
+	parent: Instance,
+	runName: string,
+	centerCF: CFrame,
+	lengthX: number,
+	picketColor: Color3,
+	railColor: Color3
+)
+	-- Bamboo horizontal rails (lower + upper)
+	for idx, ry in ipairs({ 0.9, 2.35 }) do
+		makePart({
+			name = runName .. "_Rail" .. tostring(idx),
+			size = Vector3.new(lengthX, 0.28, 0.34),
+			cframe = centerCF * CFrame.new(0, ry, 0),
+			color = railColor,
+			material = Enum.Material.Wood,
+			parent = parent,
+		})
+	end
+
+	-- Crisp white picket slats spaced cleanly along the run
+	local picketSpacing = 2.6
+	local count = math.max(2, math.floor(lengthX / picketSpacing))
+	local startX = -lengthX * 0.5 + 0.6
+	local step = (lengthX - 1.2) / math.max(1, count - 1)
+	for i = 0, count - 1 do
+		local px = startX + i * step
+		makePart({
+			name = runName .. "_Picket_" .. tostring(i + 1),
+			size = Vector3.new(0.58, 2.95, 0.24),
+			cframe = centerCF * CFrame.new(px, 1.55, 0),
+			color = picketColor,
+			material = Enum.Material.WoodPlanks,
+			canCollide = false,
+			parent = parent,
+		})
+	end
+
+	-- Solid invisible collision barrier for the fence run so players walk through the open gate
+	makePart({
+		name = runName,
+		size = Vector3.new(lengthX, 3.0, 0.65),
+		cframe = centerCF * CFrame.new(0, 1.5, 0),
+		color = picketColor,
+		material = Enum.Material.SmoothPlastic,
+		transparency = 1,
+		canCollide = true,
+		parent = parent,
+	})
+end
+
+local function buildGateOverheadSign(lotFolder: Folder, lotCF: CFrame, lotD: number, lotLabel: string)
+	local gateZ = -lotD * 0.5
+	local signY = 13.0 -- FloorTopY (2) + 13.0 = Y 15.0, raised cleanly above gate & boulevard sightlines
+
+	-- Sleek twin wooden arch posts & slim crossbar framing the circular gate medallion
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({
+			name = if side < 0 then "GateSignPostL" else "GateSignPostR",
+			size = Vector3.new(0.65, 7.4, 0.65),
+			cframe = lotCF * CFrame.new(side * 8.6, 9.5, gateZ),
+			color = C.WarmWood,
+			material = Enum.Material.Wood,
+			canCollide = false,
+			parent = lotFolder,
+		})
+	end
+
+	makePart({
+		name = "GateArchBeam",
+		size = Vector3.new(17.6, 0.5, 0.5),
+		cframe = lotCF * CFrame.new(0, signY, gateZ),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		canCollide = false,
+		parent = lotFolder,
+	})
+
+	-- Compact cylindrical gold-rimmed medallion backing facing the boulevard
+	local medallionCF = lotCF * CFrame.new(0, signY, gateZ) * CFrame.Angles(0, math.pi * 0.5, 0)
+	local gateSign = makePart({
+		name = "GateOverheadSign",
+		size = Vector3.new(0.45, 4.4, 4.4),
+		cframe = medallionCF,
+		color = C.SunYellow,
+		material = Enum.Material.SmoothPlastic,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = lotFolder,
+	})
+	gateSign:SetAttribute("LotLabel", lotLabel)
+
+	makePart({
+		name = "GateMedallionCore",
+		size = Vector3.new(0.52, 3.85, 3.85),
+		cframe = medallionCF,
+		color = Color3.fromRGB(24, 34, 56),
+		material = Enum.Material.SmoothPlastic,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = lotFolder,
+	})
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "GateSignGui"
+	bb.Size = UDim2.fromOffset(96, 118)
+	bb.StudsOffset = Vector3.new(0, 0, 0)
+	bb.AlwaysOnTop = false
+	bb.MaxDistance = 42
+	bb.Parent = gateSign
+
+	local rootFrame = Instance.new("Frame")
+	rootFrame.Name = "MedallionRoot"
+	rootFrame.Size = UDim2.fromScale(1, 1)
+	rootFrame.BackgroundTransparency = 1
+	rootFrame.BorderSizePixel = 0
+	rootFrame.Parent = bb
+
+	local circle = Instance.new("Frame")
+	circle.Name = "PortraitCircle"
+	circle.Size = UDim2.fromOffset(78, 78)
+	circle.Position = UDim2.new(0.5, -39, 0, 2)
+	circle.BackgroundColor3 = Color3.fromRGB(24, 34, 56)
+	circle.BackgroundTransparency = 0.04
+	circle.BorderSizePixel = 0
+	circle.Parent = rootFrame
+
+	local circleCorner = Instance.new("UICorner")
+	circleCorner.CornerRadius = UDim.new(0.5, 0)
+	circleCorner.Parent = circle
+
+	local circleStroke = Instance.new("UIStroke")
+	circleStroke.Color = C.SunYellow
+	circleStroke.Thickness = 3.5
+	circleStroke.Parent = circle
+
+	local avatarImg = Instance.new("ImageLabel")
+	avatarImg.Name = "AvatarImage"
+	avatarImg.Size = UDim2.fromScale(1, 1)
+	avatarImg.Position = UDim2.fromScale(0, 0)
+	avatarImg.BackgroundColor3 = Color3.fromRGB(244, 240, 232)
+	avatarImg.BorderSizePixel = 0
+	avatarImg.Image = ""
+	avatarImg.ScaleType = Enum.ScaleType.Crop
+	avatarImg.Visible = false
+	avatarImg.ZIndex = 2
+	avatarImg.Parent = circle
+
+	local avCorner = Instance.new("UICorner")
+	avCorner.CornerRadius = UDim.new(0.5, 0)
+	avCorner.Parent = avatarImg
+
+	local avStroke = Instance.new("UIStroke")
+	avStroke.Color = C.SunYellow
+	avStroke.Thickness = 3
+	avStroke.Parent = avatarImg
+
+	local ownerLbl = Instance.new("TextLabel")
+	ownerLbl.Name = "OwnerLabel"
+	ownerLbl.BackgroundTransparency = 1
+	ownerLbl.Position = UDim2.fromScale(0.08, 0.28)
+	ownerLbl.Size = UDim2.fromScale(0.84, 0.44)
+	ownerLbl.Font = Enum.Font.FredokaOne
+	ownerLbl.Text = lotLabel
+	ownerLbl.TextColor3 = C.SunYellow
+	ownerLbl.TextXAlignment = Enum.TextXAlignment.Center
+	ownerLbl.TextScaled = true
+	ownerLbl.ZIndex = 1
+	ownerLbl.Parent = circle
+	addTextStroke(ownerLbl, 2.5)
+
+	local rateLbl = Instance.new("TextLabel")
+	rateLbl.Name = "RateLabel"
+	rateLbl.BackgroundTransparency = 1
+	rateLbl.Position = UDim2.new(0, 0, 0, 84)
+	rateLbl.Size = UDim2.new(1, 0, 0, 28)
+	rateLbl.Font = Enum.Font.FredokaOne
+	rateLbl.Text = "Php 0/s"
+	rateLbl.TextColor3 = Color3.fromRGB(74, 255, 114)
+	rateLbl.TextXAlignment = Enum.TextXAlignment.Center
+	rateLbl.TextScaled = true
+	rateLbl.Parent = rootFrame
+	addTextStroke(rateLbl, 3.0)
+end
+
+local function buildWoodenUpgradeBoard(
+	lotFolder: Folder,
+	boardName: string,
+	promptName: string,
+	padName: string,
+	padType: string,
+	lotId: number,
+	boardCF: CFrame,
+	padCF: CFrame,
+	titleText: string,
+	costText: string,
+	actionText: string,
+	objectText: string,
+	accentColor: Color3
+)
+	local boardModel = Instance.new("Model")
+	boardModel.Name = boardName
+	boardModel:SetAttribute("LotId", lotId)
+	boardModel:SetAttribute("BoardType", padType)
+	boardModel.Parent = lotFolder
+
+	-- Twin timber support posts
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({
+			name = "BoardPost_" .. (if side < 0 then "L" else "R"),
+			size = Vector3.new(0.65, 7.6, 0.65),
+			cframe = boardCF * CFrame.new(side * 3.8, 3.8, 0),
+			color = Color3.fromRGB(134, 86, 42),
+			material = Enum.Material.Wood,
+			parent = boardModel,
+		})
+	end
+
+	-- Sloped little nipa/wood roof eaves over the wooden sign board
+	makePart({
+		name = "BoardRoof",
+		size = Vector3.new(9.2, 0.45, 2.0),
+		cframe = boardCF * CFrame.new(0, 7.8, -0.1) * CFrame.Angles(math.rad(-14), 0, 0),
+		color = accentColor,
+		material = Enum.Material.WoodPlanks,
+		canCollide = false,
+		parent = boardModel,
+	})
+
+	-- Wooden plank sign face
+	local boardFace = makePart({
+		name = "BoardFace",
+		size = Vector3.new(8.2, 4.4, 0.55),
+		cframe = boardCF * CFrame.new(0, 5.2, 0),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = boardModel,
+	})
+	boardModel.PrimaryPart = boardFace
+
+	local sGui = Instance.new("SurfaceGui")
+	sGui.Name = "BoardSurfaceGui"
+	sGui.Face = Enum.NormalId.Front
+	sGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sGui.PixelsPerStud = 44
+	sGui.LightInfluence = 0
+	sGui.Parent = boardFace
+
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(116, 74, 34)
+	bg.BorderSizePixel = 0
+	bg.Parent = sGui
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(64, 38, 16)
+	stroke.Thickness = 6
+	stroke.Parent = bg
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Name = "TitleLabel"
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Position = UDim2.fromScale(0.05, 0.08)
+	titleLbl.Size = UDim2.fromScale(0.90, 0.44)
+	titleLbl.Font = Enum.Font.FredokaOne
+	titleLbl.Text = titleText
+	titleLbl.TextColor3 = C.White
+	titleLbl.TextScaled = true
+	titleLbl.Parent = bg
+	addTextStroke(titleLbl, 2.5)
+
+	local costLbl = Instance.new("TextLabel")
+	costLbl.Name = "CostLabel"
+	costLbl.BackgroundTransparency = 1
+	costLbl.Position = UDim2.fromScale(0.08, 0.54)
+	costLbl.Size = UDim2.fromScale(0.84, 0.38)
+	costLbl.Font = Enum.Font.FredokaOne
+	costLbl.Text = costText
+	costLbl.TextColor3 = Color3.fromRGB(102, 255, 132)
+	costLbl.TextScaled = true
+	costLbl.Parent = bg
+	addTextStroke(costLbl, 2.5)
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = promptName
+	prompt.ActionText = actionText
+	prompt.ObjectText = objectText
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.MaxActivationDistance = 12
+	prompt.HoldDuration = 0
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = boardFace
+
+	-- Front glowing trigger pad right in front of the wooden board
+	local pad = makePart({
+		name = padName,
+		size = Vector3.new(6.8, 0.42, 4.4),
+		cframe = padCF,
+		color = accentColor,
+		material = Enum.Material.Neon,
+		canCollide = false,
+		parent = lotFolder,
+	})
+	pad:SetAttribute("PadType", padType)
+	pad:SetAttribute("LotId", lotId)
+
+	makePart({
+		name = padName .. "_Inner",
+		size = Vector3.new(5.6, 0.16, 3.4),
+		cframe = padCF * CFrame.new(0, 0.22, 0),
+		color = C.Cream,
+		material = Enum.Material.Plastic,
+		topStuds = true,
+		canCollide = false,
+		parent = lotFolder,
+	})
+end
+
+local function buildLotTrainingStation(lotFolder: Folder, lotCF: CFrame, lotId: number)
+	-- Wooden training bench beside the plot's front-right yard
+	local benchModel = Instance.new("Model")
+	benchModel.Name = "LotDummyBench"
+	benchModel:SetAttribute("LotId", lotId)
+	benchModel.Parent = lotFolder
+
+	local benchCF = lotCF * CFrame.new(28.5, 0.25, -43.0)
+	local benchTop = makePart({
+		name = "BenchTop",
+		size = Vector3.new(6.4, 0.55, 2.6),
+		cframe = benchCF * CFrame.new(0, 2.1, 0),
+		color = C.WarmWood,
+		material = Enum.Material.WoodPlanks,
+		parent = benchModel,
+	})
+	benchModel.PrimaryPart = benchTop
+
+	for _, lx in ipairs({ -2.6, 2.6 }) do
+		for _, lz in ipairs({ -0.9, 0.9 }) do
+			makePart({
+				name = "BenchLeg",
+				size = Vector3.new(0.45, 2.0, 0.45),
+				cframe = benchCF * CFrame.new(lx, 1.0, lz),
+				color = Color3.fromRGB(132, 84, 40),
+				material = Enum.Material.Wood,
+				parent = benchModel,
+			})
+		end
+	end
+	makePart({
+		name = "BenchBrace",
+		size = Vector3.new(5.2, 0.35, 0.4),
+		cframe = benchCF * CFrame.new(0, 0.85, 0),
+		color = Color3.fromRGB(132, 84, 40),
+		material = Enum.Material.Wood,
+		canCollide = false,
+		parent = benchModel,
+	})
+
+	-- Upgradeable multi-part training dummy (Stage 1: Bamboo Dummy)
+	local dummyModel = Instance.new("Model")
+	dummyModel.Name = "LotDummyModel"
+	dummyModel:SetAttribute("LotId", lotId)
+	dummyModel:SetAttribute("DummyStage", 1)
+	dummyModel.Parent = lotFolder
+
+	local dummyCF = lotCF * CFrame.new(28.5, 0.25, -39.6)
+	makePart({
+		name = "DummyBase",
+		size = Vector3.new(2.8, 0.5, 2.8),
+		cframe = dummyCF * CFrame.new(0, 0.25, 0),
+		color = Color3.fromRGB(136, 94, 48),
+		material = Enum.Material.Wood,
+		parent = dummyModel,
+	})
+	makePart({
+		name = "DummyPost",
+		size = Vector3.new(0.55, 5.2, 0.55),
+		cframe = dummyCF * CFrame.new(0, 2.8, 0),
+		color = C.Bamboo,
+		material = Enum.Material.Wood,
+		parent = dummyModel,
+	})
+	local dummyBody = makePart({
+		name = "DummyBody",
+		size = Vector3.new(3.0, 2.2, 2.2),
+		cframe = dummyCF * CFrame.new(0, 3.6, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color = Color3.fromRGB(186, 206, 88),
+		material = Enum.Material.WoodPlanks,
+		shape = Enum.PartType.Cylinder,
+		parent = dummyModel,
+	})
+	dummyModel.PrimaryPart = dummyBody
+
+	makePart({
+		name = "DummyCrossArms",
+		size = Vector3.new(4.2, 0.48, 0.48),
+		cframe = dummyCF * CFrame.new(0, 4.1, 0),
+		color = C.Bamboo,
+		material = Enum.Material.Wood,
+		canCollide = false,
+		parent = dummyModel,
+	})
+	makePart({
+		name = "DummyHead",
+		size = Vector3.new(1.55, 1.55, 1.55),
+		cframe = dummyCF * CFrame.new(0, 5.75, 0),
+		color = Color3.fromRGB(218, 198, 138),
+		material = Enum.Material.Wood,
+		shape = Enum.PartType.Ball,
+		canCollide = false,
+		parent = dummyModel,
+	})
+	makePart({
+		name = "DummyTargetRing",
+		size = Vector3.new(0.24, 1.65, 1.65),
+		cframe = dummyCF * CFrame.new(0, 3.6, -1.16) * CFrame.Angles(0, math.pi / 2, 0),
+		color = C.FiestaRed,
+		material = Enum.Material.Neon,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = dummyModel,
+	})
+
+	-- Glowing white neon circle trigger pad right in front of the bench
+	local padCF = lotCF * CFrame.new(28.5, 0.42, -48.0)
+	local trainPad = makePart({
+		name = "LotTrainPad",
+		size = Vector3.new(0.38, 6.8, 6.8),
+		cframe = padCF * CFrame.Angles(0, 0, math.pi / 2),
+		color = C.White,
+		material = Enum.Material.Neon,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = lotFolder,
+	})
+	trainPad:SetAttribute("IsLotTrainPad", true)
+	trainPad:SetAttribute("PadType", "LotTrain")
+	trainPad:SetAttribute("LotId", lotId)
+
+	makePart({
+		name = "LotTrainPadRing",
+		size = Vector3.new(0.22, 7.6, 7.6),
+		cframe = padCF * CFrame.new(0, 0.08, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color = Color3.fromRGB(224, 244, 255),
+		material = Enum.Material.Neon,
+		transparency = 0.3,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = lotFolder,
+	})
+	createSignBillboard(trainPad, "TRAIN POWER", "STEP ON PAD", C.SkyBlue, 4.2, 160, 44, 42)
+end
+
 local function buildResidentialLots(root: Folder)
 	local lotsRoot = Instance.new("Folder")
 	lotsRoot.Name = "ResidentialLots"
@@ -4121,6 +4573,7 @@ local function buildResidentialLots(root: Folder)
 		lotFolder:SetAttribute("HouseStage", 1)
 		lotFolder:SetAttribute("StoredPhp", 0)
 		lotFolder:SetAttribute("PhpPerMin", 0)
+		lotFolder:SetAttribute("PhpPerSec", 0)
 		lotFolder.Parent = lotsRoot
 
 		-- lotCF Front (-Z) faces straight toward Fiesta Boulevard (X = 0)
@@ -4128,7 +4581,7 @@ local function buildResidentialLots(root: Folder)
 		local lotW = lot.lotSize.X -- 76 (along boulevard Z)
 		local lotD = lot.lotSize.Z -- 84 (depth away from boulevard X)
 
-		-- Spacious 76x84 yard turf & front concrete courtyard
+		-- Spacious 76x84 yard turf, bright fenced PenArea & front paved walkway
 		makePart({
 			name = "LotGround",
 			size = lot.lotSize,
@@ -4138,51 +4591,66 @@ local function buildResidentialLots(root: Folder)
 			topStuds = true,
 			parent = lotFolder,
 		})
+		local penArea = makePart({
+			name = "PenArea",
+			size = Vector3.new(56, 0.28, 38),
+			cframe = lotCF * CFrame.new(0, 0.26, -15),
+			color = Color3.fromRGB(122, 214, 96),
+			material = Enum.Material.Plastic,
+			topStuds = true,
+			parent = lotFolder,
+		})
+		penArea:SetAttribute("IsPenArea", true)
+		penArea:SetAttribute("LotId", lot.id)
+		penArea:SetAttribute("PenMinLocalX", -24)
+		penArea:SetAttribute("PenMaxLocalX", 22)
+		penArea:SetAttribute("PenMinLocalZ", -26)
+		penArea:SetAttribute("PenMaxLocalZ", 2)
+		lotFolder:SetAttribute("PenMinLocalX", -24)
+		lotFolder:SetAttribute("PenMaxLocalX", 22)
+		lotFolder:SetAttribute("PenMinLocalZ", -26)
+		lotFolder:SetAttribute("PenMaxLocalZ", 2)
+
 		makePart({
 			name = "LotCourtyard",
-			size = Vector3.new(54, 0.26, 36),
-			cframe = lotCF * CFrame.new(0, 0.24, -18),
+			size = Vector3.new(54, 0.16, 36),
+			cframe = lotCF * CFrame.new(0, 0.18, -18),
 			color = Color3.fromRGB(224, 218, 204),
 			material = Enum.Material.Concrete,
+			canCollide = false,
 			parent = lotFolder,
 		})
 		-- Paved walkway connecting wide 16-stud front gate directly onto Fiesta Boulevard sidewalk
 		makePart({
 			name = "LotWalkway",
-			size = Vector3.new(14, 0.28, 8.0),
-			cframe = lotCF * CFrame.new(0, 0.16, -(lotD * 0.5 + 2.0)),
+			size = Vector3.new(14, 0.28, 9.0),
+			cframe = lotCF * CFrame.new(0, 0.16, -(lotD * 0.5 + 2.5)),
 			color = Color3.fromRGB(214, 210, 200),
 			material = Enum.Material.Concrete,
 			parent = lotFolder,
 		})
 
-		-- Perimeter fence bordering sides, back, and front wings (wide 16-stud gate opening)
-		local fenceColor = C.Cream
-		makePart({
-			name = "FenceBack",
-			size = Vector3.new(lotW, 2.4, 0.65),
-			cframe = lotCF * CFrame.new(0, 1.4, lotD * 0.5),
-			color = fenceColor,
-			material = Enum.Material.WoodPlanks,
-			parent = lotFolder,
-		})
+		-- White & Bamboo picket perimeter fence with wide open front gate
+		local picketColor = Color3.fromRGB(252, 250, 244)
+		local bambooRail = C.Bamboo
+		buildPicketFenceRun(lotFolder, "FenceBack", lotCF * CFrame.new(0, 0.2, lotD * 0.5), lotW, picketColor, bambooRail)
 		for _, side in ipairs({ -1, 1 }) do
-			makePart({
-				name = if side < 0 then "FenceLeft" else "FenceRight",
-				size = Vector3.new(0.65, 2.4, lotD),
-				cframe = lotCF * CFrame.new(side * (lotW * 0.5), 1.4, 0),
-				color = fenceColor,
-				material = Enum.Material.WoodPlanks,
-				parent = lotFolder,
-			})
-			makePart({
-				name = if side < 0 then "FenceFrontLeft" else "FenceFrontRight",
-				size = Vector3.new(30.0, 2.4, 0.65),
-				cframe = lotCF * CFrame.new(side * 23.0, 1.4, -lotD * 0.5),
-				color = fenceColor,
-				material = Enum.Material.WoodPlanks,
-				parent = lotFolder,
-			})
+			buildPicketFenceRun(
+				lotFolder,
+				if side < 0 then "FenceLeft" else "FenceRight",
+				lotCF * CFrame.new(side * (lotW * 0.5), 0.2, 0) * CFrame.Angles(0, math.pi / 2, 0),
+				lotD,
+				picketColor,
+				bambooRail
+			)
+			buildPicketFenceRun(
+				lotFolder,
+				if side < 0 then "FenceFrontLeft" else "FenceFrontRight",
+				lotCF * CFrame.new(side * 23.0, 0.2, -lotD * 0.5),
+				30.0,
+				picketColor,
+				bambooRail
+			)
 			-- Front gate stone pillars + warm glowing gate lanterns
 			makePart({
 				name = if side < 0 then "GatePillarLeft" else "GatePillarRight",
@@ -4204,14 +4672,52 @@ local function buildResidentialLots(root: Folder)
 			})
 		end
 
-		-- Sleek Sculpted Marble & Gold Avatar Portrait Pedestal neatly beside the front-left gate pillar (clear of walkway)
+		-- Compact Circular Avatar-Portrait Gate Medallion (Y = FloorTopY + 13.0 = 15.0) with AvatarImage & crisp green RateLabel
+		buildGateOverheadSign(lotFolder, lotCF, lotD, lot.label)
+
+		-- Twin Wooden Front Boards flanking the open gate (Left: Dummy Upgrade, Right: Pen Slots)
+		buildWoodenUpgradeBoard(
+			lotFolder,
+			"DummyUpgradeBoard",
+			"DummyUpgradePrompt",
+			"DummyUpgradePad",
+			"DummyUpgrade",
+			lot.id,
+			lotCF * CFrame.new(-17.5, 0.25, -(lotD * 0.5 + 1.0)),
+			lotCF * CFrame.new(-17.5, 0.42, -(lotD * 0.5 + 5.2)),
+			"DUMMY UPGRADE > CLAY PALAYOK",
+			"Php 250",
+			"UPGRADE DUMMY",
+			"Clay Palayok Dummy",
+			Color3.fromRGB(245, 158, 11)
+		)
+		buildWoodenUpgradeBoard(
+			lotFolder,
+			"PenSlotsBoard",
+			"PenSlotsPrompt",
+			"PenSlotsPad",
+			"PenSlots",
+			lot.id,
+			lotCF * CFrame.new(15.5, 0.25, -(lotD * 0.5 + 1.0)),
+			lotCF * CFrame.new(15.5, 0.42, -(lotD * 0.5 + 5.2)),
+			"4 > 6 SLOTS",
+			"Php 500",
+			"ADD PEN SLOTS",
+			"4 > 6 Slots",
+			C.LeafGreen
+		)
+
+		-- Personal Training Dummy Bench + Upgradeable Dummy + Glowing White Circle Pad beside front yard
+		buildLotTrainingStation(lotFolder, lotCF, lot.id)
+
+		-- Sleek Sculpted Marble & Gold Avatar Portrait Pedestal kept intact beside front-left fence
 		local avatarStand = Instance.new("Model")
 		avatarStand.Name = "AvatarBustStand"
 		avatarStand:SetAttribute("LotId", lot.id)
 		avatarStand:SetAttribute("OwnerUserId", 0)
 		avatarStand.Parent = lotFolder
 
-		local standCF = lotCF * CFrame.new(-14.5, 0, -(lotD * 0.5 + 1.2))
+		local standCF = lotCF * CFrame.new(-27.0, 0, -(lotD * 0.5 + 1.2))
 		local marbleWhite = Color3.fromRGB(248, 245, 238)
 		local marbleCream = Color3.fromRGB(238, 233, 222)
 		local brushedGold = Color3.fromRGB(234, 186, 62)
@@ -4469,7 +4975,7 @@ local function buildResidentialLots(root: Folder)
 		tpBillboard.Size = UDim2.fromOffset(128, 32)
 		tpBillboard.StudsOffset = Vector3.new(0, 4.0, 0)
 		tpBillboard.AlwaysOnTop = false
-		tpBillboard.MaxDistance = 65
+		tpBillboard.MaxDistance = 42
 		tpBillboard.Parent = tpPad
 
 		local tpCard = Instance.new("Frame")
@@ -4513,95 +5019,6 @@ local function buildResidentialLots(root: Folder)
 		houseModel.Name = "HouseModel"
 		houseModel.Parent = lotFolder
 		buildStartupBahayKubo(houseModel, lotCF * CFrame.new(0, 0.25, 22))
-
-		-- 8 Well-Spaced Yard Trophy Pedestals in two rows of 4 (front row Z=-20, rear row Z=-8, wide central aisle)
-		local pedOffsets = {
-			Vector3.new(-8.5, 0.25, -20.0),
-			Vector3.new(8.5, 0.25, -20.0),
-			Vector3.new(-20.0, 0.25, -20.0),
-			Vector3.new(20.0, 0.25, -20.0),
-			Vector3.new(-8.5, 0.25, -8.0),
-			Vector3.new(8.5, 0.25, -8.0),
-			Vector3.new(-20.0, 0.25, -8.0),
-			Vector3.new(20.0, 0.25, -8.0),
-		}
-		for slotIdx, offset in ipairs(pedOffsets) do
-			local pedModel = Instance.new("Model")
-			pedModel.Name = "LotPedestal_" .. tostring(slotIdx)
-			pedModel:SetAttribute("SlotIndex", slotIdx)
-			pedModel:SetAttribute("Unlocked", false)
-			pedModel.Parent = lotFolder
-
-			local pedCF = lotCF * CFrame.new(offset)
-			local pedBase = makePart({
-				name = "PedestalBase",
-				size = Vector3.new(3.8, 1.8, 3.8),
-				cframe = pedCF * CFrame.new(0, 0.9, 0),
-				color = Color3.fromRGB(232, 224, 206),
-				material = Enum.Material.SmoothPlastic,
-				transparency = 0.72,
-				canCollide = false,
-				parent = pedModel,
-			})
-			makePart({
-				name = "PedestalRim",
-				size = Vector3.new(4.2, 0.28, 4.2),
-				cframe = pedCF * CFrame.new(0, 1.92, 0),
-				color = C.SunYellow,
-				material = Enum.Material.Neon,
-				transparency = 0.75,
-				canCollide = false,
-				parent = pedModel,
-			})
-			local plate = makePart({
-				name = "PedestalNameplate",
-				size = Vector3.new(3.6, 1.2, 0.16),
-				cframe = pedCF * CFrame.new(0, 0.9, -1.96),
-				color = Color3.fromRGB(32, 42, 70),
-				material = Enum.Material.SmoothPlastic,
-				transparency = 0.72,
-				canCollide = false,
-				parent = pedModel,
-			})
-			local pGui = Instance.new("SurfaceGui")
-			pGui.Name = "PedestalGui"
-			pGui.Face = Enum.NormalId.Front
-			pGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-			pGui.PixelsPerStud = 36
-			pGui.LightInfluence = 0
-			pGui.Enabled = false
-			pGui.Parent = plate
-
-			local pFrame = Instance.new("Frame")
-			pFrame.Size = UDim2.fromScale(1, 1)
-			pFrame.BackgroundColor3 = Color3.fromRGB(32, 42, 70)
-			pFrame.BorderSizePixel = 0
-			pFrame.Parent = pGui
-
-			local pOwner = Instance.new("TextLabel")
-			pOwner.Name = "OwnerLabel"
-			pOwner.BackgroundTransparency = 1
-			pOwner.Size = UDim2.new(1, -6, 0.55, 0)
-			pOwner.Position = UDim2.fromOffset(3, 2)
-			pOwner.Font = Enum.Font.FredokaOne
-			pOwner.TextScaled = true
-			pOwner.TextColor3 = C.SunYellow
-			pOwner.Text = "YARD #" .. tostring(slotIdx)
-			pOwner.Parent = pFrame
-
-			local pRate = Instance.new("TextLabel")
-			pRate.Name = "RateLabel"
-			pRate.BackgroundTransparency = 1
-			pRate.Size = UDim2.new(1, -6, 0.4, 0)
-			pRate.Position = UDim2.new(0, 3, 0.56, 0)
-			pRate.Font = Enum.Font.Cartoon
-			pRate.TextScaled = true
-			pRate.TextColor3 = C.White
-			pRate.Text = "Empty [E]"
-			pRate.Parent = pFrame
-
-			pedModel.PrimaryPart = pedBase
-		end
 
 		-- Glowing Front-Left UpgradePad with progress bar (clear of spawn at Z = -37)
 		-- Pitched +90 deg around X so Enum.NormalId.Front faces straight UP (+Y),
@@ -4655,7 +5072,7 @@ local function buildResidentialLots(root: Folder)
 		upPerk.Font = Enum.Font.SourceSansBold
 		upPerk.TextScaled = true
 		upPerk.TextColor3 = C.SunYellow
-		upPerk.Text = if stage2Def then stage2Def.perkLabel else "4 Pedestals · +15% AFK Php & Train"
+		upPerk.Text = if stage2Def then stage2Def.perkLabel else "6 Pen Slots · +15% AFK Php & Train"
 		upPerk.Parent = upFrame
 		addTextStroke(upPerk, 1.5)
 
@@ -4674,58 +5091,38 @@ local function buildResidentialLots(root: Folder)
 		barFill.BorderSizePixel = 0
 		barFill.Parent = barBg
 
-		-- Glowing Front-Right CollectPad (capped gate storage chest)
-		-- Pitched +90 deg around X with Enum.NormalId.Front so "COLLECT Php X" reads upright from the gate.
-		local collectPad = makePart({
-			name = "CollectPad",
-			size = Vector3.new(7.8, 5.6, 0.45),
-			cframe = lotCF * CFrame.new(11.5, 0.42, -31.5) * CFrame.Angles(math.pi / 2, 0, 0),
-			color = C.SunYellow,
-			material = Enum.Material.Neon,
+		-- Decorative woven Filipino Welcome Mat right outside the front gate (zero ProximityPrompt, zero text clutter; Php/s auto-collects!)
+		local matCF = lotCF * CFrame.new(0, 0.28, -(lotD * 0.5 + 5.2))
+		local welcomeMat = makePart({
+			name = "WelcomeMat",
+			size = Vector3.new(7.4, 0.14, 4.4),
+			cframe = matCF,
+			color = Color3.fromRGB(196, 154, 96),
+			material = Enum.Material.Fabric,
 			canCollide = false,
 			parent = lotFolder,
 		})
-		collectPad:SetAttribute("PadType", "LotCollect")
-		collectPad:SetAttribute("LotId", lot.id)
+		welcomeMat:SetAttribute("LotId", lot.id)
 
-		local colGui = Instance.new("SurfaceGui")
-		colGui.Name = "CollectPadGui"
-		colGui.Face = Enum.NormalId.Front
-		colGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		colGui.PixelsPerStud = 36
-		colGui.LightInfluence = 0
-		colGui.Parent = collectPad
+		makePart({
+			name = "WelcomeMatBorder",
+			size = Vector3.new(6.6, 0.16, 3.6),
+			cframe = matCF * CFrame.new(0, 0.01, 0),
+			color = C.FiestaRed,
+			material = Enum.Material.Fabric,
+			canCollide = false,
+			parent = lotFolder,
+		})
 
-		local colFrame = Instance.new("Frame")
-		colFrame.Size = UDim2.fromScale(1, 1)
-		colFrame.BackgroundColor3 = Color3.fromRGB(48, 36, 8)
-		colFrame.BackgroundTransparency = 0.2
-		colFrame.BorderSizePixel = 0
-		colFrame.Parent = colGui
-
-		local colTitle = Instance.new("TextLabel")
-		colTitle.Name = "TitleLabel"
-		colTitle.BackgroundTransparency = 1
-		colTitle.Size = UDim2.new(1, -12, 0.56, 0)
-		colTitle.Position = UDim2.fromOffset(6, 4)
-		colTitle.Font = Enum.Font.FredokaOne
-		colTitle.TextScaled = true
-		colTitle.TextColor3 = C.SunYellow
-		colTitle.Text = "COLLECT Php 0"
-		colTitle.Parent = colFrame
-		addTextStroke(colTitle, 2)
-
-		local colSub = Instance.new("TextLabel")
-		colSub.Name = "SubLabel"
-		colSub.BackgroundTransparency = 1
-		colSub.Size = UDim2.new(1, -12, 0.34, 0)
-		colSub.Position = UDim2.new(0, 6, 0.60, 0)
-		colSub.Font = Enum.Font.Cartoon
-		colSub.TextScaled = true
-		colSub.TextColor3 = C.White
-		colSub.Text = "GATE CHEST · MAX 15m"
-		colSub.Parent = colFrame
-		addTextStroke(colSub, 1.5)
+		makePart({
+			name = "WelcomeMatCenter",
+			size = Vector3.new(5.8, 0.18, 2.8),
+			cframe = matCF * CFrame.new(0, 0.02, 0),
+			color = Color3.fromRGB(224, 186, 126),
+			material = Enum.Material.Fabric,
+			canCollide = false,
+			parent = lotFolder,
+		})
 
 		-- Dedicated Personal Training Station (PlotTrainer) at lot.trainerPos beside the front-right gate
 		local plotTrainer = Instance.new("Model")
@@ -4862,8 +5259,115 @@ local function buildResidentialLots(root: Folder)
 end
 
 -- ============================================================================
--- 5F. ACROSS THE CREEK BRIDGE -> OPEN FIESTA RANGE (MULTIPLAYER 260x220)
+-- 5F. ACROSS THE CREEK BRIDGE -> 10-BIOME OPEN FIESTA RANGE (500-STUD LANE)
 -- ============================================================================
+local function buildRangeTargetPill(parentPart: BasePart, rarityLabel: string, rarityColor: Color3)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "RarityPill"
+	bb.Size = UDim2.fromOffset(128, 30)
+	bb.StudsOffset = Vector3.new(0, 4.4, 0)
+	bb.AlwaysOnTop = false
+	bb.MaxDistance = 42
+	bb.Parent = parentPart
+
+	local pill = Instance.new("Frame")
+	pill.Name = "PillFrame"
+	pill.Size = UDim2.fromScale(1, 1)
+	pill.BackgroundColor3 = rarityColor
+	pill.BorderSizePixel = 0
+	pill.Parent = bb
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = pill
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = C.DarkOutline
+	stroke.Thickness = 2.5
+	stroke.Parent = pill
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Name = "RarityLabel"
+	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.new(1, -10, 1, -4)
+	lbl.Position = UDim2.fromOffset(5, 2)
+	lbl.Font = Enum.Font.FredokaOne
+	lbl.Text = string.upper(rarityLabel)
+	lbl.TextColor3 = C.White
+	lbl.TextScaled = true
+	lbl.Parent = pill
+	addTextStroke(lbl, 2)
+end
+
+type RangeBiomeSpec = {
+	id: string,
+	name: string,
+	index: number,
+	minDist: number,
+	maxDist: number,
+	color: Color3,
+	accentColor: Color3,
+	trophyIds: { string },
+}
+
+local function getRangeBiomeSpecs(): { RangeBiomeSpec }
+	local specs: { RangeBiomeSpec } = {}
+	local gcAny = GameConfig :: any
+	if type(gcAny.BiomeOrder) == "table" and type(gcAny.Biomes) == "table" then
+		for idx, biomeId in ipairs(gcAny.BiomeOrder) do
+			local b = gcAny.Biomes[biomeId]
+			if type(b) == "table" then
+				table.insert(specs, {
+					id = b.id or tostring(biomeId),
+					name = b.name or tostring(biomeId),
+					index = b.index or idx,
+					minDist = b.minDist or ((idx - 1) * 50),
+					maxDist = b.maxDist or (idx * 50),
+					color = b.color or C.LeafGreen,
+					accentColor = b.accentColor or b.color or C.SunYellow,
+					trophyIds = b.trophyIds or {},
+				})
+			end
+		end
+	end
+	if #specs > 0 then
+		return specs
+	end
+
+	-- Fallback 10 Filipino Biomes (50 studs each = 500 studs total)
+	local fallbackDefs = {
+		{ id = "BarangayYard", name = "Barangay Yard", color = Color3.fromRGB(102, 198, 86), accent = C.LeafGreen },
+		{ id = "Palengke", name = "Palengke", color = Color3.fromRGB(238, 178, 72), accent = C.SunYellow },
+		{ id = "FiestaPlaza", name = "Fiesta Plaza", color = Color3.fromRGB(238, 102, 86), accent = C.FiestaRed },
+		{ id = "RiceTerraces", name = "Rice Terraces", color = Color3.fromRGB(76, 178, 92), accent = Color3.fromRGB(132, 232, 114) },
+		{ id = "MayonRidge", name = "Mayon Ridge", color = Color3.fromRGB(186, 98, 62), accent = Color3.fromRGB(255, 134, 48) },
+		{ id = "ChocolateHills", name = "Chocolate Hills", color = Color3.fromRGB(168, 126, 78), accent = Color3.fromRGB(224, 174, 98) },
+		{ id = "EnchantedForest", name = "Enchanted Forest", color = Color3.fromRGB(58, 148, 124), accent = Color3.fromRGB(98, 242, 194) },
+		{ id = "PearlSea", name = "Pearl Sea", color = Color3.fromRGB(48, 154, 224), accent = C.SkyBlue },
+		{ id = "MythicDiwata", name = "Mythic Diwata", color = Color3.fromRGB(166, 76, 214), accent = Color3.fromRGB(244, 63, 94) },
+		{ id = "BathalaSky", name = "Bathala Sky", color = Color3.fromRGB(64, 218, 224), accent = Color3.fromRGB(45, 245, 216) },
+	}
+	local allTrophies = GameConfig.TrophyOrder
+	for idx, def in ipairs(fallbackDefs) do
+		local ids: { string } = {}
+		for k = 1, 4 do
+			local pickIdx = (((idx - 1) * 4 + (k - 1)) % math.max(1, #allTrophies)) + 1
+			table.insert(ids, allTrophies[pickIdx])
+		end
+		table.insert(specs, {
+			id = def.id,
+			name = def.name,
+			index = idx,
+			minDist = (idx - 1) * 50,
+			maxDist = idx * 50,
+			color = def.color,
+			accentColor = def.accent,
+			trophyIds = ids,
+		})
+	end
+	return specs
+end
+
 local function buildOpenFiestaRange(root: Folder)
 	local rangeFolder = Instance.new("Folder")
 	rangeFolder.Name = "OpenFiestaRange"
@@ -4871,36 +5375,70 @@ local function buildOpenFiestaRange(root: Folder)
 
 	local cfg = GameConfig.OpenRange
 	local firingZ = cfg.FiringLineZ -- -170
-	local endZ = cfg.EndZ -- -390
+	local endZ = -670 -- 10 biomes x 50 studs = 500 studs total
 	local width = cfg.Width -- 260 (X = -130..+130)
 	local baseY = cfg.BaseY -- 2
-	local rangeLen = math.abs(endZ - firingZ) -- 220
+	local deckTopY = baseY + 3.2 -- Elevated Shoot-an-Animal firing deck (Y = 5.2)
+	local rangeLen = math.abs(endZ - firingZ) -- 500
 
-	-- Wide Firing Deck along Z = -170 (connects seamlessly to LookoutPlazaDeck at Z = -145..-167)
-	makePart({
+	-- Prominent Sloped Orange/Gold Entry Ramp (RangeEntryRamp) leading from LookoutPlazaDeck up onto FiringDeck
+	local rampH = deckTopY - baseY
+	local rampLen = 12
+	local rampCenterZ = firingZ + 12 -- spans Z = -152 (south low) to Z = -164 (north high)
+	local entryRamp = Instance.new("WedgePart")
+	entryRamp.Name = "RangeEntryRamp"
+	entryRamp.Size = Vector3.new(36, rampH, rampLen)
+	entryRamp.CFrame = CFrame.new(0, baseY + rampH * 0.5, rampCenterZ) * CFrame.Angles(0, math.pi, 0)
+	entryRamp.Color = Color3.fromRGB(255, 162, 24)
+	entryRamp.Material = Enum.Material.SmoothPlastic
+	entryRamp.Anchored = true
+	entryRamp.CanCollide = true
+	entryRamp:SetAttribute("IsRangeRamp", true)
+	entryRamp:SetAttribute("IsRangeDeck", true)
+	entryRamp:SetAttribute("FiringLineZ", firingZ)
+	entryRamp.Parent = rangeFolder
+
+	-- Glowing gold side trim rails along RangeEntryRamp
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({
+			name = "RangeEntryRampRail_" .. (if side < 0 then "W" else "E"),
+			size = Vector3.new(0.85, 0.7, rampLen + 0.6),
+			cframe = CFrame.new(side * 18.2, baseY + rampH * 0.5 + 0.35, rampCenterZ) * CFrame.Angles(math.atan2(rampH, rampLen), 0, 0),
+			color = C.SunYellow,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			parent = rangeFolder,
+		})
+	end
+
+	-- Elevated Wide Firing Deck along Z = -164..-174 (IsRangeDeck = true)
+	local firingDeck = makePart({
 		name = "FiringDeck",
-		size = Vector3.new(width, 0.45, 12),
-		cframe = CFrame.new(0, baseY + 0.08, firingZ + 3),
-		color = Color3.fromRGB(224, 218, 202),
+		size = Vector3.new(width, rampH, 11),
+		cframe = CFrame.new(0, baseY + rampH * 0.5, firingZ + 0.5),
+		color = Color3.fromRGB(232, 224, 206),
 		material = Enum.Material.Concrete,
 		parent = rangeFolder,
 	})
+	firingDeck:SetAttribute("IsRangeDeck", true)
+	firingDeck:SetAttribute("FiringLineZ", firingZ)
+
 	makePart({
 		name = "FiringLineStrip",
-		size = Vector3.new(width, 0.14, 1.2),
-		cframe = CFrame.new(0, baseY + 0.32, firingZ),
+		size = Vector3.new(width, 0.16, 1.3),
+		cframe = CFrame.new(0, deckTopY + 0.08, firingZ - 4.4),
 		color = C.SunYellow,
 		material = Enum.Material.Neon,
 		canCollide = false,
 		parent = rangeFolder,
 	})
 
-	-- Grand Welcome Arch ("OPEN FIESTA RANGE — MULTIPLAYER")
+	-- Grand Welcome Arch ("OPEN FIESTA RANGE — 10 FILIPINO BIOMES")
 	for _, side in ipairs({ -1, 1 }) do
 		makePart({
 			name = if side < 0 then "RangeArchPillarW" else "RangeArchPillarE",
 			size = Vector3.new(2.2, 18, 2.2),
-			cframe = CFrame.new(side * 24, baseY + 9, firingZ + 1),
+			cframe = CFrame.new(side * 24, deckTopY + 9, firingZ + 1),
 			color = C.CourtBlue,
 			material = Enum.Material.Concrete,
 			parent = rangeFolder,
@@ -4908,7 +5446,7 @@ local function buildOpenFiestaRange(root: Folder)
 		makePart({
 			name = if side < 0 then "RangeArchLanternW" else "RangeArchLanternE",
 			size = Vector3.new(2.6, 2.6, 2.6),
-			cframe = CFrame.new(side * 24, baseY + 19, firingZ + 1),
+			cframe = CFrame.new(side * 24, deckTopY + 19, firingZ + 1),
 			color = C.SunYellow,
 			material = Enum.Material.Neon,
 			shape = Enum.PartType.Ball,
@@ -4918,8 +5456,8 @@ local function buildOpenFiestaRange(root: Folder)
 	end
 	local archSign = makePart({
 		name = "RangeWelcomeArch",
-		size = Vector3.new(50, 3.8, 1.2),
-		cframe = CFrame.new(0, baseY + 16.4, firingZ + 1),
+		size = Vector3.new(52, 3.8, 1.2),
+		cframe = CFrame.new(0, deckTopY + 16.4, firingZ + 1),
 		color = C.FiestaRed,
 		material = Enum.Material.SmoothPlastic,
 		canCollide = false,
@@ -4928,24 +5466,24 @@ local function buildOpenFiestaRange(root: Folder)
 	createFasciaSurfaceGui(
 		archSign,
 		Enum.NormalId.Back,
-		"OPEN FIESTA RANGE — MULTIPLAYER",
-		"THROW TSINELAS • SMASH TARGETS • TRAIN POWER!",
+		"FIESTA RANGE — 10 BIOMES",
+		"AIM • SHOOT TARGETS • ROLL LUCK DICE!",
 		C.FiestaRed
 	)
 	createFasciaSurfaceGui(
 		archSign,
 		Enum.NormalId.Front,
-		"OPEN FIESTA RANGE — MULTIPLAYER",
+		"FIESTA RANGE — 10 BIOMES",
 		"WALK SOUTH TO BARANGAY PLAZA",
 		C.FiestaRed
 	)
-	buildBanderitasString(rangeFolder, Vector3.new(-24, baseY + 14.5, firingZ + 1), Vector3.new(24, baseY + 14.5, firingZ + 1), 16, 1.8)
+	buildBanderitasString(rangeFolder, Vector3.new(-24, deckTopY + 14.5, firingZ + 1), Vector3.new(24, deckTopY + 14.5, firingZ + 1), 16, 1.8)
 
-	-- Side guardrails & north backstop wall framing the 260x220 range
+	-- Side guardrails & north backstop wall framing the full 260x500 range
 	for _, side in ipairs({ -1, 1 }) do
 		makePart({
 			name = if side < 0 then "RangeRailWest" else "RangeRailEast",
-			size = Vector3.new(1.4, 3.6, rangeLen + 10),
+			size = Vector3.new(1.4, 3.6, rangeLen + 12),
 			cframe = CFrame.new(side * (width * 0.5 + 1.2), baseY + 1.8, (firingZ + endZ) * 0.5),
 			color = C.WarmWood,
 			material = Enum.Material.WoodPlanks,
@@ -4954,156 +5492,154 @@ local function buildOpenFiestaRange(root: Folder)
 	end
 	makePart({
 		name = "RangeBackstop",
-		size = Vector3.new(width + 6, 14, 2.0),
-		cframe = CFrame.new(0, baseY + 7, endZ - 3),
+		size = Vector3.new(width + 6, 18, 2.4),
+		cframe = CFrame.new(0, baseY + 9, endZ - 3),
 		color = C.CourtBlue,
 		material = Enum.Material.Concrete,
 		parent = rangeFolder,
 	})
 
-	-- 5 Color-Coded Zone Lane Strips + Bilateral Distance Markers (40m, 80m, 125m, 170m, 220m)
+	-- 10 Filipino Biome Strips (50 studs each = 500 studs) + 40 vibrant 3D Filipino targets
+	local biomes = getRangeBiomeSpecs()
 	local targetIdx = 0
-	for _, zone in ipairs(cfg.Zones) do
-		local zStart = firingZ - zone.minDist
-		local zEnd = firingZ - zone.maxDist
-		local zLen = zone.maxDist - zone.minDist
+	local laneXs = { -88, -30, 30, 88 }
+
+	for _, biome in ipairs(biomes) do
+		local zStart = firingZ - biome.minDist
+		local zEnd = firingZ - biome.maxDist
+		local zLen = biome.maxDist - biome.minDist
 		local zMid = (zStart + zEnd) * 0.5
 
-		-- Subtle color-tinted lane field strip
+		-- Vibrant biome-colored turf strip
 		makePart({
-			name = "RangeZoneStrip_" .. tostring(zone.id),
-			size = Vector3.new(width - 2, 0.16, zLen - 1.2),
-			cframe = CFrame.new(0, baseY + 0.06, zMid),
-			color = zone.color:Lerp(Color3.fromRGB(96, 178, 86), 0.62),
+			name = "RangeZoneStrip_" .. tostring(biome.index),
+			size = Vector3.new(width - 2, 0.2, zLen - 1.0),
+			cframe = CFrame.new(0, baseY + 0.08, zMid),
+			color = biome.color,
 			material = Enum.Material.Plastic,
 			topStuds = true,
 			canCollide = false,
 			parent = rangeFolder,
 		})
 
-		-- Crisp neon distance line at the far edge of each zone
+		-- Glowing biome border strip at the far edge of each 50-stud band
 		makePart({
-			name = "RangeZoneLine_" .. tostring(zone.id),
-			size = Vector3.new(width, 0.14, 0.9),
-			cframe = CFrame.new(0, baseY + 0.16, zEnd),
-			color = zone.color,
+			name = "RangeZoneLine_" .. tostring(biome.index),
+			size = Vector3.new(width, 0.16, 1.0),
+			cframe = CFrame.new(0, baseY + 0.2, zEnd),
+			color = biome.accentColor,
 			material = Enum.Material.Neon,
 			canCollide = false,
 			parent = rangeFolder,
 		})
 
-		-- Bilateral distance marker signs (40m, 80m, 125m, 170m, 220m) mounted high overhead (Y = baseY + 14.5 = 16.5)
-		local distText = tostring(zone.maxDist) .. "m"
-		local subText = string.upper(zone.name) .. " · Php " .. tostring(zone.phpReward)
+		-- Bilateral overhead biome distance signs (50m .. 500m)
+		local distText = tostring(biome.maxDist) .. "m"
+		local subText = string.upper(biome.name)
 		for _, side in ipairs({ -1, 1 }) do
 			local mx = side * (width * 0.5 + 3.5)
 			makePart({
-				name = string.format("DistPost_%d_%s", zone.id, if side < 0 then "W" else "E"),
-				size = Vector3.new(0.8, 15, 0.8),
-				cframe = CFrame.new(mx, baseY + 7.5, zEnd),
+				name = string.format("DistPost_%d_%s", biome.index, if side < 0 then "W" else "E"),
+				size = Vector3.new(0.85, 16, 0.85),
+				cframe = CFrame.new(mx, baseY + 8, zEnd),
 				color = C.WarmWood,
 				material = Enum.Material.Wood,
 				parent = rangeFolder,
 			})
 			local markerSign = makePart({
-				name = string.format("DistMarker_%dm_%s", zone.maxDist, if side < 0 then "W" else "E"),
-				size = Vector3.new(12, 4.2, 0.5),
-				cframe = CFrame.new(mx, baseY + 14.5, zEnd),
-				color = zone.color,
+				name = string.format("DistMarker_%dm_%s", biome.maxDist, if side < 0 then "W" else "E"),
+				size = Vector3.new(14, 4.4, 0.5),
+				cframe = CFrame.new(mx, baseY + 15.2, zEnd),
+				color = biome.accentColor,
 				material = Enum.Material.SmoothPlastic,
 				canCollide = false,
 				parent = rangeFolder,
 			})
-			createFasciaSurfaceGui(markerSign, Enum.NormalId.Back, distText, subText, zone.color)
+			createFasciaSurfaceGui(markerSign, Enum.NormalId.Back, distText, subText, biome.accentColor)
 		end
 
-		-- Spawn 5 live roaming/bobbing targets per zone (25 targets total across Zones 1..5)
-		local laneXs = { -94, -48, 0, 48, 94 }
+		-- Spawn 4 vibrant 3D Filipino targets per biome (40 targets total) using GameConfig.buildTrophyModel
+		local biomeTrophies = biome.trophyIds
 		for i, bx in ipairs(laneXs) do
 			targetIdx += 1
-			local frac = 0.25 + ((i - 1) % 3) * 0.25
-			local targetDist = math.floor(zone.minDist + zLen * frac + 0.5)
+			local frac = 0.24 + ((i - 1) % 2) * 0.44 + (if i > 2 then 0.12 else 0)
+			local targetDist = math.floor(biome.minDist + zLen * math.clamp(frac, 0.2, 0.84) + 0.5)
 			local bz = firingZ - targetDist
-			local isCan = (targetIdx % 2 == 1)
-			local by = if isCan then baseY + 3.2 else baseY + 6.5 + (i % 2) * 1.5
-			local bobPhase = targetIdx * 0.85
-			local moveSpeed = 1.05 + (zone.id * 0.28) + ((i % 3) * 0.16)
-			local moveAmp = 8.0 + zone.id * 2.2
+			local by = baseY + 3.2
+			local bobPhase = targetIdx * 0.72
+			local moveSpeed = 0.9 + (biome.index * 0.14) + ((i % 3) * 0.12)
+			local moveAmp = 10.0 + biome.index * 1.4
+			local spinSpeed = 0.65 + (i % 2) * 0.35
 
-			local targetPart: Part
-			local accentPart: Part? = nil
-			if isCan then
-				targetPart = makePart({
-					name = "RangeTarget_" .. tostring(targetIdx),
-					size = Vector3.new(4.2, 3.0, 3.0),
-					cframe = CFrame.new(bx, by, bz) * CFrame.Angles(0, 0, math.pi / 2),
-					color = Color3.fromRGB(218, 226, 234),
-					material = Enum.Material.Metal,
-					shape = Enum.PartType.Cylinder,
-					canCollide = false,
-					parent = rangeFolder,
-				})
-				accentPart = makePart({
-					name = "RangeTargetBand_" .. tostring(targetIdx),
-					size = Vector3.new(1.8, 3.12, 3.12),
-					cframe = targetPart.CFrame,
-					color = zone.color,
-					material = Enum.Material.Neon,
-					shape = Enum.PartType.Cylinder,
-					canCollide = false,
-					parent = rangeFolder,
-				})
-			else
-				targetPart = makePart({
-					name = "RangeTarget_" .. tostring(targetIdx),
-					size = Vector3.new(4.8, 4.8, 4.8),
-					cframe = CFrame.new(bx, by, bz),
-					color = Color3.fromRGB(204, 102, 50),
-					material = Enum.Material.SmoothPlastic,
-					shape = Enum.PartType.Ball,
-					canCollide = false,
-					parent = rangeFolder,
-				})
-				accentPart = makePart({
-					name = "RangeTargetBand_" .. tostring(targetIdx),
-					size = Vector3.new(0.8, 5.05, 5.05),
-					cframe = CFrame.new(bx, by, bz) * CFrame.Angles(0, 0, math.pi / 2),
-					color = zone.color,
-					material = Enum.Material.Neon,
-					shape = Enum.PartType.Cylinder,
-					canCollide = false,
-					parent = rangeFolder,
-				})
-				if zone.id >= 4 then
-					local sp = Instance.new("Sparkles")
-					sp.SparkleColor = zone.color
-					sp.Parent = targetPart
+			local trophyId = if #biomeTrophies > 0
+				then biomeTrophies[((i - 1) % #biomeTrophies) + 1]
+				else GameConfig.TrophyOrder[((targetIdx - 1) % #GameConfig.TrophyOrder) + 1]
+			local trophyDef = GameConfig.getTrophy(trophyId)
+			local rarityId = if trophyDef then trophyDef.rarity else "Common"
+			local rarityDef = GameConfig.getRarity(rarityId)
+			local rarityLabel = if rarityDef then rarityDef.label else string.upper(rarityId)
+			local rarityColor = if rarityDef then rarityDef.color else biome.accentColor
+
+			local targetModel = GameConfig.buildTrophyModel(trophyId, "Normal", 1.85)
+			targetModel.Name = "RangeTarget_" .. tostring(targetIdx)
+
+			-- Enable CanQuery on visual parts so mouse/aim raycasts reliably detect the 3D target
+			for _, desc in ipairs(targetModel:GetDescendants()) do
+				if desc:IsA("BasePart") then
+					desc.Anchored = true
+					desc.CanCollide = false
+					desc.CanQuery = true
 				end
 			end
 
-			if accentPart then
-				accentPart.CanQuery = false
+			-- Add a generous invisible Hitbox around the target for effortless clicking/aiming
+			local hitbox = Instance.new("Part")
+			hitbox.Name = "Hitbox"
+			hitbox.Size = Vector3.new(6.2, 6.2, 6.2)
+			hitbox.CFrame = CFrame.new(0, 1.4, 0)
+			hitbox.Transparency = 1
+			hitbox.Anchored = true
+			hitbox.CanCollide = false
+			hitbox.CanTouch = false
+			hitbox.CanQuery = true
+			hitbox.Parent = targetModel
+
+			local anchorPart = targetModel.PrimaryPart or hitbox
+			buildRangeTargetPill(anchorPart, rarityLabel, rarityColor)
+
+			if biome.index >= 7 then
+				local sp = Instance.new("Sparkles")
+				sp.SparkleColor = rarityColor
+				sp.Parent = anchorPart
 			end
 
-			targetPart:SetAttribute("RangeTarget", true)
-			targetPart:SetAttribute("ZoneIndex", zone.id)
-			targetPart:SetAttribute("TargetDist", targetDist)
-			targetPart:SetAttribute("BaseX", bx)
-			targetPart:SetAttribute("BaseY", by)
-			targetPart:SetAttribute("BaseZ", bz)
-			targetPart:SetAttribute("BobPhase", bobPhase)
-			targetPart:SetAttribute("MoveSpeed", moveSpeed)
+			-- Set canonical attributes on both Model and Hitbox/PrimaryPart
+			local targetsToTag: { Instance } = { targetModel, hitbox }
+			if targetModel.PrimaryPart and targetModel.PrimaryPart ~= hitbox then
+				table.insert(targetsToTag, targetModel.PrimaryPart)
+			end
+			for _, inst in ipairs(targetsToTag) do
+				inst:SetAttribute("RangeTarget", true)
+				inst:SetAttribute("BiomeId", biome.id)
+				inst:SetAttribute("TrophyId", trophyId)
+				inst:SetAttribute("Rarity", rarityId)
+				inst:SetAttribute("DistStuds", targetDist)
+				inst:SetAttribute("TargetDist", targetDist)
+				inst:SetAttribute("ZoneIndex", biome.index)
+			end
+
+			targetModel:PivotTo(CFrame.new(bx, by, bz))
+			targetModel.Parent = rangeFolder
 
 			table.insert(animatedRangeTargets, {
-				part = targetPart,
-				accent = accentPart,
+				model = targetModel,
 				baseX = bx,
 				baseY = by,
 				baseZ = bz,
 				bobPhase = bobPhase,
 				moveSpeed = moveSpeed,
 				moveAmp = moveAmp,
-				isCan = isCan,
+				spinSpeed = spinSpeed,
 			})
 		end
 	end
@@ -6271,7 +6807,7 @@ local function verifyWorldAssets(root: Folder): boolean
 		{ folder = "FiestaBoulevard", children = { "BoulevardAsphalt", "SidewalkWest", "SidewalkEast", "SouthArchBanner" } },
 		{ folder = "BarangayHorizon", children = { "HorizonHill_1_Base", "HorizonHill_12_Base" } },
 		{ folder = "ResidentialLots", children = { "Lot_1", "Lot_2", "Lot_3", "Lot_4", "Lot_5", "Lot_6" } },
-		{ folder = "OpenFiestaRange", children = { "FiringDeck", "RangeWelcomeArch", "RangeTarget_1", "RangeTarget_25" } },
+		{ folder = "OpenFiestaRange", children = { "RangeEntryRamp", "FiringDeck", "RangeWelcomeArch", "RangeTarget_1", "RangeTarget_25", "RangeTarget_40" } },
 		{
 			folder = "FilipinoCulturalCameos",
 			children = {
@@ -6331,13 +6867,22 @@ local function verifyWorldAssets(root: Folder): boolean
 				warn(string.format("[BarangayBuilder] Startup audit: Lot_%d HouseModel has only %d visible anchored parts", i, visibleParts))
 			end
 			if lot then
-				if not lot:FindFirstChild("AvatarBustStand") then
-					allCorePresent = false
-					warn(string.format("[BarangayBuilder] Startup audit: Lot_%d missing AvatarBustStand", i))
-				end
-				if not lot:FindFirstChild(string.format("LotTeleporter_%d", i)) then
-					allCorePresent = false
-					warn(string.format("[BarangayBuilder] Startup audit: Lot_%d missing LotTeleporter_%d", i, i))
+				for _, reqName in ipairs({
+					"AvatarBustStand",
+					string.format("LotTeleporter_%d", i),
+					"GateOverheadSign",
+					"DummyUpgradeBoard",
+					"PenSlotsBoard",
+					"PenArea",
+					"WelcomeMat",
+					"LotDummyBench",
+					"LotDummyModel",
+					"LotTrainPad",
+				}) do
+					if not lot:FindFirstChild(reqName) then
+						allCorePresent = false
+						warn(string.format("[BarangayBuilder] Startup audit: Lot_%d missing %s", i, reqName))
+					end
 				end
 			end
 		end
@@ -6421,61 +6966,37 @@ local function ensureRemotes()
 	remotes.Name = "Remotes"
 	remotes.Parent = ReplicatedStorage
 
-	local awardBarya = Instance.new("RemoteEvent")
-	awardBarya.Name = "AwardBarya"
-	awardBarya.Parent = remotes
+	local remoteEventNames = {
+		"AwardBarya",
+		"SyncData",
+		"TrainPower",
+		"OpenPalayok",
+		"EquipTrophy",
+		"PlaceTrophy",
+		"MythicAnnouncement",
+		"UpgradeBahay",
+		"CollectLotIncome",
+		"PlaceLotTrophy",
+		"EquipBestTrophies",
+		"RangeHit",
+		"UnlockGame",
+		"BuyGear",
+		"EquipGear",
+		"UpgradeDummy",
+		"UpgradePenSlots",
+		"SellTrophy",
+		"PickUpTrophy",
+		"EquipTrail",
+	}
+	for _, evName in ipairs(remoteEventNames) do
+		local ev = Instance.new("RemoteEvent")
+		ev.Name = evName
+		ev.Parent = remotes
+	end
 
 	local buyItem = Instance.new("RemoteFunction")
 	buyItem.Name = "BuyItem"
 	buyItem.Parent = remotes
-
-	local syncData = Instance.new("RemoteEvent")
-	syncData.Name = "SyncData"
-	syncData.Parent = remotes
-
-	local trainPower = Instance.new("RemoteEvent")
-	trainPower.Name = "TrainPower"
-	trainPower.Parent = remotes
-
-	local openPalayok = Instance.new("RemoteEvent")
-	openPalayok.Name = "OpenPalayok"
-	openPalayok.Parent = remotes
-
-	local equipTrophy = Instance.new("RemoteEvent")
-	equipTrophy.Name = "EquipTrophy"
-	equipTrophy.Parent = remotes
-
-	local placeTrophy = Instance.new("RemoteEvent")
-	placeTrophy.Name = "PlaceTrophy"
-	placeTrophy.Parent = remotes
-
-	local mythicAnnouncement = Instance.new("RemoteEvent")
-	mythicAnnouncement.Name = "MythicAnnouncement"
-	mythicAnnouncement.Parent = remotes
-
-	local upgradeBahay = Instance.new("RemoteEvent")
-	upgradeBahay.Name = "UpgradeBahay"
-	upgradeBahay.Parent = remotes
-
-	local collectLotIncome = Instance.new("RemoteEvent")
-	collectLotIncome.Name = "CollectLotIncome"
-	collectLotIncome.Parent = remotes
-
-	local placeLotTrophy = Instance.new("RemoteEvent")
-	placeLotTrophy.Name = "PlaceLotTrophy"
-	placeLotTrophy.Parent = remotes
-
-	local equipBestTrophies = Instance.new("RemoteEvent")
-	equipBestTrophies.Name = "EquipBestTrophies"
-	equipBestTrophies.Parent = remotes
-
-	local rangeHit = Instance.new("RemoteEvent")
-	rangeHit.Name = "RangeHit"
-	rangeHit.Parent = remotes
-
-	local unlockGame = Instance.new("RemoteEvent")
-	unlockGame.Name = "UnlockGame"
-	unlockGame.Parent = remotes
 
 	-- [TEMP QA TEST HELPER - REMOVE BEFORE RELEASE]
 	local addInfiniteMoney = Instance.new("RemoteEvent")
@@ -6639,21 +7160,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 		trainingTargetRing.Transparency = 0.2 + p * 0.45
 	end
 
-	-- Animate Open Fiesta Range roaming & bobbing targets smoothly across all 5 distance zones
+	-- Animate Open Fiesta Range roaming & bobbing 3D targets smoothly across all 10 Filipino biomes
 	for _, tgt in ipairs(animatedRangeTargets) do
-		if tgt.part.Parent then
+		if tgt.model.Parent then
 			local phase = animClock * tgt.moveSpeed + tgt.bobPhase
 			local x = tgt.baseX + math.sin(phase) * tgt.moveAmp
-			local y = tgt.baseY + math.sin(phase * 1.6) * (if tgt.isCan then 0.55 else 1.25)
-			local targetCF = if tgt.isCan
-				then CFrame.new(x, y, tgt.baseZ) * CFrame.Angles(0, 0, math.pi / 2)
-				else CFrame.new(x, y, tgt.baseZ)
-			tgt.part.CFrame = targetCF
-			if tgt.accent and tgt.accent.Parent then
-				tgt.accent.CFrame = if tgt.isCan
-					then targetCF
-					else CFrame.new(x, y, tgt.baseZ) * CFrame.Angles(0, animClock * 1.5, math.pi / 2)
-			end
+			local y = tgt.baseY + math.sin(phase * 1.6) * 0.85
+			local yaw = animClock * tgt.spinSpeed + tgt.bobPhase
+			tgt.model:PivotTo(CFrame.new(x, y, tgt.baseZ) * CFrame.Angles(0, yaw, 0))
 		end
 	end
 end)
