@@ -11,7 +11,9 @@
 	  4. Hampas Palayok (pendulum clay pot swing & smash)
 ]=]
 
+local ContextActionService = game:GetService("ContextActionService")
 local Debris = game:GetService("Debris")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -79,9 +81,9 @@ local RANGE_ARC_SEGMENTS = 15
 local DEFAULT_FOV = 70
 local BULLET_TIME_DURATION_SEC = 0.35
 local RANGE_SCOPED_FOV_MIN = 36
-local TELEPORT_DEBOUNCE_SEC = 1.5
 local YARD_POPUP_INTERVAL_SEC = 2.5
 local YARD_POPUP_MAX_DIST = 75
+local LUKSONG_CAS_ACTION = "FiestaLuksongJump"
 
 local activeVfxFolder: Folder? = nil
 
@@ -183,6 +185,36 @@ local function getDummyStageSafe(stage: number): any
 	}
 end
 
+local function getLiveReachMultiplier(statsMap: { [string]: any }?, gameId: string): number
+	local entry = if statsMap then statsMap[gameId] else nil
+	local statVal = if type(entry) == "table" then (tonumber(entry.statValue) or 0) else 0
+	local cfg = GameConfig :: any
+	if type(cfg.getGameReachMultiplier) == "function" then
+		local mult = cfg.getGameReachMultiplier(gameId, statVal)
+		if type(mult) == "number" and mult > 0 then
+			return mult
+		end
+	end
+	if type(entry) == "table" and type(entry.reachMult) == "number" and entry.reachMult > 0 then
+		return entry.reachMult
+	end
+	return 1.0
+end
+
+local function getPaloSummitTargetHeight(poleHeight: number, reachMult: number): number
+	local tierTarget = 32
+	if reachMult >= 1.70 then
+		tierTarget = 46
+	elseif reachMult >= 1.48 then
+		tierTarget = 44
+	elseif reachMult >= 1.30 then
+		tierTarget = 40
+	elseif reachMult >= 1.12 then
+		tierTarget = 36
+	end
+	return math.clamp(tierTarget, 24, math.max(24, poleHeight))
+end
+
 local function waitRemoteEvent(folder: Instance, name: string): RemoteEvent?
 	local found = folder:FindFirstChild(name) or folder:WaitForChild(name, 8)
 	if found and found:IsA("RemoteEvent") then
@@ -206,15 +238,102 @@ local function getHorizontalSteerInput(): number
 	return steer
 end
 
-local function frameInitialThirdPersonCamera(camera: Camera?, hum: Humanoid, initialOffset: Vector3, initialCFrame: CFrame)
+local function computeSafeCameraCFrame(focusPos: Vector3, desiredCamPos: Vector3, char: Model?): CFrame
+	local floorMinY = GameConfig.Plaza.FloorTopY + 2.5
+	local clampedDesired = Vector3.new(desiredCamPos.X, math.max(floorMinY, desiredCamPos.Y), desiredCamPos.Z)
+	local offset = clampedDesired - focusPos
+	local dist = offset.Magnitude
+	if dist < 0.5 then
+		return CFrame.lookAt(focusPos + Vector3.new(0, 4, 10), focusPos)
+	end
+
+	local rayParams = RaycastParams.new()
+	local world = Workspace:FindFirstChild("BarangayWorld")
+	if world then
+		rayParams.FilterType = Enum.RaycastFilterType.Include
+		rayParams.FilterDescendantsInstances = { world }
+	else
+		local excludeList: { Instance } = {}
+		if char then
+			table.insert(excludeList, char)
+		end
+		if activeVfxFolder then
+			table.insert(excludeList, activeVfxFolder)
+		end
+		rayParams.FilterType = Enum.RaycastFilterType.Exclude
+		rayParams.FilterDescendantsInstances = excludeList
+	end
+
+	local hit = Workspace:Raycast(focusPos, offset, rayParams)
+	if not hit then
+		return CFrame.lookAt(clampedDesired, focusPos)
+	end
+
+	local bestPos = focusPos + offset.Unit * math.max(3.5, hit.Distance - 1.4)
+	local bestClearance = math.max(3.5, hit.Distance - 1.4)
+
+	-- If a pillar, pole, or spectator sits close behind the player, test elevated / angled alternatives
+	if bestClearance < 6.0 then
+		local candidates = {
+			focusPos + (CFrame.Angles(0, math.rad(26), 0):VectorToWorldSpace(offset)) + Vector3.new(0, 1.5, 0),
+			focusPos + (CFrame.Angles(0, math.rad(-26), 0):VectorToWorldSpace(offset)) + Vector3.new(0, 1.5, 0),
+			clampedDesired + Vector3.new(0, 4.2, 0),
+		}
+		for _, cand in ipairs(candidates) do
+			local cPos = Vector3.new(cand.X, math.max(floorMinY, cand.Y), cand.Z)
+			local cOff = cPos - focusPos
+			local cHit = Workspace:Raycast(focusPos, cOff, rayParams)
+			if not cHit then
+				return CFrame.lookAt(cPos, focusPos)
+			end
+			local cClear = math.max(3.5, cHit.Distance - 1.4)
+			if cClear > bestClearance then
+				bestClearance = cClear
+				bestPos = focusPos + cOff.Unit * cClear
+			end
+		end
+	end
+
+	bestPos = Vector3.new(bestPos.X, math.max(floorMinY, bestPos.Y), bestPos.Z)
+	return CFrame.lookAt(bestPos, focusPos)
+end
+
+local function isScopeDecoration(guiObj: GuiObject, rootGui: Instance): boolean
+	local cur: Instance? = guiObj
+	while cur and cur ~= rootGui do
+		local n = cur.Name
+		if n == "TiradorScopeOverlay" or n == "ScopeLensRing" or n == "FiestaTeleportFlash" then
+			return true
+		end
+		cur = cur.Parent
+	end
+	return false
+end
+
+local function frameInitialThirdPersonCamera(
+	camera: Camera?,
+	hum: Humanoid,
+	initialOffset: Vector3,
+	initialCFrame: CFrame,
+	charOverride: Model?
+)
 	hum.CameraOffset = initialOffset
 	if not camera then
 		return
 	end
+	local char: Model? = charOverride
+	if not char and hum.Parent and hum.Parent:IsA("Model") then
+		char = hum.Parent
+	end
+	local hrpInst = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	local focusPos = if hrpInst and hrpInst:IsA("BasePart")
+		then (hrpInst.Position + Vector3.new(0, 2.2, 0))
+		else (initialCFrame.Position + initialCFrame.LookVector * 12)
+	local safeCF = computeSafeCameraCFrame(focusPos, initialCFrame.Position, char)
 	camera.CameraType = Enum.CameraType.Custom
 	camera.CameraSubject = hum
 	camera.FieldOfView = DEFAULT_FOV
-	camera.CFrame = initialCFrame
+	camera.CFrame = safeCF
 end
 
 local function spawnBurst(origin: Vector3, count: number, colors: { Color3 }, speed: number, pieceScale: number?, lifetime: number?)
@@ -335,14 +454,21 @@ local function verifyMinigameBooth(id: MinigameId): boolean
 	return false
 end
 
+local function getPalayokArchCF(): CFrame
+	local geo = GameConfig.ZoneGeometry.HampasPalayok
+	local center = geo.ArchCenterPos
+	return CFrame.lookAt(center, Vector3.new(geo.PlayerPos.X, center.Y, geo.PlayerPos.Z))
+end
+
 local function updatePalayokVisual(angleRad: number, potVisible: boolean)
 	local pot = getWorldBoothPart("HampasPalayok", "PalayokPot")
 	local rope = getWorldBoothPart("HampasPalayok", "PalayokRope")
 	local geo = GameConfig.ZoneGeometry.HampasPalayok
-	local pivot = geo.ArchCenterPos + Vector3.new(0, geo.ArchHeight, 0)
-	local offsetX = math.sin(angleRad) * geo.RopeLength
-	local offsetY = -math.cos(angleRad) * geo.RopeLength
-	local potPos = pivot + Vector3.new(offsetX, offsetY, 0)
+	local archCF = getPalayokArchCF()
+	local pivot = archCF * Vector3.new(0, geo.ArchHeight, 0)
+	local offsetRight = math.sin(angleRad) * geo.RopeLength
+	local offsetY = geo.ArchHeight - math.cos(angleRad) * geo.RopeLength
+	local potPos = archCF * Vector3.new(offsetRight, offsetY, 0)
 
 	if rope then
 		rope.CFrame = CFrame.lookAt((pivot + potPos) * 0.5, potPos) * CFrame.Angles(math.pi / 2, 0, 0)
@@ -352,6 +478,205 @@ local function updatePalayokVisual(angleRad: number, potVisible: boolean)
 		pot.CFrame = CFrame.new(potPos)
 		pot.Transparency = if potVisible then 0 else 1
 	end
+end
+
+local function setLocalFirstPersonHidden(char: Model?, hidden: boolean)
+	if not char then
+		return
+	end
+	local mod = if hidden then 1 else 0
+	for _, desc in ipairs(char:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.LocalTransparencyModifier = mod
+		end
+	end
+end
+
+local function buildFirstPersonBatViewmodel(parent: Instance, reachMult: number?): Model
+	local rMult = math.clamp(reachMult or 1.0, 1.0, 2.0)
+	local lenScale = 1 + (rMult - 1) * 0.55
+	local widthScale = 1 + (rMult - 1) * 0.22
+	local model = Instance.new("Model")
+	model.Name = "FirstPersonPamaloBat"
+
+	local function addBatPart(
+		name: string,
+		shape: Enum.PartType,
+		size: Vector3,
+		offset: CFrame,
+		color: Color3,
+		material: Enum.Material
+	): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Shape = shape
+		p.Size = size
+		p.Color = color
+		p.Material = material
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.CastShadow = false
+		p.CFrame = offset
+		p.Parent = model
+		return p
+	end
+
+	-- Pivot handle grip at local origin, bat extends upward (+Y) scaled by reachMult
+	local grip = addBatPart(
+		"HandleGrip",
+		Enum.PartType.Cylinder,
+		Vector3.new(1.15, 0.24 * widthScale, 0.24 * widthScale),
+		CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, math.pi * 0.5),
+		Color3.fromRGB(78, 46, 26),
+		Enum.Material.Fabric
+	)
+	addBatPart(
+		"PommelKnob",
+		Enum.PartType.Ball,
+		Vector3.new(0.32 * widthScale, 0.32 * widthScale, 0.32 * widthScale),
+		CFrame.new(0, -0.62, 0),
+		GameConfig.Colors.WarmWood,
+		Enum.Material.Wood
+	)
+	local neckLen = 0.95 * lenScale
+	local neckCenterY = 0.50 + neckLen * 0.5
+	addBatPart(
+		"BatNeck",
+		Enum.PartType.Cylinder,
+		Vector3.new(neckLen, 0.28 * widthScale, 0.28 * widthScale),
+		CFrame.new(0, neckCenterY, 0) * CFrame.Angles(0, 0, math.pi * 0.5),
+		GameConfig.Colors.WarmWood,
+		Enum.Material.Wood
+	)
+	local barrelLen = 2.05 * lenScale
+	local barrelCenterY = neckCenterY + neckLen * 0.5 + barrelLen * 0.44
+	addBatPart(
+		"BatBarrel",
+		Enum.PartType.Cylinder,
+		Vector3.new(barrelLen, 0.44 * widthScale, 0.44 * widthScale),
+		CFrame.new(0, barrelCenterY, 0) * CFrame.Angles(0, 0, math.pi * 0.5),
+		GameConfig.Colors.WarmWood,
+		Enum.Material.Wood
+	)
+	local tipY = barrelCenterY + barrelLen * 0.49
+	addBatPart(
+		"BatTip",
+		Enum.PartType.Ball,
+		Vector3.new(0.44 * widthScale, 0.44 * widthScale, 0.44 * widthScale),
+		CFrame.new(0, tipY, 0),
+		GameConfig.Colors.WarmWood,
+		Enum.Material.Wood
+	)
+	addBatPart(
+		"FiestaBandRed",
+		Enum.PartType.Cylinder,
+		Vector3.new(0.22 * lenScale, 0.46 * widthScale, 0.46 * widthScale),
+		CFrame.new(0, barrelCenterY + barrelLen * 0.24, 0) * CFrame.Angles(0, 0, math.pi * 0.5),
+		GameConfig.Colors.FiestaRed,
+		Enum.Material.SmoothPlastic
+	)
+	addBatPart(
+		"FiestaBandGold",
+		Enum.PartType.Cylinder,
+		Vector3.new(0.16 * lenScale, 0.465 * widthScale, 0.465 * widthScale),
+		CFrame.new(0, barrelCenterY + barrelLen * 0.13, 0) * CFrame.Angles(0, 0, math.pi * 0.5),
+		GameConfig.Colors.SunYellow,
+		Enum.Material.SmoothPlastic
+	)
+
+	model.PrimaryPart = grip
+	model.Parent = parent
+	return model
+end
+
+local function spawnPalayokShatterVFX(potPos: Vector3)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local clayColors = {
+		Color3.fromRGB(194, 96, 46),
+		Color3.fromRGB(168, 78, 36),
+		Color3.fromRGB(214, 118, 62),
+		Color3.fromRGB(145, 66, 30),
+	}
+	-- Flying 3D terracotta shards
+	for i = 1, 16 do
+		local shard = Instance.new("Part")
+		shard.Name = "TerracottaShard"
+		local sx = 0.65 + (i % 3) * 0.28
+		local sy = 0.22 + (i % 2) * 0.12
+		local sz = 0.55 + ((i + 1) % 3) * 0.24
+		shard.Size = Vector3.new(sx, sy, sz)
+		shard.Color = clayColors[((i - 1) % #clayColors) + 1]
+		shard.Material = Enum.Material.Slate
+		shard.CanCollide = false
+		shard.Anchored = false
+		local angle = (i / 16) * math.pi * 2 + (i % 2) * 0.2
+		local elev = 0.35 + (i % 4) * 0.22
+		local spd = 20 + (i % 4) * 6.5
+		shard.CFrame = CFrame.new(potPos + Vector3.new(math.cos(angle) * 0.8, (i % 3 - 1) * 0.5, math.sin(angle) * 0.8))
+			* CFrame.Angles(angle, elev, i * 0.7)
+		shard.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * spd, spd * elev + 8, math.sin(angle) * spd)
+		shard.AssemblyAngularVelocity = Vector3.new(12 + (i % 5) * 3, -14 + (i % 3) * 7, 11)
+		shard.Parent = parentContainer
+		Debris:AddItem(shard, 1.35)
+	end
+
+	-- Bright fiesta confetti burst
+	local confettiColors = {
+		GameConfig.Colors.SunYellow,
+		GameConfig.Colors.FiestaRed,
+		GameConfig.Colors.SkyBlue,
+		GameConfig.Colors.LeafGreen,
+		GameConfig.Colors.White,
+	}
+	for i = 1, 18 do
+		local conf = Instance.new("Part")
+		conf.Name = "PalayokConfetti"
+		conf.Size = Vector3.new(0.45, 0.08, 0.45)
+		conf.Color = confettiColors[((i - 1) % #confettiColors) + 1]
+		conf.Material = Enum.Material.Neon
+		conf.CanCollide = false
+		conf.Anchored = false
+		local angle = (i / 18) * math.pi * 2
+		local spd = 14 + (i % 5) * 4.5
+		conf.CFrame = CFrame.new(potPos) * CFrame.Angles(i * 0.5, angle, i * 0.3)
+		conf.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * spd, 12 + (i % 4) * 5, math.sin(angle) * spd)
+		conf.AssemblyAngularVelocity = Vector3.new(16, 12, -14)
+		conf.Parent = parentContainer
+		Debris:AddItem(conf, 1.55)
+	end
+end
+
+local function spawnRangeTurfPuffVFX(impactPos: Vector3)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local turfColors = {
+		Color3.fromRGB(134, 96, 58),
+		Color3.fromRGB(98, 148, 68),
+		Color3.fromRGB(178, 146, 104),
+		Color3.fromRGB(112, 82, 48),
+	}
+	local groundPos = Vector3.new(impactPos.X, math.max(GameConfig.OpenRange.BaseY + 0.15, impactPos.Y), impactPos.Z)
+	for i = 1, 10 do
+		local clod = Instance.new("Part")
+		clod.Name = "RangeTurfPuff"
+		clod.Shape = if i % 2 == 0 then Enum.PartType.Ball else Enum.PartType.Block
+		local sz = 0.38 + (i % 3) * 0.18
+		clod.Size = Vector3.new(sz, sz, sz)
+		clod.Color = turfColors[((i - 1) % #turfColors) + 1]
+		clod.Material = Enum.Material.SmoothPlastic
+		clod.CanCollide = false
+		clod.Anchored = false
+		local angle = (i / 10) * math.pi * 2
+		local spd = 6 + (i % 3) * 3.5
+		clod.CFrame = CFrame.new(groundPos + Vector3.new(math.cos(angle) * 0.35, 0.2, math.sin(angle) * 0.35))
+		clod.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * spd, 7 + (i % 4) * 2.5, math.sin(angle) * spd)
+		clod.AssemblyAngularVelocity = Vector3.new(9, 11, 7)
+		clod.Parent = parentContainer
+		Debris:AddItem(clod, 0.72)
+	end
+	spawnAirRing(groundPos + Vector3.new(0, 0.12, 0), Color3.fromRGB(178, 146, 104), 0.8, 4.4, 0.30)
+	spawnFloatingTextCue(groundPos + Vector3.new(0, 0.6, 0), "MISS!", GameConfig.Colors.FiestaRed, false)
 end
 
 local function makeZeroResolvedPose(): ResolvedPose
@@ -628,25 +953,241 @@ local function getRangeTargetPosition(target: Instance): Vector3?
 	return nil
 end
 
-local function isLotTeleporterModel(inst: Instance): boolean
-	if inst:GetAttribute("IsLotTeleporter") == true then
-		return true
+-- ============================================================================
+-- COMPACT NON-BLOCKING 3D ARROW/BEAM ONBOARDING TUTORIAL
+-- ============================================================================
+local onboardingState: {
+	active: boolean,
+	clock: number,
+	folder: Folder?,
+	playerAttachment: Attachment?,
+	targetAnchor: Part?,
+	targetAttachment: Attachment?,
+	beam: Beam?,
+	arrowModel: Model?,
+	targetPos: Vector3,
+} = {
+	active = false,
+	clock = 0,
+	folder = nil,
+	playerAttachment = nil,
+	targetAnchor = nil,
+	targetAttachment = nil,
+	beam = nil,
+	arrowModel = nil,
+	targetPos = Vector3.zero,
+}
+
+local function getOnboardingFirstStationPos(): Vector3
+	local pad = getWorldBoothPart("TumbangPreso", "EntryPad")
+	if pad then
+		return pad.Position + Vector3.new(0, 1.6, 0)
 	end
-	if inst:IsA("Model") and string.match(inst.Name, "^LotTeleporter_%d+$") ~= nil then
-		return true
-	end
-	return false
+	return GameConfig.Minigames.TumbangPreso.entryPadPos + Vector3.new(0, 1.6, 0)
 end
 
-local function isDescendantOfLotTeleporter(inst: Instance): boolean
-	local current: Instance? = inst.Parent
-	while current and current ~= Workspace do
-		if isLotTeleporterModel(current) then
-			return true
-		end
-		current = current.Parent
+local function clearOnboardingVisuals()
+	if onboardingState.beam then
+		onboardingState.beam:Destroy()
+		onboardingState.beam = nil
 	end
-	return false
+	if onboardingState.playerAttachment then
+		onboardingState.playerAttachment:Destroy()
+		onboardingState.playerAttachment = nil
+	end
+	if onboardingState.targetAnchor then
+		onboardingState.targetAnchor:Destroy()
+		onboardingState.targetAnchor = nil
+	end
+	onboardingState.targetAttachment = nil
+	if onboardingState.arrowModel then
+		onboardingState.arrowModel:Destroy()
+		onboardingState.arrowModel = nil
+	end
+	if onboardingState.folder then
+		onboardingState.folder:Destroy()
+		onboardingState.folder = nil
+	end
+end
+
+local function dismissOnboardingTutorial(player: Player?, hudController: any?)
+	local wasActive = onboardingState.active
+	onboardingState.active = false
+	clearOnboardingVisuals()
+	if player and player:GetAttribute("FiestaOnboardingDone") ~= true then
+		player:SetAttribute("FiestaOnboardingDone", true)
+	end
+	if hudController and (wasActive or type(hudController.setOnboardingBanner) == "function") then
+		if type(hudController.setOnboardingBanner) == "function" then
+			hudController:setOnboardingBanner(false, nil, nil, false)
+		end
+	end
+end
+
+local function buildOnboardingArrowModel(parent: Instance): Model
+	local model = Instance.new("Model")
+	model.Name = "OnboardingGoldenArrow"
+
+	local function makePart(name: string, size: Vector3, localCF: CFrame, color: Color3): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.Color = color
+		p.Material = Enum.Material.Neon
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+		p.CastShadow = false
+		p.CFrame = localCF
+		p.Parent = model
+		return p
+	end
+
+	-- Local -Z points directly toward target in CFrame.lookAt(arrowPos, target)
+	local shaft = makePart("ArrowShaft", Vector3.new(0.42, 0.24, 1.35), CFrame.new(0, 0, 0.25), GameConfig.Colors.SunYellow)
+	makePart(
+		"ArrowWingLeft",
+		Vector3.new(0.36, 0.26, 1.15),
+		CFrame.new(-0.34, 0, -0.52) * CFrame.Angles(0, math.rad(-38), 0),
+		Color3.fromRGB(255, 224, 72)
+	)
+	makePart(
+		"ArrowWingRight",
+		Vector3.new(0.36, 0.26, 1.15),
+		CFrame.new(0.34, 0, -0.52) * CFrame.Angles(0, math.rad(38), 0),
+		Color3.fromRGB(255, 224, 72)
+	)
+	makePart("ArrowTip", Vector3.new(0.42, 0.28, 0.42), CFrame.new(0, 0, -0.94) * CFrame.Angles(0, math.rad(45), 0), GameConfig.Colors.White)
+
+	model.PrimaryPart = shaft
+	model.Parent = parent
+	return model
+end
+
+local function startOnboardingTutorial(player: Player, hudController: any)
+	if player:GetAttribute("FiestaOnboardingDone") == true then
+		return
+	end
+	clearOnboardingVisuals()
+
+	local folder = Instance.new("Folder")
+	folder.Name = "FiestaOnboardingVFX"
+	folder.Parent = Workspace
+	onboardingState.folder = folder
+
+	local targetPos = getOnboardingFirstStationPos()
+	onboardingState.targetPos = targetPos
+
+	local targetAnchor = Instance.new("Part")
+	targetAnchor.Name = "OnboardingTargetAnchor"
+	targetAnchor.Size = Vector3.new(0.4, 0.4, 0.4)
+	targetAnchor.Transparency = 1
+	targetAnchor.Anchored = true
+	targetAnchor.CanCollide = false
+	targetAnchor.CanTouch = false
+	targetAnchor.CanQuery = false
+	targetAnchor.CFrame = CFrame.new(targetPos)
+	targetAnchor.Parent = folder
+	onboardingState.targetAnchor = targetAnchor
+
+	local targetAtt = Instance.new("Attachment")
+	targetAtt.Name = "OnboardingBeamEnd"
+	targetAtt.Parent = targetAnchor
+	onboardingState.targetAttachment = targetAtt
+
+	local char = player.Character
+	local hrpInst = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	local playerAtt: Attachment? = nil
+	if hrpInst and hrpInst:IsA("BasePart") then
+		local att = Instance.new("Attachment")
+		att.Name = "OnboardingBeamStart"
+		att.Position = Vector3.new(0, 0.5, 0)
+		att.Parent = hrpInst
+		playerAtt = att
+	end
+	onboardingState.playerAttachment = playerAtt
+
+	local beam = Instance.new("Beam")
+	beam.Name = "OnboardingGoldenBeam"
+	beam.Attachment0 = playerAtt
+	beam.Attachment1 = targetAtt
+	beam.Color = ColorSequence.new(GameConfig.Colors.SunYellow, Color3.fromRGB(255, 238, 140))
+	beam.LightEmission = 1
+	beam.LightInfluence = 0
+	beam.Width0 = 0.65
+	beam.Width1 = 1.05
+	beam.FaceCamera = true
+	beam.Segments = 14
+	beam.CurveSize0 = 2.0
+	beam.CurveSize1 = 2.0
+	beam.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.18),
+		NumberSequenceKeypoint.new(0.5, 0.06),
+		NumberSequenceKeypoint.new(1, 0.25),
+	})
+	beam.Parent = folder
+	onboardingState.beam = beam
+
+	onboardingState.arrowModel = buildOnboardingArrowModel(folder)
+	onboardingState.clock = 0
+	onboardingState.active = true
+
+	if hudController and type(hudController.setOnboardingBanner) == "function" then
+		hudController:setOnboardingBanner(
+			true,
+			"QUICK TELEPORT & PLAY!",
+			"Use top-right GAMES / PLAZA or follow the gold arrow!",
+			true
+		)
+	end
+end
+
+local function updateOnboardingArrow(dt: number, hrp: BasePart?)
+	if not onboardingState.active or not hrp or not hrp.Parent then
+		return
+	end
+	onboardingState.clock += dt
+	local targetPos = getOnboardingFirstStationPos()
+	onboardingState.targetPos = targetPos
+	if onboardingState.targetAnchor and onboardingState.targetAnchor.Parent then
+		onboardingState.targetAnchor.CFrame = CFrame.new(targetPos)
+	end
+
+	-- Ensure beam start attachment stays bound to the active HumanoidRootPart
+	local pAtt = onboardingState.playerAttachment
+	if not pAtt or pAtt.Parent ~= hrp then
+		if pAtt then
+			pAtt:Destroy()
+		end
+		local newAtt = Instance.new("Attachment")
+		newAtt.Name = "OnboardingBeamStart"
+		newAtt.Position = Vector3.new(0, 0.5, 0)
+		newAtt.Parent = hrp
+		onboardingState.playerAttachment = newAtt
+		if onboardingState.beam then
+			onboardingState.beam.Attachment0 = newAtt
+		end
+	end
+
+	local pulse = 0.5 + 0.5 * math.sin(onboardingState.clock * 5.0)
+	if onboardingState.beam then
+		onboardingState.beam.Width0 = 0.58 + pulse * 0.22
+		onboardingState.beam.Width1 = 0.95 + pulse * 0.30
+	end
+
+	local arrow = onboardingState.arrowModel
+	if arrow and arrow.Parent then
+		local flatDelta = Vector3.new(targetPos.X - hrp.Position.X, 0, targetPos.Z - hrp.Position.Z)
+		local dir = if flatDelta.Magnitude > 0.2 then flatDelta.Unit else hrp.CFrame.LookVector
+		local bobY = math.sin(onboardingState.clock * 4.2) * 0.35
+		local arrowPos = hrp.Position + dir * 4.5 + Vector3.new(0, 1.8 + bobY, 0)
+		local lookTarget = Vector3.new(targetPos.X, arrowPos.Y, targetPos.Z)
+		if (lookTarget - arrowPos).Magnitude < 0.2 then
+			lookTarget = arrowPos + dir
+		end
+		arrow:PivotTo(CFrame.lookAt(arrowPos, lookTarget))
+	end
 end
 
 -- Snappy 0.25s weapon-raise / aim-up Motor6D pose for the Fiesta Range firing deck
@@ -1227,6 +1768,647 @@ local function spawnImpactPalayokEscalation(
 	end)
 end
 
+local activeGachaSpectacleToken = 0
+local activeGachaSpectacleCleanup: (() -> ())? = nil
+
+local function cleanupActiveGachaSpectacle()
+	local fn = activeGachaSpectacleCleanup
+	if fn then
+		fn()
+	end
+end
+
+local function spawnGachaShatterExplosion(origin: Vector3, accentColor: Color3, isHighRarity: boolean)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local clayPalette = {
+		Color3.fromRGB(196, 94, 46),
+		Color3.fromRGB(228, 138, 72),
+		Color3.fromRGB(166, 74, 34),
+		Color3.fromRGB(214, 118, 58),
+	}
+	local shardSpeed = if isHighRarity then 36 else 29
+
+	-- 18 flying 3D terracotta clay shards arcing outward with gravity
+	for i = 1, 18 do
+		local shard = Instance.new("Part")
+		shard.Name = "GachaClayShard"
+		shard.Size = Vector3.new(
+			0.75 + (i % 3) * 0.28,
+			0.26 + (i % 2) * 0.16,
+			0.62 + ((i + 1) % 3) * 0.24
+		)
+		shard.Color = clayPalette[((i - 1) % #clayPalette) + 1]
+		shard.Material = Enum.Material.Sandstone
+		shard.Anchored = false
+		shard.CanCollide = false
+		shard.CanTouch = false
+		shard.CanQuery = false
+		local angle = (i / 18) * math.pi * 2 + ((i % 3) - 1) * 0.14
+		local spawnOff = Vector3.new(math.cos(angle) * 0.9, ((i % 4) - 1) * 0.32, math.sin(angle) * 0.9)
+		shard.CFrame = CFrame.new(origin + spawnOff) * CFrame.Angles(i * 0.65, angle, i * 0.45)
+		local radial = shardSpeed * (0.68 + (i % 4) * 0.17)
+		local upVel = shardSpeed * (0.72 + (i % 3) * 0.26)
+		shard.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * radial, upVel, math.sin(angle) * radial)
+		shard.AssemblyAngularVelocity = Vector3.new(12 - (i % 5) * 3, 15, -10 + (i % 4) * 4)
+		shard.Parent = parentContainer
+		Debris:AddItem(shard, 1.8)
+	end
+
+	-- 28 fiesta confetti pieces bursting outward
+	local confettiPalette = {
+		accentColor,
+		GameConfig.Colors.SunYellow,
+		GameConfig.Colors.FiestaRed,
+		GameConfig.Colors.SkyBlue,
+		GameConfig.Colors.LeafGreen,
+		Color3.fromRGB(192, 132, 252),
+		GameConfig.Colors.White,
+	}
+	local confSpeed = if isHighRarity then 40 else 32
+	for i = 1, 28 do
+		local piece = Instance.new("Part")
+		piece.Name = "GachaFiestaConfetti"
+		piece.Size = Vector3.new(0.66, 0.10, 0.38)
+		piece.Color = confettiPalette[((i - 1) % #confettiPalette) + 1]
+		piece.Material = if i % 2 == 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		piece.Anchored = false
+		piece.CanCollide = false
+		piece.CanTouch = false
+		piece.CanQuery = false
+		local angle = (i / 28) * math.pi * 2 + 0.12
+		piece.CFrame = CFrame.new(origin + Vector3.new(0, 0.35, 0)) * CFrame.Angles(i * 0.5, angle, i * 0.8)
+		local radial = confSpeed * (0.52 + (i % 4) * 0.21)
+		local upVel = confSpeed * (0.80 + (i % 5) * 0.20)
+		piece.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * radial, upVel, math.sin(angle) * radial)
+		piece.AssemblyAngularVelocity = Vector3.new(17, 13, 19)
+		piece.Parent = parentContainer
+		Debris:AddItem(piece, 1.9)
+	end
+
+	-- Expanding shockwave rings
+	spawnAirRing(origin, accentColor, 2.6, if isHighRarity then 26 else 20, 0.48)
+	spawnAirRing(origin + Vector3.new(0, 0.35, 0), GameConfig.Colors.SunYellow, 1.8, if isHighRarity then 18 else 14, 0.36)
+end
+
+type GachaShowcaseStage = {
+	pedestalTopY: number,
+	pedestalTopPos: Vector3,
+	pedestalGlow: Part,
+	spotlightCone: Part,
+	stageLight: PointLight,
+	potModel: Model,
+	belly: Part,
+	rim: Part,
+	bands: { Part },
+	cracks: { Part },
+	rays: { Part },
+}
+
+local function buildGachaShowcaseStage(parent: Instance, basePos: Vector3, accentColor: Color3): GachaShowcaseStage
+	local stoneBase = Instance.new("Part")
+	stoneBase.Name = "ShowcaseStoneBase"
+	stoneBase.Shape = Enum.PartType.Cylinder
+	stoneBase.Size = Vector3.new(0.9, 8.2, 8.2)
+	stoneBase.Color = Color3.fromRGB(214, 206, 192)
+	stoneBase.Material = Enum.Material.Marble
+	stoneBase.Anchored = true
+	stoneBase.CanCollide = false
+	stoneBase.CanTouch = false
+	stoneBase.CanQuery = false
+	stoneBase.CFrame = CFrame.new(basePos + Vector3.new(0, 0.45, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	stoneBase.Parent = parent
+
+	local goldTier = Instance.new("Part")
+	goldTier.Name = "ShowcaseGoldTrim"
+	goldTier.Shape = Enum.PartType.Cylinder
+	goldTier.Size = Vector3.new(0.65, 6.8, 6.8)
+	goldTier.Color = Color3.fromRGB(244, 196, 62)
+	goldTier.Material = Enum.Material.SmoothPlastic
+	goldTier.Anchored = true
+	goldTier.CanCollide = false
+	goldTier.CanTouch = false
+	goldTier.CanQuery = false
+	goldTier.CFrame = CFrame.new(basePos + Vector3.new(0, 1.15, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	goldTier.Parent = parent
+
+	local pedestalTopY = basePos.Y + 1.55
+	local pedestalTopPos = Vector3.new(basePos.X, pedestalTopY, basePos.Z)
+
+	local pedestalGlow = Instance.new("Part")
+	pedestalGlow.Name = "ShowcaseTopGlow"
+	pedestalGlow.Shape = Enum.PartType.Cylinder
+	pedestalGlow.Size = Vector3.new(0.16, 5.8, 5.8)
+	pedestalGlow.Color = GameConfig.Colors.SunYellow
+	pedestalGlow.Material = Enum.Material.Neon
+	pedestalGlow.Transparency = 0.25
+	pedestalGlow.Anchored = true
+	pedestalGlow.CanCollide = false
+	pedestalGlow.CanTouch = false
+	pedestalGlow.CanQuery = false
+	pedestalGlow.CFrame = CFrame.new(basePos.X, pedestalTopY - 0.04, basePos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	pedestalGlow.Parent = parent
+
+	local stageLight = Instance.new("PointLight")
+	stageLight.Color = Color3.fromRGB(255, 226, 150)
+	stageLight.Brightness = 1.65
+	stageLight.Range = 20
+	stageLight.Parent = pedestalGlow
+
+	local spotlightCone = Instance.new("Part")
+	spotlightCone.Name = "ShowcaseSpotlightBeam"
+	spotlightCone.Shape = Enum.PartType.Cylinder
+	spotlightCone.Size = Vector3.new(18, 6.2, 6.2)
+	spotlightCone.Color = Color3.fromRGB(255, 232, 165)
+	spotlightCone.Material = Enum.Material.Neon
+	spotlightCone.Transparency = 0.88
+	spotlightCone.Anchored = true
+	spotlightCone.CanCollide = false
+	spotlightCone.CanTouch = false
+	spotlightCone.CanQuery = false
+	spotlightCone.CFrame = CFrame.new(basePos.X, pedestalTopY + 9, basePos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	spotlightCone.Parent = parent
+
+	local potModel = Instance.new("Model")
+	potModel.Name = "GachaSpectaclePalayok"
+	potModel.Parent = parent
+
+	local startY = pedestalTopY + 1.55 + 16
+	local belly = Instance.new("Part")
+	belly.Name = "PalayokBelly"
+	belly.Shape = Enum.PartType.Ball
+	belly.Size = Vector3.new(3.6, 3.1, 3.6)
+	belly.Color = Color3.fromRGB(196, 94, 46)
+	belly.Material = Enum.Material.Sandstone
+	belly.Anchored = true
+	belly.CanCollide = false
+	belly.CanTouch = false
+	belly.CanQuery = false
+	belly.CFrame = CFrame.new(basePos.X, startY, basePos.Z)
+	belly.Parent = potModel
+	potModel.PrimaryPart = belly
+
+	local rim = Instance.new("Part")
+	rim.Name = "PalayokRim"
+	rim.Shape = Enum.PartType.Cylinder
+	rim.Size = Vector3.new(0.62, 2.25, 2.25)
+	rim.Color = Color3.fromRGB(228, 138, 72)
+	rim.Material = Enum.Material.Sandstone
+	rim.Anchored = true
+	rim.CanCollide = false
+	rim.CanTouch = false
+	rim.CanQuery = false
+	rim.CFrame = CFrame.new(basePos.X, startY + 1.55, basePos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	rim.Parent = potModel
+
+	local bandColors = { GameConfig.Colors.FiestaRed, GameConfig.Colors.SunYellow, GameConfig.Colors.SkyBlue }
+	local bands: { Part } = {}
+	for i = 1, 3 do
+		local band = Instance.new("Part")
+		band.Name = "PaintedBand_" .. tostring(i)
+		band.Shape = Enum.PartType.Cylinder
+		band.Size = Vector3.new(0.22, 3.55 - math.abs(i - 2) * 0.25, 3.55 - math.abs(i - 2) * 0.25)
+		band.Color = bandColors[i]
+		band.Material = Enum.Material.SmoothPlastic
+		band.Anchored = true
+		band.CanCollide = false
+		band.CanTouch = false
+		band.CanQuery = false
+		band.CFrame = CFrame.new(basePos.X, startY + (i - 2) * 0.42, basePos.Z) * CFrame.Angles(0, 0, math.pi / 2)
+		band.Parent = potModel
+		bands[i] = band
+	end
+
+	local cracks: { Part } = {}
+	for i = 1, 4 do
+		local crack = Instance.new("Part")
+		crack.Name = "GoldenCrackBand_" .. tostring(i)
+		crack.Size = Vector3.new(0.16, 2.8, 3.74)
+		crack.Color = GameConfig.Colors.SunYellow
+		crack.Material = Enum.Material.Neon
+		crack.Transparency = 1
+		crack.Anchored = true
+		crack.CanCollide = false
+		crack.CanTouch = false
+		crack.CanQuery = false
+		crack.CFrame = CFrame.new(basePos.X, startY, basePos.Z) * CFrame.Angles(0, (i - 1) * (math.pi / 4), math.rad(14 * (if i % 2 == 0 then 1 else -1)))
+		crack.Parent = potModel
+		cracks[i] = crack
+	end
+
+	local rays: { Part } = {}
+	for i = 1, 8 do
+		local ray = Instance.new("Part")
+		ray.Name = "GachaLightBeam_" .. tostring(i)
+		ray.Size = Vector3.new(0.42, 10.5, 0.42)
+		ray.Color = accentColor
+		ray.Material = Enum.Material.Neon
+		ray.Transparency = 1
+		ray.Anchored = true
+		ray.CanCollide = false
+		ray.CanTouch = false
+		ray.CanQuery = false
+		ray.CFrame = CFrame.new(pedestalTopPos + Vector3.new(0, 4, 0))
+		ray.Parent = parent
+		rays[i] = ray
+	end
+
+	return {
+		pedestalTopY = pedestalTopY,
+		pedestalTopPos = pedestalTopPos,
+		pedestalGlow = pedestalGlow,
+		spotlightCone = spotlightCone,
+		stageLight = stageLight,
+		potModel = potModel,
+		belly = belly,
+		rim = rim,
+		bands = bands,
+		cracks = cracks,
+		rays = rays,
+	}
+end
+
+local function playGachaPalayokSpectacle(
+	localPlayer: Player,
+	hud: FiestaHUD.FiestaHUDController,
+	payload: FiestaHUD.GachaRevealPayload
+)
+	cleanupActiveGachaSpectacle()
+	activeGachaSpectacleToken += 1
+	local myToken = activeGachaSpectacleToken
+
+	local char = localPlayer.Character
+	local hrpInst = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	local hrp: BasePart? = if hrpInst and hrpInst:IsA("BasePart") then hrpInst else nil
+	local hum: Humanoid? = if char then char:FindFirstChildOfClass("Humanoid") else nil
+
+	local floorY = GameConfig.Plaza.FloorTopY
+	local forward = Vector3.new(0, 0, -1)
+	local basePos = Vector3.new(
+		GameConfig.ZoneGeometry.GachaStation.StationPos.X,
+		floorY,
+		GameConfig.ZoneGeometry.GachaStation.StationPos.Z
+	)
+	if hrp then
+		local flatLook = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
+		if flatLook.Magnitude > 0.05 then
+			forward = flatLook.Unit
+		end
+		basePos = Vector3.new(hrp.Position.X + forward.X * 10, floorY, hrp.Position.Z + forward.Z * 10)
+	end
+
+	local raritiesMap = GameConfig.Rarities :: { [string]: { color: Color3 } }
+	local rarityOrder = GameConfig.RarityOrder :: { string }
+	local targetRarityIdx = 1
+	for idx, rId in ipairs(rarityOrder) do
+		if rId == payload.rarity then
+			targetRarityIdx = idx
+			break
+		end
+	end
+	local finalRarityDef = raritiesMap[payload.rarity]
+	local finalColor = if finalRarityDef then finalRarityDef.color else GameConfig.Colors.SunYellow
+	local isCelestial = (payload.rarity == "Celestial")
+
+	local vfxRoot = Instance.new("Folder")
+	vfxRoot.Name = "GachaPalayokSpectacleVFX"
+	vfxRoot.Parent = activeVfxFolder or Workspace
+
+	local cleanedUp = false
+	local function cleanupSpectacle()
+		if cleanedUp then
+			return
+		end
+		cleanedUp = true
+		if activeGachaSpectacleToken == myToken then
+			activeGachaSpectacleToken += 1
+		end
+		if activeGachaSpectacleCleanup == cleanupSpectacle then
+			activeGachaSpectacleCleanup = nil
+		end
+		if vfxRoot.Parent then
+			vfxRoot:Destroy()
+		end
+		local cam = Workspace.CurrentCamera
+		if cam then
+			cam.CameraType = Enum.CameraType.Custom
+			cam.FieldOfView = DEFAULT_FOV
+			local curChar = localPlayer.Character
+			local curHum = if curChar then curChar:FindFirstChildOfClass("Humanoid") else hum
+			if curHum and curHum.Parent then
+				cam.CameraSubject = curHum
+			end
+		end
+	end
+	activeGachaSpectacleCleanup = cleanupSpectacle
+
+	local stage = buildGachaShowcaseStage(vfxRoot, basePos, finalColor)
+	local baseBelly = Vector3.new(3.6, 3.1, 3.6)
+	local baseRim = Vector3.new(0.62, 2.25, 2.25)
+	local focusPos = stage.pedestalTopPos + Vector3.new(0, 2.6, 0)
+	local desiredCamPos = stage.pedestalTopPos - forward * 11.5 + Vector3.new(0, 4.6, 0)
+	local baseCamCF = computeSafeCameraCFrame(focusPos, desiredCamPos, char)
+
+	local camera = Workspace.CurrentCamera
+	if camera then
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.FieldOfView = DEFAULT_FOV
+		camera.CFrame = baseCamCF
+	end
+
+	local function posePot(centerPos: Vector3, sxz: number, sy: number, rollRad: number, yawRad: number)
+		stage.belly.Size = Vector3.new(baseBelly.X * sxz, baseBelly.Y * sy, baseBelly.Z * sxz)
+		stage.rim.Size = Vector3.new(baseRim.X * sy, baseRim.Y * sxz, baseRim.Z * sxz)
+		local potCF = CFrame.new(centerPos) * CFrame.Angles(0, yawRad, rollRad)
+		stage.belly.CFrame = potCF
+		stage.rim.CFrame = potCF * CFrame.new(0, stage.belly.Size.Y * 0.50, 0) * CFrame.Angles(0, 0, math.pi / 2)
+		for bIdx, band in ipairs(stage.bands) do
+			if band.Parent then
+				local bWidth = (3.55 - math.abs(bIdx - 2) * 0.25) * sxz
+				band.Size = Vector3.new(0.22 * sy, bWidth, bWidth)
+				band.CFrame = potCF * CFrame.new(0, (bIdx - 2) * 0.42 * sy, 0) * CFrame.Angles(0, 0, math.pi / 2)
+			end
+		end
+		for cIdx, crack in ipairs(stage.cracks) do
+			if crack.Parent then
+				crack.Size = Vector3.new(0.16 * sxz, 2.85 * sy, 3.76 * sxz)
+				crack.CFrame = potCF * CFrame.Angles(0, (cIdx - 1) * (math.pi / 4), math.rad(14 * (if cIdx % 2 == 0 then 1 else -1)))
+			end
+		end
+	end
+
+	-- Launch paired HUD rarity escalation banner + reveal card (onContinue cleans up 3D VFX + camera)
+	local hudAny = hud :: any
+	if type(hudAny.playGachaSpectacleUI) == "function" then
+		hudAny:playGachaSpectacleUI(payload, cleanupSpectacle)
+	else
+		hud:playGachaReveal(payload)
+		task.delay(6.5, function()
+			if activeGachaSpectacleToken == myToken then
+				cleanupSpectacle()
+			end
+		end)
+	end
+
+	task.spawn(function()
+		-- BEAT 1: Drop & Slam (0.35s total: 0.21s Quad.In drop from 16 studs + 0.14s squash-and-stretch bounce)
+		local dropDur = 0.21
+		local dropElapsed = 0
+		while dropElapsed < dropDur and activeGachaSpectacleToken == myToken and stage.belly.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			dropElapsed += dt
+			local t = math.clamp(dropElapsed / dropDur, 0, 1)
+			local fallT = t * t
+			local sxz = 1 - 0.10 * fallT
+			local sy = 1 + 0.18 * fallT
+			local yCenter = (stage.pedestalTopY + (baseBelly.Y * sy) * 0.5) + (1 - fallT) * 16
+			posePot(Vector3.new(basePos.X, yCenter, basePos.Z), sxz, sy, 0, t * 0.4)
+			if camera then
+				camera.CFrame = baseCamCF
+				camera.FieldOfView = DEFAULT_FOV
+			end
+		end
+		if activeGachaSpectacleToken ~= myToken then
+			return
+		end
+
+		-- Impact dust air ring + squash-and-stretch bounce (0.14s)
+		spawnAirRing(stage.pedestalTopPos + Vector3.new(0, 0.15, 0), Color3.fromRGB(238, 202, 146), 2.2, 10.5, 0.34)
+		local bounceDur = 0.14
+		local bounceElapsed = 0
+		while bounceElapsed < bounceDur and activeGachaSpectacleToken == myToken and stage.belly.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			bounceElapsed += dt
+			local t = math.clamp(bounceElapsed / bounceDur, 0, 1)
+			local sxz: number
+			local sy: number
+			local hopY = 0
+			if t < 0.42 then
+				local p = t / 0.42
+				local sq = math.sin(p * math.pi * 0.5)
+				sxz = 1 + 0.36 * sq
+				sy = 1 - 0.38 * sq
+			else
+				local p = (t - 0.42) / 0.58
+				sxz = 1.36 - 0.36 * p - math.sin(p * math.pi) * 0.14
+				sy = 0.62 + 0.38 * p + math.sin(p * math.pi) * 0.18
+				hopY = math.sin(p * math.pi) * 0.95
+			end
+			local yCenter = stage.pedestalTopY + (baseBelly.Y * sy) * 0.5 + hopY
+			posePot(Vector3.new(basePos.X, yCenter, basePos.Z), sxz, sy, 0, 0.4)
+			if camera then
+				local shake = (1 - t) * 0.35
+				camera.CFrame = baseCamCF * CFrame.new(math.sin(t * 75) * shake, math.cos(t * 90) * shake * 0.6, 0)
+			end
+		end
+		if activeGachaSpectacleToken ~= myToken then
+			return
+		end
+
+		-- BEAT 2: Anticipation Wobble & Rarity Escalation (1.1s)
+		local wobbleDur = 1.1
+		local wobbleElapsed = 0
+		local orbitSpin = 0
+		local lastStepIdx = 0
+		while wobbleElapsed < wobbleDur and activeGachaSpectacleToken == myToken and stage.belly.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			wobbleElapsed += dt
+			local t = math.clamp(wobbleElapsed / wobbleDur, 0, 1)
+			local easeInOut = t * t * (3 - 2 * t)
+			orbitSpin += dt * (3.5 + t * 8.5)
+
+			local stepIdx = math.clamp(math.floor(t * targetRarityIdx) + 1, 1, targetRarityIdx)
+			local stepRarityId = rarityOrder[stepIdx] or "Common"
+			local stepDef = raritiesMap[stepRarityId]
+			local stepColor = if stepDef then stepDef.color else GameConfig.Colors.SunYellow
+			if stepIdx > lastStepIdx then
+				lastStepIdx = stepIdx
+				if stepIdx > 1 then
+					spawnAirRing(stage.pedestalTopPos + Vector3.new(0, 0.25, 0), stepColor, 2.0, 9.5 + stepIdx * 1.1, 0.28)
+				end
+			end
+
+			local freq = 14 + t * 34
+			local rockRad = math.sin(wobbleElapsed * freq) * math.rad(8 + t * 20)
+			local pulse = 1 + math.abs(math.sin(wobbleElapsed * freq * 0.5)) * (0.04 + t * 0.08)
+			local sxz = pulse * (1 + t * 0.06)
+			local sy = (2 - pulse) * (1 + t * 0.04)
+			local yCenter = stage.pedestalTopY + (baseBelly.Y * sy) * 0.5
+			posePot(Vector3.new(basePos.X, yCenter, basePos.Z), sxz, sy, rockRad, 0.4 + math.sin(wobbleElapsed * 8) * 0.15)
+
+			-- Glowing golden crack bands intensifying into escalating rarity color
+			local crackColor = GameConfig.Colors.SunYellow:Lerp(stepColor, math.clamp(t * 1.15, 0, 1))
+			local crackTrans = math.clamp(0.92 - t * 0.88, 0.04, 0.92)
+			for _, crack in ipairs(stage.cracks) do
+				if crack.Parent then
+					crack.Color = crackColor
+					crack.Transparency = crackTrans
+				end
+			end
+			stage.pedestalGlow.Color = crackColor
+			stage.spotlightCone.Color = stepColor
+			stage.stageLight.Color = stepColor
+
+			-- 8 orbiting rarity light beams
+			for rIdx, ray in ipairs(stage.rays) do
+				if ray.Parent then
+					local ang = (rIdx / 8) * math.pi * 2 + orbitSpin
+					local orbitR = 2.6 + t * 1.2
+					local tilt = math.rad(16 + t * 16)
+					if stepRarityId == "Celestial" then
+						ray.Color = Color3.fromHSV(((wobbleElapsed * 2.2) + (rIdx / 8)) % 1, 0.92, 1)
+					elseif rIdx % 2 == 0 then
+						ray.Color = GameConfig.Colors.SunYellow
+					else
+						ray.Color = stepColor
+					end
+					ray.Transparency = math.clamp(0.75 - t * 0.58, 0.15, 0.75)
+					ray.Size = Vector3.new(0.36 + t * 0.20, 7.5 + t * 5.5, 0.36 + t * 0.20)
+					ray.CFrame = CFrame.new(
+						basePos.X + math.cos(ang) * orbitR,
+						yCenter + 2.4 + t * 1.2,
+						basePos.Z + math.sin(ang) * orbitR
+					) * CFrame.Angles(0, -ang, tilt)
+				end
+			end
+
+			-- Camera FOV tightening (70 -> 54) + subtle escalating tremble
+			if camera then
+				camera.FieldOfView = DEFAULT_FOV - 16 * easeInOut
+				local shakeAmp = t * t * 0.24
+				camera.CFrame = baseCamCF * CFrame.new(
+					math.sin(wobbleElapsed * 68) * shakeAmp,
+					math.cos(wobbleElapsed * 82) * shakeAmp * 0.7,
+					0
+				)
+			end
+		end
+		if activeGachaSpectacleToken ~= myToken then
+			return
+		end
+
+		-- BEAT 3A: Crisp 0.07s Hit-Stop + Micro Camera Shake
+		local potCenter = if stage.belly.Parent then stage.belly.Position else (stage.pedestalTopPos + Vector3.new(0, 1.8, 0))
+		posePot(potCenter, 1.16, 1.12, 0, 0.4)
+		for _, crack in ipairs(stage.cracks) do
+			if crack.Parent then
+				crack.Color = GameConfig.Colors.White
+				crack.Transparency = 0
+			end
+		end
+		local hitStopElapsed = 0
+		while hitStopElapsed < 0.07 and activeGachaSpectacleToken == myToken do
+			local dt = RunService.RenderStepped:Wait()
+			hitStopElapsed += dt
+			if camera then
+				camera.FieldOfView = 54
+				camera.CFrame = baseCamCF * CFrame.new(
+					math.sin(hitStopElapsed * 190) * 0.38,
+					math.cos(hitStopElapsed * 210) * 0.28,
+					0
+				)
+			end
+		end
+		if activeGachaSpectacleToken ~= myToken then
+			return
+		end
+
+		-- BEAT 3B: Shatter Explosion (18 clay shards + 28 fiesta confetti + expanding shockwave ring)
+		if stage.potModel.Parent then
+			stage.potModel:Destroy()
+		end
+		spawnGachaShatterExplosion(potCenter, finalColor, targetRarityIdx >= 5)
+		stage.pedestalGlow.Color = finalColor
+		stage.spotlightCone.Color = finalColor
+		stage.spotlightCone.Transparency = 0.80
+		stage.stageLight.Color = finalColor
+		stage.stageLight.Brightness = 2.4
+
+		-- Unveiling the spinning, glowing 3D Folklore/Hero model rising smoothly above the pedestal
+		local heroOk, builtHero = pcall(GameConfig.buildTrophyModel, payload.trophyId, payload.variantId, 1.35)
+		local heroModel: Model? = if heroOk and typeof(builtHero) == "Instance" and builtHero:IsA("Model") then builtHero else nil
+		local heroHalfY = 1.6
+		if heroModel then
+			heroModel.Name = "GachaRevealedHero"
+			for _, desc in ipairs(heroModel:GetDescendants()) do
+				if desc:IsA("BasePart") then
+					desc.Anchored = true
+					desc.CanCollide = false
+					desc.CanTouch = false
+					desc.CanQuery = false
+				end
+			end
+			heroModel.Parent = vfxRoot
+			local _, bboxSize = heroModel:GetBoundingBox()
+			heroHalfY = math.max(1.0, bboxSize.Y * 0.5)
+			local heroHighlight = Instance.new("Highlight")
+			heroHighlight.FillColor = finalColor
+			heroHighlight.FillTransparency = 0.84
+			heroHighlight.OutlineColor = finalColor
+			heroHighlight.OutlineTransparency = 0.08
+			heroHighlight.Parent = heroModel
+			if heroModel.PrimaryPart then
+				local heroLight = Instance.new("PointLight")
+				heroLight.Color = finalColor
+				heroLight.Brightness = 2.0
+				heroLight.Range = 16
+				heroLight.Parent = heroModel.PrimaryPart
+			end
+		end
+
+		local riseDur = 0.60
+		local holdElapsed = 0
+		local startHeroY = stage.pedestalTopY + heroHalfY + 0.2
+		local targetHeroY = stage.pedestalTopY + heroHalfY + 2.4
+		while activeGachaSpectacleToken == myToken and vfxRoot.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			holdElapsed += dt
+			orbitSpin += dt * 1.9
+
+			local riseT = math.clamp(holdElapsed / riseDur, 0, 1)
+			local easeOut = 1 - (1 - riseT) * (1 - riseT) * (1 - riseT)
+			local overshoot = if riseT < 1 then math.sin(riseT * math.pi) * 0.45 else 0
+			local bobY = if riseT >= 1 then math.sin((holdElapsed - riseDur) * 2.5) * 0.28 else 0
+			local curY = startHeroY + (targetHeroY - startHeroY) * easeOut + overshoot + bobY
+
+			if heroModel and heroModel.Parent then
+				heroModel:PivotTo(CFrame.new(basePos.X, curY, basePos.Z) * CFrame.Angles(0, holdElapsed * 1.45, 0))
+			end
+
+			for rIdx, ray in ipairs(stage.rays) do
+				if ray.Parent then
+					local ang = (rIdx / 8) * math.pi * 2 + orbitSpin
+					local orbitR = 3.2 + easeOut * 1.2
+					local tilt = math.rad(28 + easeOut * 10)
+					if isCelestial then
+						ray.Color = Color3.fromHSV(((holdElapsed * 1.4) + (rIdx / 8)) % 1, 0.90, 1)
+					elseif rIdx % 2 == 0 then
+						ray.Color = GameConfig.Colors.SunYellow
+					else
+						ray.Color = finalColor
+					end
+					ray.Transparency = 0.26 + math.sin(holdElapsed * 3.5 + rIdx) * 0.10
+					ray.Size = Vector3.new(0.42, 11.5, 0.42)
+					ray.CFrame = CFrame.new(
+						basePos.X + math.cos(ang) * orbitR,
+						curY + 1.8,
+						basePos.Z + math.sin(ang) * orbitR
+					) * CFrame.Angles(0, -ang, tilt)
+				end
+			end
+
+			if camera then
+				local camFov = 54 + 8 * easeOut + math.sin(riseT * math.pi) * 4
+				camera.FieldOfView = camFov
+				local shakeFade = math.max(0, 1 - holdElapsed / 0.28)
+				local shakeOff = if shakeFade > 0
+					then CFrame.new(math.sin(holdElapsed * 95) * 0.32 * shakeFade, math.cos(holdElapsed * 110) * 0.24 * shakeFade, 0)
+					else CFrame.identity
+				camera.CFrame = baseCamCF * shakeOff
+			end
+		end
+	end)
+end
+
 local FiestaController = {}
 local started = false
 
@@ -1300,6 +2482,8 @@ local shopState: FiestaHUD.ShopState = {
 }
 
 local simState = {
+	unlockedGames = unlockedGames,
+	gameStats = gameStats,
 	lotPhpPerSec = 0,
 	ownedGear = { KawayanTirador = true } :: { [string]: boolean },
 	equippedGearId = "KawayanTirador",
@@ -1315,7 +2499,55 @@ local simState = {
 	nearbyDummyUpgrade = false,
 	nearbyPenSlots = false,
 	yardPopupTimer = 0,
+	shopPadRequireExit = false,
+	shopReopenCooldownUntil = 0,
+	wasShopOpen = false,
+	rangeLockToastUntil = 0,
 }
+
+local function isGameUnlocked(gameId: string): boolean
+	if gameId == "TumbangPreso" then
+		return true
+	end
+	return simState.unlockedGames[gameId] == true
+end
+
+local function markShopClosed()
+	simState.shopPadRequireExit = true
+	simState.shopReopenCooldownUntil = os.clock() + 2.5
+end
+
+local function getPointerGuiPos(inputPos: Vector3?): Vector2
+	if inputPos then
+		return Vector2.new(inputPos.X, inputPos.Y)
+	end
+	local m = UserInputService:GetMouseLocation()
+	local inset = GuiService:GetGuiInset()
+	return Vector2.new(m.X - inset.X, m.Y - inset.Y)
+end
+
+local function isPointerOverHud(pos: Vector2): boolean
+	local guiObjects = playerGui:GetGuiObjectsAtPosition(pos.X, pos.Y)
+	for _, obj in ipairs(guiObjects) do
+		if obj.Visible and not isScopeDecoration(obj, playerGui) then
+			if obj:IsA("GuiButton") then
+				return true
+			end
+			if obj.Name ~= "FiestaRangeOverlay" and obj.Active and obj.BackgroundTransparency < 0.92 then
+				return true
+			end
+			if obj.Name ~= "FiestaRangeOverlay"
+				and obj:IsA("Frame")
+				and obj.BackgroundTransparency < 0.85
+				and obj.AbsoluteSize.X < 900
+				and obj.AbsoluteSize.Y < 700
+			then
+				return true
+			end
+		end
+	end
+	return false
+end
 
 local function pushHudState()
 	local stateAny = shopState :: any
@@ -1352,7 +2584,6 @@ local nearbyLotPedestalSlot: number? = nil
 local pedestalCursor = 0
 local wasCarryingTrophy = false
 local padLockUntil = 0
-local shopPadCooldown = 0
 local isExiting = false
 local sessionToken = 0
 local exitCooldownUntil: { [MinigameId]: number } = {}
@@ -1392,6 +2623,7 @@ local rangeState = {
 	maxBarPart = nil :: Part?,
 	maxBarEdgeAnchor = nil :: Part?,
 	maxBarLabel = nil :: TextLabel?,
+	aimRingPart = nil :: Part?,
 	maxArcParts = {} :: { Part },
 	lastBarCenterX = math.huge,
 	lastHudDist = -1,
@@ -1521,6 +2753,8 @@ local luksongState = {
 	sprintClock = 0,
 	landedAt = 0,
 	landedUntil = 0,
+	meterPhase = 0,
+	meterAlpha = 0,
 }
 
 local palayokState = {
@@ -1532,13 +2766,17 @@ local palayokState = {
 	swingAnim = 0,
 	hitStopUntil = 0,
 	stick = nil :: Part?,
+	batViewmodel = nil :: Model?,
+	batReachMult = 1.0,
+	fpHiddenChar = nil :: Model?,
+	fpActive = false,
 }
 
 local function triggerFovPop(deltaFov: number)
 	fovPopOffset = math.clamp(fovPopOffset + deltaFov, -8, 12)
 end
 
-local function restoreDefaultCamera(hum: Humanoid?)
+local function restoreDefaultCamera(hum: Humanoid?, hrpOverride: BasePart?)
 	fovPopOffset = 0
 	rangeState.palayokFovPunch = 0
 	rangeState.palayokShakeAmp = 0
@@ -1552,6 +2790,22 @@ local function restoreDefaultCamera(hum: Humanoid?)
 			camera.CameraSubject = hum
 		end
 		camera.FieldOfView = DEFAULT_FOV
+		local hrp: BasePart? = hrpOverride
+		local char: Model? = nil
+		if hum and hum.Parent and hum.Parent:IsA("Model") then
+			char = hum.Parent
+			if not hrp then
+				local found = char:FindFirstChild("HumanoidRootPart")
+				if found and found:IsA("BasePart") then
+					hrp = found
+				end
+			end
+		end
+		if hrp then
+			local focusPos = hrp.Position + Vector3.new(0, 2.2, 0)
+			local desiredPos = hrp.Position - hrp.CFrame.LookVector * 13.5 + Vector3.new(0, 5.5, 0)
+			camera.CFrame = computeSafeCameraCFrame(focusPos, desiredPos, char)
+		end
 	end
 end
 
@@ -1573,6 +2827,21 @@ local function ensureThirdPersonCamera(camera: Camera?, hum: Humanoid, desiredOf
 	end
 	local targetFov = DEFAULT_FOV + fovPopOffset
 	camera.FieldOfView += (targetFov - camera.FieldOfView) * math.clamp(dt * 10, 0, 1)
+
+	-- Raycast collision guard against BarangayWorld so pillars, poles, or spectators never obstruct the camera
+	local char = if hum.Parent and hum.Parent:IsA("Model") then hum.Parent else nil
+	local hrpInst = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if hrpInst and hrpInst:IsA("BasePart") then
+		local focusPos = hrpInst.Position + Vector3.new(0, 2.4, 0)
+		local camPos = camera.CFrame.Position
+		local toCam = camPos - focusPos
+		if toCam.Magnitude > 1.5 then
+			local safeCF = computeSafeCameraCFrame(focusPos, camPos, char)
+			if (safeCF.Position - camPos).Magnitude > 0.35 then
+				camera.CFrame = camera.CFrame:Lerp(safeCF, math.clamp(dt * 18, 0, 1))
+			end
+		end
+	end
 end
 
 local function getCharParts(): (Model?, Humanoid?, BasePart?)
@@ -1593,6 +2862,7 @@ local function clearClientVFX()
 	tumbangState.arrow = nil
 	tumbangState.slipper = nil
 	palayokState.stick = nil
+	palayokState.batViewmodel = nil
 end
 
 local function resetTinCanTransform()
@@ -1923,6 +3193,9 @@ local function exitMinigame()
 	luksongState.sprintClock = 0
 	luksongState.landedAt = 0
 	luksongState.landedUntil = 0
+	luksongState.meterPhase = 0
+	luksongState.meterAlpha = 0
+	ContextActionService:UnbindAction(LUKSONG_CAS_ACTION)
 
 	palayokState.clock = 0
 	palayokState.streak = 0
@@ -1930,6 +3203,15 @@ local function exitMinigame()
 	palayokState.aimAngle = 0
 	palayokState.cooldown = 0
 	palayokState.swingAnim = 0
+	if palayokState.batViewmodel and palayokState.batViewmodel.Parent then
+		palayokState.batViewmodel:Destroy()
+	end
+	palayokState.batViewmodel = nil
+	if palayokState.fpHiddenChar then
+		setLocalFirstPersonHidden(palayokState.fpHiddenChar, false)
+		palayokState.fpHiddenChar = nil
+	end
+	palayokState.fpActive = false
 
 	clearClientVFX()
 	restoreHiddenBoothBillboards()
@@ -1938,6 +3220,7 @@ local function exitMinigame()
 	updatePalayokVisual(0, true)
 
 	local char, hum, hrp = getCharParts()
+	setLocalFirstPersonHidden(char, false)
 	resetCharacterPose(char, true)
 	local saved = savedMovementState
 	savedMovementState = nil
@@ -1974,7 +3257,7 @@ local function exitMinigame()
 		hrp.CFrame = CFrame.lookAt(safePos, Vector3.new(courtCenter.X, safePos.Y, courtCenter.Z))
 	end
 
-	restoreDefaultCamera(hum)
+	restoreDefaultCamera(hum, hrp)
 
 	hud:clearToast()
 	hud:setPlazaPrompt(nil, nil)
@@ -2264,6 +3547,7 @@ local function leaveOpenRange(stepBack: boolean?)
 	rangeState.maxBarPart = nil
 	rangeState.maxBarEdgeAnchor = nil
 	rangeState.maxBarLabel = nil
+	rangeState.aimRingPart = nil
 	table.clear(rangeState.maxArcParts)
 	if rangeState.throwPoseUntil > 0 then
 		rangeState.throwPoseUntil = 0
@@ -2283,9 +3567,12 @@ local function leaveOpenRange(stepBack: boolean?)
 	if rangeState.camActive then
 		rangeState.camActive = false
 	end
-	local _, hum, _ = getCharParts()
-	restoreDefaultCamera(hum)
+	local _, hum, hrp = getCharParts()
+	restoreDefaultCamera(hum, hrp)
 	local hudAny = hud :: any
+	if type(hudAny.setScopeCrosshairPos) == "function" then
+		hudAny:setScopeCrosshairPos(nil)
+	end
 	if type(hudAny.setRangeOverlay) == "function" then
 		hudAny:setRangeOverlay(false)
 	end
@@ -2318,6 +3605,9 @@ local function triggerOpenRangeThrow()
 	if not rangeState.inOpenRange or activeGame or trainState.inTraining or isExiting or isAnyModalOpen() then
 		return
 	end
+	if not isShiftLockActive() and isPointerOverHud(getPointerGuiPos(nil)) then
+		return
+	end
 	local now = os.clock()
 	if now - rangeState.lastThrowAt < 0.28 then
 		return
@@ -2340,17 +3630,13 @@ local function triggerOpenRangeThrow()
 	local rayDir = hrp.CFrame.LookVector
 
 	if camera then
-		if isShiftLockActive() then
-			local vp = camera.ViewportSize
-			local unitRay = camera:ViewportPointToRay(vp.X * 0.5, vp.Y * 0.5)
-			rayOrigin = unitRay.Origin
-			rayDir = unitRay.Direction
-		else
-			local mouseLoc = UserInputService:GetMouseLocation()
-			local unitRay = camera:ViewportPointToRay(mouseLoc.X, mouseLoc.Y)
-			rayOrigin = unitRay.Origin
-			rayDir = unitRay.Direction
-		end
+		local vp = camera.ViewportSize
+		local screenPos = if isShiftLockActive() or rangeState.usingTouchAim
+			then Vector2.new(vp.X * 0.5, vp.Y * 0.5)
+			else UserInputService:GetMouseLocation()
+		local unitRay = camera:ViewportPointToRay(screenPos.X, screenPos.Y)
+		rayOrigin = unitRay.Origin
+		rayDir = unitRay.Direction
 	end
 
 	local rayParams = RaycastParams.new()
@@ -2360,43 +3646,26 @@ local function triggerOpenRangeThrow()
 	local rayResult = Workspace:Raycast(rayOrigin, rayDir * 680, rayParams)
 	local hitTarget: Instance? = nil
 	local aimPoint: Vector3
+	local groundY = GameConfig.OpenRange.BaseY
 
 	if rayResult then
 		aimPoint = rayResult.Position
-		hitTarget = findRangeTargetAncestor(rayResult.Instance)
-	else
-		aimPoint = rayOrigin + rayDir * math.clamp(maxRangeStuds, 40, 520)
-	end
-
-	-- Forgiving proximity assist: snap to a nearby in-range RangeTarget along the aimed ray
-	if not hitTarget then
-		local world = Workspace:FindFirstChild("BarangayWorld")
-		local rangeFolder = if world then world:FindFirstChild("OpenFiestaRange") else nil
-		if rangeFolder then
-			local bestScore = 6.0
-			local rayUnit = if rayDir.Magnitude > 0.001 then rayDir.Unit else Vector3.new(0, 0, -1)
-			for _, desc in ipairs(rangeFolder:GetDescendants()) do
-				if desc:IsA("BasePart") or desc:IsA("Model") then
-					local candidate = findRangeTargetAncestor(desc)
-					if candidate == desc then
-						local tPos = getRangeTargetPosition(candidate)
-						if tPos and tPos.Z >= minAllowedZ then
-							local toTarget = tPos - rayOrigin
-							local proj = toTarget:Dot(rayUnit)
-							if proj > 4 and proj < 620 then
-								local closestOnRay = rayOrigin + rayUnit * proj
-								local perpDist = (tPos - closestOnRay).Magnitude
-								if perpDist < bestScore then
-									bestScore = perpDist
-									hitTarget = candidate
-									aimPoint = tPos
-								end
-							end
-						end
-					end
-				end
+		local candidate = findRangeTargetAncestor(rayResult.Instance)
+		if candidate then
+			local targetPos = getRangeTargetPosition(candidate)
+			if targetPos and targetPos.Z >= minAllowedZ and rayResult.Position.Z >= minAllowedZ - 2.0 then
+				hitTarget = candidate
 			end
 		end
+	elseif rayDir.Y < -0.001 then
+		local tGround = (groundY - rayOrigin.Y) / rayDir.Y
+		if tGround > 0 then
+			aimPoint = rayOrigin + rayDir * tGround
+		else
+			aimPoint = rayOrigin + rayDir * math.clamp(maxRangeStuds, 40, 520)
+		end
+	else
+		aimPoint = rayOrigin + rayDir * math.clamp(maxRangeStuds, 40, 520)
 	end
 
 	-- Hard-clamp aim target strictly to maxRangeStuds (never exceeding firingLineZ - maxRangeStuds)
@@ -2407,29 +3676,24 @@ local function triggerOpenRangeThrow()
 				local clamped = rayOrigin + rayDir * tClamp
 				aimPoint = Vector3.new(
 					math.clamp(clamped.X, -halfRangeWidth, halfRangeWidth),
-					math.max(GameConfig.OpenRange.BaseY + 0.6, clamped.Y),
+					math.max(groundY + 0.4, clamped.Y),
 					minAllowedZ
 				)
 			else
 				aimPoint = Vector3.new(
 					math.clamp(aimPoint.X, -halfRangeWidth, halfRangeWidth),
-					math.max(GameConfig.OpenRange.BaseY + 0.6, aimPoint.Y),
+					math.max(groundY + 0.4, aimPoint.Y),
 					minAllowedZ
 				)
 			end
 		else
 			aimPoint = Vector3.new(
 				math.clamp(aimPoint.X, -halfRangeWidth, halfRangeWidth),
-				math.max(GameConfig.OpenRange.BaseY + 0.6, aimPoint.Y),
+				math.max(groundY + 0.4, aimPoint.Y),
 				minAllowedZ
 			)
 		end
-		if hitTarget then
-			local hitPos = getRangeTargetPosition(hitTarget)
-			if not hitPos or hitPos.Z < minAllowedZ then
-				hitTarget = nil
-			end
-		end
+		hitTarget = nil
 	end
 
 	local throwToken = sessionToken
@@ -2550,23 +3814,9 @@ local function triggerOpenRangeThrow()
 					else nil
 				remotes.RangeHit:FireServer(distFromLine, targetTrophyId)
 			else
+				-- True miss on empty grass: spawn turf/dirt puff + brief "MISS!" cue, do NOT fire a fake hit!
 				rangeState.lastImpactPos = endPos
-				local distFromLine = math.max(0, GameConfig.OpenRange.FiringLineZ - endPos.Z)
-				if distFromLine >= 6 and distFromLine <= maxRangeStuds + 4 then
-					remotes.RangeHit:FireServer(distFromLine, nil)
-				else
-					spawnBurst(
-						endPos,
-						5,
-						{
-							if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue,
-							GameConfig.Colors.White,
-						},
-						12,
-						0.55,
-						0.55
-					)
-				end
+				spawnRangeTurfPuffVFX(endPos)
 			end
 		end)
 	end)
@@ -2599,7 +3849,25 @@ local function stepOpenRange(dt: number, char: Model?, hrp: BasePart)
 	end
 
 	if insideNow then
+		if not isGameUnlocked("OpenRange") then
+			if rangeState.inOpenRange or rangeState.camActive then
+				leaveOpenRange(false)
+			end
+			if now >= simState.rangeLockToastUntil then
+				simState.rangeLockToastUntil = now + 1.8
+				hud:showToast("Unlock Palo Sebo & Open Fiesta Range in GAMES first!", GameConfig.Colors.FiestaRed)
+			end
+			local safeX = math.clamp(pos.X, -42, 42)
+			local nudgePos = Vector3.new(safeX, GameConfig.OpenRange.BaseY + 3.2, -148)
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+			hrp.CFrame = CFrame.lookAt(nudgePos, Vector3.new(safeX, nudgePos.Y, -100))
+			rangeState.leaveCooldownUntil = now + 1.0
+			return
+		end
+
 		if not rangeState.inOpenRange then
+			dismissOnboardingTutorial(localPlayer, hud)
 			rangeState.inOpenRange = true
 			rangeState.aimUpStart = now
 			rangeState.aimYaw = 0
@@ -2757,37 +4025,127 @@ local function stepOpenRange(dt: number, char: Model?, hrp: BasePart)
 			end
 
 			if rangeState.camSequenceMode == "none" then
-				if not isAnyModalOpen() and not rangeState.usingTouchAim and not isShiftLockActive() then
-					local vp = camera.ViewportSize
+				local vp = camera.ViewportSize
+				local pointerOverHudNow = isPointerOverHud(getPointerGuiPos(nil))
+				local screenPos = if isShiftLockActive() or rangeState.usingTouchAim
+					then Vector2.new(vp.X * 0.5, vp.Y * 0.5)
+					else UserInputService:GetMouseLocation()
+				if not isAnyModalOpen() and not pointerOverHudNow and not rangeState.usingTouchAim and not isShiftLockActive() then
 					if vp.X > 1 and vp.Y > 1 then
-						local mouseLoc = UserInputService:GetMouseLocation()
-						local nx = math.clamp((mouseLoc.X / vp.X - 0.5) * 2, -1, 1)
-						local ny = math.clamp((mouseLoc.Y / vp.Y - 0.5) * 2, -1, 1)
+						local nx = math.clamp((screenPos.X / vp.X - 0.5) * 2, -1, 1)
+						local ny = math.clamp((screenPos.Y / vp.Y - 0.5) * 2, -1, 1)
 						rangeState.aimYawTarget = math.clamp(-nx * 0.42, -0.58, 0.58)
 						rangeState.aimPitchTarget = math.clamp(-0.09 - ny * 0.22, -0.38, 0.18)
 					end
 				end
-				rangeState.aimYaw += (rangeState.aimYawTarget - rangeState.aimYaw) * math.clamp(dt * 10, 0, 1)
-				rangeState.aimPitch += (rangeState.aimPitchTarget - rangeState.aimPitch) * math.clamp(dt * 10, 0, 1)
+				rangeState.aimYaw += (rangeState.aimYawTarget - rangeState.aimYaw) * math.clamp(dt * 14, 0, 1)
+				rangeState.aimPitch += (rangeState.aimPitchTarget - rangeState.aimPitch) * math.clamp(dt * 14, 0, 1)
 
+				-- Unobstructed firing-deck scoped camera cleanly forward of player head/shoulders & deck flags
+				local firingLineZ = GameConfig.OpenRange.FiringLineZ
+				local floorTopY = GameConfig.Plaza.FloorTopY
 				local halfW = GameConfig.OpenRange.Width * 0.48
-				local anchorX = math.clamp(pos.X, -halfW, halfW)
-				local anchorZ = math.max(pos.Z, GameConfig.OpenRange.FiringLineZ - 6)
-				local baseY = GameConfig.OpenRange.BaseY
-				local camHeight = 5.4 + distNorm * 14.5
-				local shoulderOffsetX = 2.2 * (1 - distNorm * 0.65)
-				local desiredCamPos = Vector3.new(anchorX + shoulderOffsetX, baseY + camHeight, anchorZ + rangeState.zoomDist)
+				local camX = math.clamp(pos.X + 1.4, -halfW + 4, halfW - 4)
+				local camY = floorTopY + 8.5 + distNorm * 3.5
+				local camZ = math.min(pos.Z - 4.0, firingLineZ - 4.0) - zoomAlpha * 2.5
+				local desiredCamPos = Vector3.new(camX, camY, camZ)
 				local desiredCF = CFrame.new(desiredCamPos)
 					* CFrame.Angles(0, rangeState.aimYaw, 0)
 					* CFrame.Angles(rangeState.aimPitch, 0, 0)
-				camera.CFrame = camera.CFrame:Lerp(desiredCF, math.clamp(dt * 10, 0, 1))
+				camera.CFrame = camera.CFrame:Lerp(desiredCF, math.clamp(dt * 14, 0, 1))
 				local targetFov = math.clamp(scopedBaseFov + fovPopOffset, 28, 85)
 				camera.FieldOfView += (targetFov - camera.FieldOfView) * math.clamp(dt * 16, 0, 1)
+
+				-- Snappy 1:1 crosshair tracking (zero sluggish lag)
+				local hudAny = hud :: any
+				if type(hudAny.setScopeCrosshairPos) == "function" then
+					hudAny:setScopeCrosshairPos(screenPos)
+				end
+
+				-- True viewport raycast -> visual ground aim ring clamped cleanly at maxRangeStuds
+				if not rangeState.aimRingPart or not rangeState.aimRingPart.Parent then
+					local ring = Instance.new("Part")
+					ring.Name = "OpenRangeAimRing"
+					ring.Shape = Enum.PartType.Cylinder
+					ring.Size = Vector3.new(0.18, 4.2, 4.2)
+					ring.Material = Enum.Material.Neon
+					ring.Transparency = 0.25
+					ring.Anchored = true
+					ring.CanCollide = false
+					ring.CanTouch = false
+					ring.CanQuery = false
+					ring.Parent = rangeVisualsFolder
+					rangeState.aimRingPart = ring
+				end
+				local aimRing = rangeState.aimRingPart
+				if aimRing then
+					local minAllowedZ = firingLineZ - maxRangeStuds
+					local groundY = GameConfig.OpenRange.BaseY
+					local unitRay = camera:ViewportPointToRay(screenPos.X, screenPos.Y)
+					local aimParams = RaycastParams.new()
+					aimParams.FilterType = Enum.RaycastFilterType.Exclude
+					local excludeList: { Instance } = { vfxFolder, rangeVisualsFolder }
+					if char then
+						table.insert(excludeList, char)
+					end
+					aimParams.FilterDescendantsInstances = excludeList
+					local aimHit = Workspace:Raycast(unitRay.Origin, unitRay.Direction * 680, aimParams)
+					local aimPos: Vector3
+					local onTarget = false
+					local clampedOut = false
+					if aimHit then
+						aimPos = aimHit.Position
+						local hitTarget = findRangeTargetAncestor(aimHit.Instance)
+						if hitTarget then
+							local tPos = getRangeTargetPosition(hitTarget)
+							if tPos and tPos.Z >= minAllowedZ then
+								onTarget = true
+								aimPos = Vector3.new(tPos.X, groundY + 0.18, tPos.Z)
+							end
+						end
+					elseif unitRay.Direction.Y < -0.001 then
+						local tG = (groundY - unitRay.Origin.Y) / unitRay.Direction.Y
+						aimPos = if tG > 0
+							then (unitRay.Origin + unitRay.Direction * tG)
+							else (unitRay.Origin + unitRay.Direction * math.clamp(maxRangeStuds, 30, 480))
+					else
+						aimPos = unitRay.Origin + unitRay.Direction * math.clamp(maxRangeStuds, 30, 480)
+					end
+					if aimPos.Z < minAllowedZ then
+						clampedOut = true
+						onTarget = false
+						if unitRay.Direction.Z < -0.001 then
+							local tC = (minAllowedZ - unitRay.Origin.Z) / unitRay.Direction.Z
+							if tC > 0 then
+								aimPos = unitRay.Origin + unitRay.Direction * tC
+							end
+						end
+					end
+					local ringX = math.clamp(aimPos.X, -halfW, halfW)
+					local ringZ = math.clamp(aimPos.Z, minAllowedZ, firingLineZ - 1.5)
+					aimRing.Transparency = 0.25
+					aimRing.Size = if onTarget then Vector3.new(0.22, 5.2, 5.2) else Vector3.new(0.18, 3.8, 3.8)
+					aimRing.Color = if onTarget
+						then GameConfig.Colors.LeafGreen
+						elseif clampedOut then GameConfig.Colors.FiestaRed
+						else GameConfig.Colors.SkyBlue
+					aimRing.CFrame = CFrame.new(ringX, groundY + 0.18, ringZ) * CFrame.Angles(0, 0, math.pi * 0.5)
+				end
+			else
+				local hudAny = hud :: any
+				if type(hudAny.setScopeCrosshairPos) == "function" then
+					hudAny:setScopeCrosshairPos(nil)
+				end
+				if rangeState.aimRingPart then
+					rangeState.aimRingPart.Transparency = 1
+				end
 			end
 		end
 
 		if rangeState.fireHeld and not isAnyModalOpen() and not UserInputService:GetFocusedTextBox() then
-			triggerOpenRangeThrow()
+			if isShiftLockActive() or not isPointerOverHud(getPointerGuiPos(nil)) then
+				triggerOpenRangeThrow()
+			end
 		end
 	elseif rangeState.inOpenRange or rangeState.camActive then
 		leaveOpenRange(false)
@@ -2938,7 +4296,7 @@ local function exitTraining()
 	trainState.activeLotId = nil
 	trainState.exitCF = nil
 
-	restoreDefaultCamera(hum)
+	restoreDefaultCamera(hum, hrp)
 
 	local hudAny = hud :: any
 	if type(hudAny.setTrainingOverlay) == "function" then
@@ -2951,6 +4309,7 @@ local function enterTraining(lotId: number?)
 	if trainState.inTraining or activeGame or isExiting then
 		return
 	end
+	dismissOnboardingTutorial(localPlayer, hud)
 	leaveOpenRange()
 	local _, hum, hrp = getCharParts()
 	if not hum or not hrp then
@@ -3248,15 +4607,47 @@ local function stepTraining(dt: number, _char: Model?, hum: Humanoid, hrp: BaseP
 	ensureThirdPersonCamera(camera, hum, Vector3.new(1.8, 1.8, 0), dt)
 end
 
+local function triggerLuksongJump()
+	if activeGame ~= "LuksongTinik" or luksongState.paused or luksongState.jumped then
+		return
+	end
+	luksongState.jumped = true
+	triggerFovPop(5.0)
+	local geo = GameConfig.ZoneGeometry.LuksongTinik
+	local dir = if geo.LaneEndX >= geo.LaneStartX then 1 else -1
+	local distToBar = (geo.BarX - luksongState.x) * dir -- positive when approaching bar (takeoff line = BarX - 4)
+	local reachMult = getLiveReachMultiplier(simState.gameStats, "LuksongTinik")
+	-- Centered cleanly on the takeoff line (distToBar = 4 studs before BarX) with reach-scaled sweet spot & arc
+	local accuracy = 1.0 - math.clamp(math.abs(distToBar - 4.5) / (9.5 * reachMult), 0, 0.35 / reachMult)
+	local barHeight = geo.BaseBarHeight + (luksongState.round - 1) * geo.BarRisePerRound
+	local clearanceBoost = 1 + (reachMult - 1) * 0.42
+	local neededHeight = barHeight + 3.2 * reachMult
+	local targetPeak = neededHeight * (0.95 + accuracy * 0.30) * clearanceBoost
+	local gravity = 80 + math.min((luksongState.round - 1) * 14, 90)
+	luksongState.vy = math.sqrt(2 * gravity * targetPeak)
+	spawnAirRing(
+		Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 1.2, geo.LaneZ),
+		GameConfig.Colors.SunYellow,
+		2.0,
+		9.0
+	)
+end
+
 local function enterMinigame(id: MinigameId)
 	if isExiting or activeGame then
+		return
+	end
+	dismissOnboardingTutorial(localPlayer, hud)
+	if not isGameUnlocked(id) then
+		local defLocked = GameConfig.Minigames[id]
+		hud:showToast("Unlock " .. defLocked.title .. " in GAMES first!", GameConfig.Colors.FiestaRed)
 		return
 	end
 	leaveOpenRange()
 	if trainState.inTraining then
 		exitTraining()
 	end
-	local _, hum, hrp = getCharParts()
+	local char, hum, hrp = getCharParts()
 	if not hum or not hrp then
 		return
 	end
@@ -3337,7 +4728,8 @@ local function enterMinigame(id: MinigameId)
 			camera,
 			hum,
 			Vector3.new(2.2, 2.0, 0),
-			CFrame.lookAt(base + Vector3.new(10, 8, 14), base + Vector3.new(0, 6, 0))
+			CFrame.lookAt(base + Vector3.new(8, 8.5, 14), base + Vector3.new(0, 7, 0)),
+			char
 		)
 	elseif id == "TumbangPreso" then
 		tumbangState.stage = "Aim"
@@ -3385,18 +4777,55 @@ local function enterMinigame(id: MinigameId)
 		luksongState.sprintClock = 0
 		luksongState.landedAt = 0
 		luksongState.landedUntil = 0
+		luksongState.meterPhase = 0
+		luksongState.meterAlpha = 0
 		updateLuksongBarHeight()
 		local geo = GameConfig.ZoneGeometry.LuksongTinik
 		hrp.CFrame = CFrame.lookAt(
-			Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 3, 0),
-			Vector3.new(geo.LaneEndX, GameConfig.Plaza.FloorTopY + 3, 0)
+			Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 3, geo.LaneZ),
+			Vector3.new(geo.LaneEndX, GameConfig.Plaza.FloorTopY + 3, geo.LaneZ)
 		)
 		frameInitialThirdPersonCamera(
 			camera,
 			hum,
 			Vector3.new(0, 2.2, 2.5),
-			CFrame.lookAt(Vector3.new(geo.LaneStartX + 10, 10, 18), Vector3.new(geo.BarX, 5, 0))
+			CFrame.lookAt(
+				Vector3.new(geo.BarX, GameConfig.Plaza.FloorTopY + 8.5, geo.LaneZ + 18),
+				Vector3.new(geo.BarX, GameConfig.Plaza.FloorTopY + 3.5, geo.LaneZ)
+			),
+			char
 		)
+		ContextActionService:UnbindAction(LUKSONG_CAS_ACTION)
+		ContextActionService:BindActionAtPriority(
+			LUKSONG_CAS_ACTION,
+			function(_actionName: string, inputState: Enum.UserInputState, _inputObject: InputObject): Enum.ContextActionResult
+				if inputState == Enum.UserInputState.Begin and activeGame == "LuksongTinik" then
+					triggerLuksongJump()
+					return Enum.ContextActionResult.Sink
+				end
+				return Enum.ContextActionResult.Pass
+			end,
+			false,
+			Enum.ContextActionPriority.High.Value + 50,
+			Enum.KeyCode.Space,
+			Enum.KeyCode.E
+		)
+		local initBarHeight = geo.BaseBarHeight
+		local lkReachMult = getLiveReachMultiplier(simState.gameStats, "LuksongTinik")
+		local lkSweetHalf = math.clamp(0.11 * lkReachMult, 0.11, 0.20)
+		hud:updateMinigameMeter({
+			label = string.format("ROUND %d  •  TINIK %.1fm", luksongState.round, initBarHeight),
+			value01 = 0,
+			showNeedle = true,
+			sweetSpotStart = math.clamp(0.40 - lkSweetHalf, 0.15, 0.35),
+			sweetSpotEnd = math.clamp(0.40 + lkSweetHalf, 0.45, 0.65),
+			scoreText = "Round: " .. tostring(luksongState.round),
+			actionText = "JUMP! [SPACE / E]",
+		})
+		local hudAny = hud :: any
+		if type(hudAny.setMeterPosition) == "function" then
+			hudAny:setMeterPosition(0)
+		end
 	elseif id == "HampasPalayok" then
 		palayokState.clock = 0
 		palayokState.streak = 0
@@ -3404,26 +4833,34 @@ local function enterMinigame(id: MinigameId)
 		palayokState.aimAngle = 0
 		palayokState.cooldown = 0
 		palayokState.swingAnim = 0
+		palayokState.hitStopUntil = 0
 		updatePalayokVisual(0, true)
 
 		local geo = GameConfig.ZoneGeometry.HampasPalayok
-		hrp.CFrame = CFrame.lookAt(geo.PlayerPos, geo.ArchCenterPos + Vector3.new(0, 5, 0))
-		frameInitialThirdPersonCamera(
-			camera,
-			hum,
-			Vector3.new(1.5, 2.2, 0),
-			CFrame.lookAt(geo.PlayerPos + Vector3.new(2.5, 5.5, -13), geo.ArchCenterPos + Vector3.new(0, 7.5, 0))
-		)
+		local archCF = getPalayokArchCF()
+		local potCenter = archCF * Vector3.new(0, geo.ArchHeight - geo.RopeLength, 0)
+		hrp.CFrame = CFrame.lookAt(geo.PlayerPos, Vector3.new(geo.ArchCenterPos.X, geo.PlayerPos.Y, geo.ArchCenterPos.Z))
 
-		local stick = Instance.new("Part")
-		stick.Name = "PatpatStick"
-		stick.Size = Vector3.new(0.45, 0.45, 7.2)
-		stick.Color = GameConfig.Colors.WarmWood
-		stick.Material = Enum.Material.Wood
-		stick.Anchored = true
-		stick.CanCollide = false
-		stick.Parent = vfxFolder
-		palayokState.stick = stick
+		-- Hide local head/accessories/body cleanly in first-person mode
+		setLocalFirstPersonHidden(char, true)
+		palayokState.fpHiddenChar = char
+		palayokState.fpActive = true
+
+		-- Lock camera to crisp first-person eye level facing the swaying hanging Palayok
+		local eyePos = geo.PlayerPos + Vector3.new(0, 1.85, 0)
+		local fpCF = CFrame.lookAt(eyePos, potCenter - Vector3.new(0, 0.6, 0))
+		if camera then
+			camera.CameraType = Enum.CameraType.Scriptable
+			camera.FieldOfView = DEFAULT_FOV
+			camera.CFrame = fpCF
+		end
+
+		-- Attach visible 3D wooden pamalo bat viewmodel in lower-right camera foreground (scaled by reachMult)
+		local batReachMult = getLiveReachMultiplier(simState.gameStats, "HampasPalayok")
+		local batModel = buildFirstPersonBatViewmodel(vfxFolder, batReachMult)
+		batModel:PivotTo(fpCF * CFrame.new(1.35, -0.95, -2.35) * CFrame.Angles(math.rad(-14), math.rad(16), math.rad(-12)))
+		palayokState.batViewmodel = batModel
+		palayokState.batReachMult = batReachMult
 	end
 end
 
@@ -3445,8 +4882,10 @@ local function handleMinigameAction()
 			exitMinigame()
 			return
 		end
-		paloState.vel = math.min(paloState.vel + 12.5, 22)
-		paloState.height += 2.25
+		local paloReachMult = getLiveReachMultiplier(simState.gameStats, "PaloSebo")
+		local climbMult = 1 + (paloReachMult - 1) * 0.55
+		paloState.vel = math.min(paloState.vel + 12.5 * climbMult, 22 * climbMult)
+		paloState.height += 2.25 * climbMult
 		paloState.handToggle = not paloState.handToggle
 		paloState.climbSway = if paloState.handToggle then 1 else -1
 		paloState.climbTargetPhase += math.pi
@@ -3467,19 +4906,7 @@ local function handleMinigameAction()
 			end
 		end
 	elseif activeGame == "LuksongTinik" then
-		if luksongState.paused or luksongState.jumped then
-			return
-		end
-		luksongState.jumped = true
-		triggerFovPop(5.0)
-		local geo = GameConfig.ZoneGeometry.LuksongTinik
-		local distToBar = luksongState.x - geo.BarX -- positive when approaching bar
-		-- Generous forgiving jump window (~2 to 13 studs before bar)
-		local accuracy = 1.0 - math.clamp(math.abs(distToBar - 6.5) / 11.5, 0, 0.4)
-		local neededHeight = geo.BaseBarHeight + (luksongState.round - 1) * geo.BarRisePerRound + 4.0
-		local targetPeak = neededHeight * (0.95 + accuracy * 0.45)
-		luksongState.vy = math.sqrt(2 * 50 * targetPeak)
-		spawnAirRing(Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 1.2, geo.LaneZ), GameConfig.Colors.SunYellow, 2.0, 9.0)
+		triggerLuksongJump()
 	elseif activeGame == "HampasPalayok" then
 		if palayokState.cooldown > 0 then
 			return
@@ -3489,14 +4916,22 @@ local function handleMinigameAction()
 		triggerFovPop(4.5)
 
 		local geo = GameConfig.ZoneGeometry.HampasPalayok
-		local pivot = geo.ArchCenterPos + Vector3.new(0, geo.ArchHeight, 0)
-		local potPos = pivot + Vector3.new(math.sin(palayokState.angle) * geo.RopeLength, -math.cos(palayokState.angle) * geo.RopeLength, 0)
+		local archCF = getPalayokArchCF()
+		local potPos = archCF * Vector3.new(
+			math.sin(palayokState.angle) * geo.RopeLength,
+			geo.ArchHeight - math.cos(palayokState.angle) * geo.RopeLength,
+			0
+		)
 
-		-- Exaggerated bamboo swing wind burst
-		spawnBurst(geo.PlayerPos + Vector3.new(0, 2.2, 3.8), 6, { GameConfig.Colors.Cream, GameConfig.Colors.SunYellow }, 14)
+		-- Exaggerated bamboo swing wind burst ahead of player
+		local fwdToArch = (geo.ArchCenterPos - geo.PlayerPos)
+		local swingBurstPos = geo.PlayerPos + Vector3.new(0, 2.0, 0) + fwdToArch.Unit * 3.4
+		spawnBurst(swingBurstPos, 6, { GameConfig.Colors.Cream, GameConfig.Colors.SunYellow }, 14)
 
-		-- Wide, forgiving sweet spot with ~75ms local hit-stop + 0.35s ground shockwave + 18 clay/confetti chunks
-		if math.abs(palayokState.angle - palayokState.aimAngle) <= 0.34 then
+		-- Reach-scaled sweet spot with ~75ms local hit-stop + flying 3D terracotta shards + confetti
+		local palayokReachMult = getLiveReachMultiplier(simState.gameStats, "HampasPalayok")
+		local hitWindow = math.min(0.34 * palayokReachMult, 0.62)
+		if math.abs(palayokState.angle - palayokState.aimAngle) <= hitWindow then
 			palayokState.streak += 1
 			palayokState.hitStopUntil = os.clock() + 0.075 -- Crisp ~75ms impact freeze right at smash contact
 			triggerFovPop(9.5)
@@ -3504,13 +4939,7 @@ local function handleMinigameAction()
 			local groundPos = Vector3.new(potPos.X, GameConfig.Plaza.FloorTopY + 0.4, potPos.Z)
 			spawnAirRing(groundPos, GameConfig.Colors.SunYellow, 3.0, 18.0, 0.35)
 			spawnAirRing(potPos, GameConfig.Colors.FiestaRed, 2.2, 13.0, 0.35)
-			spawnBurst(potPos, 18, {
-				Color3.fromRGB(214, 108, 52),
-				GameConfig.Colors.SunYellow,
-				GameConfig.Colors.FiestaRed,
-				GameConfig.Colors.SkyBlue,
-				GameConfig.Colors.LeafGreen,
-			}, 28, 1.15, 1.35)
+			spawnPalayokShatterVFX(potPos)
 
 			local reward = GameConfig.Minigames.HampasPalayok.baseReward + (palayokState.streak - 1) * 14
 			awardPlayerBarya("HampasPalayok", reward, "SMASH! x" .. tostring(palayokState.streak), palayokState.streak, potPos)
@@ -3535,9 +4964,10 @@ local function stepPaloSebo(dt: number, char: Model?, hum: Humanoid, hrp: BasePa
 		return
 	end
 
-	local poleHeight = pole.Size.X
-	local poleBase = Vector3.new(pole.Position.X, pole.Position.Y - poleHeight * 0.5, pole.Position.Z)
-	local topHeight = poleHeight - 3.0
+	local poleHeight = math.max(pole.Size.X, GameConfig.ZoneGeometry.PaloSebo.PoleHeight)
+	local poleBase = Vector3.new(pole.Position.X, pole.Position.Y - pole.Size.X * 0.5, pole.Position.Z)
+	local paloReachMult = getLiveReachMultiplier(simState.gameStats, "PaloSebo")
+	local topHeight = getPaloSummitTargetHeight(poleHeight, paloReachMult)
 
 	if not paloState.celebrating then
 		local greaseSlide = 1.9 + (paloState.height / topHeight) * 2.8
@@ -3549,7 +4979,7 @@ local function stepPaloSebo(dt: number, char: Model?, hum: Humanoid, hrp: BasePa
 			paloState.wins += 1
 			paloState.summitFreezeUntil = os.clock() + 0.45 -- Snappy summit flag grab before dramatic two-arms-up cheer!
 			triggerFovPop(10.0)
-			local summitPos = poleBase + Vector3.new(0, poleHeight, 0)
+			local summitPos = poleBase + Vector3.new(0, math.min(poleHeight, topHeight + 2.0), 0)
 			spawnAirRing(summitPos, GameConfig.Colors.SunYellow, 2.5, 16.0)
 			spawnBurst(summitPos, 28, {
 				GameConfig.Colors.FiestaRed,
@@ -3622,14 +5052,15 @@ local function stepPaloSebo(dt: number, char: Model?, hum: Humanoid, hrp: BasePa
 		}, 32)
 	end
 
-	local charPos = poleBase + Vector3.new(0, 3.0 + paloState.height + victoryBounce, 1.65)
-	hrp.CFrame = CFrame.lookAt(charPos, poleBase + Vector3.new(0, 3.0 + paloState.height + victoryBounce, 0))
+	local clampedClimbY = math.min(poleHeight - 1.5, 3.0 + paloState.height)
+	local charPos = poleBase + Vector3.new(0, clampedClimbY + victoryBounce, 1.65)
+	hrp.CFrame = CFrame.lookAt(charPos, poleBase + Vector3.new(0, clampedClimbY + victoryBounce, 0))
 
 	local desiredOffset = Vector3.new(2.2, 2.0 + math.min(paloState.height * 0.04, 1.4), 0)
 	ensureThirdPersonCamera(camera, hum, desiredOffset, dt)
 
 	hud:updateMinigameMeter({
-		label = "POLE HEIGHT",
+		label = string.format("POLE HEIGHT  •  %d STUD TIER", math.floor(topHeight + 0.5)),
 		value01 = paloState.height / topHeight,
 		showNeedle = false,
 		scoreText = "Summits: " .. tostring(paloState.wins),
@@ -3659,6 +5090,7 @@ local function stepTumbangPreso(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 
 	local shiftLocked = isShiftLockActive()
 	local steer = getHorizontalSteerInput()
+	local tumbangReachMult = getLiveReachMultiplier(simState.gameStats, "TumbangPreso")
 	local lineBadge = string.format("%s (%.1fx)", tumbangState.activeThrowLine.name, tumbangState.activeThrowLine.multiplier)
 
 	if tumbangState.stage == "Aim" then
@@ -3696,12 +5128,13 @@ local function stepTumbangPreso(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 			local target = Vector3.new(geo.CanBasePos.X, 4.2, lateralZ)
 			tumbangState.arrow.CFrame = CFrame.lookAt(origin, target)
 		end
+		local aimSweetHalf = math.clamp(0.22 * tumbangReachMult, 0.22, 0.42)
 		hud:updateMinigameMeter({
 			label = if shiftLocked then "SHIFT-LOCK • " .. lineBadge else lineBadge,
 			value01 = tumbangState.aim01,
 			showNeedle = true,
-			sweetSpotStart = 0.28,
-			sweetSpotEnd = 0.72,
+			sweetSpotStart = 0.5 - aimSweetHalf,
+			sweetSpotEnd = 0.5 + aimSweetHalf,
 			scoreText = "Streak: " .. tostring(tumbangState.streak),
 			actionText = "LOCK AIM! [SPACE]",
 		})
@@ -3743,12 +5176,13 @@ local function stepTumbangPreso(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		end
 
 		tumbangState.power01 = 0.5 - 0.5 * math.cos(tumbangState.clock * 3.2)
+		local pwrSweetHalf = math.clamp(0.27 * tumbangReachMult, 0.27, 0.42)
 		hud:updateMinigameMeter({
 			label = "THROW POWER • " .. lineBadge,
 			value01 = tumbangState.power01,
 			showNeedle = true,
-			sweetSpotStart = 0.28,
-			sweetSpotEnd = 0.82,
+			sweetSpotStart = math.clamp(0.55 - pwrSweetHalf, 0.08, 0.45),
+			sweetSpotEnd = math.clamp(0.55 + pwrSweetHalf, 0.55, 0.96),
 			scoreText = "Streak: " .. tostring(tumbangState.streak),
 			actionText = "THROW TSINELAS! [SPACE]",
 		})
@@ -3769,9 +5203,10 @@ local function stepTumbangPreso(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 			tumbangState.endPos = Vector3.new(lineX + distX, 2.5, lateralZ)
 
 			local isGold = shopState.owned["GoldenTsinelas"] == true
+			local slipScale = 1 + (tumbangReachMult - 1) * 0.35
 			local slipper = Instance.new("Part")
 			slipper.Name = "FlyingTsinelas"
-			slipper.Size = Vector3.new(3.2, 0.6, 1.5)
+			slipper.Size = Vector3.new(3.2 * slipScale, 0.6 * slipScale, 1.5 * slipScale)
 			slipper.Color = if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue
 			slipper.Material = Enum.Material.Neon
 			slipper.Anchored = true
@@ -3824,7 +5259,8 @@ local function stepTumbangPreso(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 			local hitDist = math.sqrt(dx * dx + dz * dz)
 
 			local token = sessionToken
-			if hitDist <= 7.2 then
+			local hitEnvelope = 7.2 * tumbangReachMult
+			if hitDist <= hitEnvelope then
 				tumbangState.streak += 1
 				triggerFovPop(9.5)
 				tumbangState.canTumbling = true
@@ -3874,8 +5310,11 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		return
 	end
 	local geo = GameConfig.ZoneGeometry.LuksongTinik
+	local dir = if geo.LaneEndX >= geo.LaneStartX then 1 else -1
+	local laneSpan = math.max(1, math.abs(geo.LaneEndX - geo.LaneStartX))
 	local barHeight = geo.BaseBarHeight + (luksongState.round - 1) * geo.BarRisePerRound
 	luksongState.sprintClock += dt
+	luksongState.meterPhase += dt * 3.2
 
 	if luksongState.clipped then
 		-- Knockback bounce + comic spin in 3D when clipping the Tinik hurdle!
@@ -3885,13 +5324,14 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		luksongState.y = math.max(0, luksongState.y + luksongState.vy * dt)
 		luksongState.spin += dt * 11.5
 	elseif not luksongState.paused then
-		local runSpeed = 16.5 + math.min(luksongState.round * 1.35, 10)
+		local runSpeed = 15.0 + math.min((luksongState.round - 1) * 0.9, 6.5)
+		local gravity = 80 + math.min((luksongState.round - 1) * 14, 90)
 		local prevX = luksongState.x
-		luksongState.x -= runSpeed * dt
+		luksongState.x += dir * runSpeed * dt
 
 		if luksongState.jumped then
 			local prevY = luksongState.y
-			luksongState.vy -= 50 * dt
+			luksongState.vy -= gravity * dt
 			luksongState.y += luksongState.vy * dt
 			if luksongState.y <= 0 then
 				luksongState.y = 0
@@ -3911,9 +5351,13 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 			end
 		end
 
-		-- Check crossing the 3D Tinik hurdle at geo.BarX (forgiving clearance!)
-		if prevX > geo.BarX and luksongState.x <= geo.BarX then
-			if luksongState.y >= barHeight - 1.35 then
+		-- Check crossing the 3D Tinik hurdle at geo.BarX (reach-scaled forgiving clearance!)
+		local crossedBar = (dir > 0 and prevX < geo.BarX and luksongState.x >= geo.BarX)
+			or (dir < 0 and prevX > geo.BarX and luksongState.x <= geo.BarX)
+		if crossedBar then
+			local lkClearReach = getLiveReachMultiplier(simState.gameStats, "LuksongTinik")
+			local clearMargin = 1.35 * (1 + (lkClearReach - 1) * 0.5)
+			if luksongState.y >= barHeight - clearMargin then
 				luksongState.clearedThisRun = true
 				triggerFovPop(9.0)
 				local bar = getWorldBoothPart("LuksongTinik", "JumpBar")
@@ -3926,7 +5370,7 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 						seg.Color = GameConfig.Colors.SunYellow
 					end
 				end
-				local clearPos = Vector3.new(geo.BarX, GameConfig.Plaza.FloorTopY + barHeight, 0)
+				local clearPos = Vector3.new(geo.BarX, GameConfig.Plaza.FloorTopY + barHeight, geo.LaneZ)
 				spawnAirRing(clearPos, GameConfig.Colors.LeafGreen, 2.5, 14.0)
 				spawnBurst(clearPos, 20, {
 					GameConfig.Colors.LeafGreen,
@@ -3939,12 +5383,12 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 			else
 				luksongState.paused = true
 				luksongState.clipped = true
-				luksongState.knockVx = 24
+				luksongState.knockVx = -dir * 24
 				luksongState.vy = 18
 				luksongState.spin = 0
 				luksongState.round = 1
 				triggerFovPop(-5.0)
-				spawnBurst(Vector3.new(geo.BarX, GameConfig.Plaza.FloorTopY + barHeight * 0.6, 0), 10, {
+				spawnBurst(Vector3.new(geo.BarX, GameConfig.Plaza.FloorTopY + barHeight * 0.6, geo.LaneZ), 10, {
 					GameConfig.Colors.FiestaRed,
 					GameConfig.Colors.SunYellow,
 				}, 18)
@@ -3970,7 +5414,8 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		end
 
 		-- End of lane -> advance to next taller round!
-		if luksongState.x <= geo.LaneEndX and not luksongState.paused then
+		local reachedEnd = (dir > 0 and luksongState.x >= geo.LaneEndX) or (dir < 0 and luksongState.x <= geo.LaneEndX)
+		if reachedEnd and not luksongState.paused then
 			luksongState.paused = true
 			if luksongState.clearedThisRun then
 				luksongState.round += 1
@@ -4001,10 +5446,10 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		then math.abs(math.sin(luksongState.sprintClock * 14)) * 0.45
 		else 0
 	local squatOffsetY = 0
-	local distToBarNow = luksongState.x - geo.BarX
-	if not luksongState.clipped and not luksongState.jumped and distToBarNow > 0 and distToBarNow <= 13 then
-		local crouchT = math.clamp(1 - (distToBarNow / 13), 0.35, 1)
-		squatOffsetY = -0.55 * crouchT
+	local distToBarNow = (geo.BarX - luksongState.x) * dir
+	if not luksongState.clipped and not luksongState.jumped and distToBarNow > 0 and distToBarNow <= 9 then
+		local crouchT = math.clamp(1 - ((distToBarNow - 3.5) / 5.5), 0.2, 1)
+		squatOffsetY = -0.58 * crouchT
 	elseif not luksongState.clipped and ((luksongState.jumped and luksongState.y <= 0.15) or nowLk < luksongState.landedUntil) then
 		local landElapsed = math.max(0, nowLk - luksongState.landedAt)
 		if landElapsed < 0.24 then
@@ -4012,7 +5457,7 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		end
 	end
 	local pos = Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 3.0 + luksongState.y + sprintBob + squatOffsetY, geo.LaneZ)
-	local baseCF = CFrame.lookAt(pos, Vector3.new(geo.LaneEndX - 10, pos.Y, geo.LaneZ))
+	local baseCF = CFrame.lookAt(pos, Vector3.new(geo.LaneEndX + dir * 10, pos.Y, geo.LaneZ))
 	if luksongState.clipped then
 		hrp.CFrame = baseCF * CFrame.Angles(math.rad(28), luksongState.spin, math.rad(16))
 		local flail = math.sin(luksongState.spin * 2)
@@ -4071,9 +5516,9 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		end
 	else
 		hrp.CFrame = baseCF * CFrame.Angles(math.rad(-12), 0, 0)
-		-- Deep spring-loaded crouch right as the runner enters the takeoff zone!
-		if distToBarNow > 0 and distToBarNow <= 13 then
-			local crouchT = math.clamp(1 - (distToBarNow / 13), 0.35, 1)
+		-- Deep spring-loaded crouch right as the runner approaches the takeoff line (BarX - 4)!
+		if distToBarNow > 0 and distToBarNow <= 9 then
+			local crouchT = math.clamp(1 - ((distToBarNow - 3.5) / 5.5), 0.2, 1)
 			setFullBodyPose({
 				waist = Vector3.new(math.rad(-40 * crouchT), 0, 0),
 				neck = Vector3.new(math.rad(28 * crouchT), 0, 0),
@@ -4102,137 +5547,163 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 	local desiredOffset = Vector3.new(0, 2.2 + barHeight * 0.25, 2.5)
 	ensureThirdPersonCamera(camera, hum, desiredOffset, dt)
 
-	local progress = math.clamp((geo.LaneStartX - luksongState.x) / (geo.LaneStartX - geo.LaneEndX), 0, 1)
+	local progress = math.clamp(math.abs(luksongState.x - geo.LaneStartX) / laneSpan, 0, 1)
+	luksongState.meterAlpha = progress
+	local lkReachMult = getLiveReachMultiplier(simState.gameStats, "LuksongTinik")
+	local lkSweetHalf = math.clamp(0.11 * lkReachMult, 0.11, 0.20)
 	hud:updateMinigameMeter({
 		label = string.format("ROUND %d  •  TINIK %.1fm", luksongState.round, barHeight),
-		value01 = progress,
+		value01 = luksongState.meterAlpha,
 		showNeedle = true,
-		sweetSpotStart = 0.18,
-		sweetSpotEnd = 0.50,
+		sweetSpotStart = math.clamp(0.40 - lkSweetHalf, 0.15, 0.35),
+		sweetSpotEnd = math.clamp(0.40 + lkSweetHalf, 0.45, 0.65),
 		scoreText = "Round: " .. tostring(luksongState.round),
-		actionText = if luksongState.clipped then "BONK!" elseif luksongState.jumped then "AIRBORNE!" else "JUMP! [SPACE]",
+		actionText = if luksongState.clipped then "BONK!" elseif luksongState.jumped then "AIRBORNE!" else "JUMP! [SPACE / E]",
 	})
+	local hudAny = hud :: any
+	if type(hudAny.setMeterPosition) == "function" then
+		hudAny:setMeterPosition(luksongState.meterAlpha)
+	end
 end
 
-local function stepHampasPalayok(dt: number, _char: Model?, hum: Humanoid, hrp: BasePart, camera: Camera?)
+local function stepHampasPalayok(dt: number, char: Model?, _hum: Humanoid, hrp: BasePart, camera: Camera?)
 	local geo = GameConfig.ZoneGeometry.HampasPalayok
-	if os.clock() < palayokState.hitStopUntil then
-		-- Crisp impact freeze (hit-stop) right at peak 180° smash contact!
-		setFullBodyPose({
-			waist = Vector3.new(math.rad(-34), math.rad(96), math.rad(22)),
-			neck = Vector3.new(math.rad(18), math.rad(-64), 0),
-			rightShoulder = Vector3.new(math.rad(82), math.rad(56), math.rad(-44)),
-			leftShoulder = Vector3.new(math.rad(78), math.rad(64), math.rad(28)),
-			rightHip = Vector3.new(math.rad(-34), 0, 0),
-			leftHip = Vector3.new(math.rad(48), 0, 0),
-			rightKnee = Vector3.new(math.rad(-58), 0, 0),
-			leftKnee = Vector3.new(math.rad(-46), 0, 0),
-		}, 48)
-		ensureThirdPersonCamera(camera, hum, Vector3.new(1.5, 2.2, 0), dt)
-		return
-	end
-	palayokState.clock += dt
-	if palayokState.cooldown > 0 then
-		palayokState.cooldown = math.max(0, palayokState.cooldown - dt)
-	end
-	if palayokState.swingAnim > 0 then
-		-- Full 0.30s overhead windup -> 180° power swing arc + dramatic follow-through lean
-		palayokState.swingAnim = math.max(0, palayokState.swingAnim - dt / 0.30)
-	end
+	local archCF = getPalayokArchCF()
+	local eyePos = geo.PlayerPos + Vector3.new(0, 1.85, 0)
 
-	local swingSpeed = 2.4 + math.min(palayokState.streak * 0.35, 2.2)
-	palayokState.angle = math.sin(palayokState.clock * swingSpeed) * 0.72
-	local potVisible = palayokState.cooldown <= 0.05
-	updatePalayokVisual(palayokState.angle, potVisible)
-
-	-- Free third-person Shift Lock aiming alongside optional arrow alignment
-	local shiftLocked = isShiftLockActive()
-	local steer = getHorizontalSteerInput()
-	if shiftLocked and camera then
-		local look = camera.CFrame.LookVector
-		if look.Z > 0.15 then
-			local distZ = geo.ArchCenterPos.Z - geo.PlayerPos.Z
-			local aimX = (look.X / look.Z) * distZ
-			palayokState.aimAngle = math.clamp(math.asin(math.clamp(aimX / geo.RopeLength, -0.68, 0.68)), -0.68, 0.68)
+	if char and palayokState.fpHiddenChar ~= char then
+		if palayokState.fpHiddenChar then
+			setLocalFirstPersonHidden(palayokState.fpHiddenChar, false)
 		end
-	elseif steer ~= 0 then
-		palayokState.aimAngle = math.clamp(palayokState.aimAngle - steer * dt * 1.4, -0.68, 0.68)
-	else
-		palayokState.aimAngle *= math.max(0, 1 - dt * 5)
+		setLocalFirstPersonHidden(char, true)
+		palayokState.fpHiddenChar = char
 	end
 
-	local aimTargetX = geo.ArchCenterPos.X + math.sin(palayokState.aimAngle) * geo.RopeLength
+	-- Keep FOV punch decaying smoothly in first-person mode
+	fovPopOffset += (0 - fovPopOffset) * math.clamp(dt * 8, 0, 1)
+	if math.abs(fovPopOffset) < 0.05 then
+		fovPopOffset = 0
+	end
+
+	local now = os.clock()
+	local inHitStop = now < palayokState.hitStopUntil
+	if not inHitStop then
+		palayokState.clock += dt
+		if palayokState.cooldown > 0 then
+			palayokState.cooldown = math.max(0, palayokState.cooldown - dt)
+		end
+		if palayokState.swingAnim > 0 then
+			-- 0.36s cock-back windup -> dramatic cross-screen whip -> follow-through recovery
+			palayokState.swingAnim = math.max(0, palayokState.swingAnim - dt / 0.36)
+		end
+
+		local swingSpeed = 2.4 + math.min(palayokState.streak * 0.35, 2.2)
+		palayokState.angle = math.sin(palayokState.clock * swingSpeed) * 0.72
+		local potVisible = palayokState.cooldown <= 0.05
+		updatePalayokVisual(palayokState.angle, potVisible)
+
+		local steer = getHorizontalSteerInput()
+		if steer ~= 0 then
+			palayokState.aimAngle = math.clamp(palayokState.aimAngle + steer * dt * 1.5, -0.68, 0.68)
+		else
+			palayokState.aimAngle *= math.max(0, 1 - dt * 5)
+		end
+	end
+
+	local aimPotPos = archCF * Vector3.new(
+		math.sin(palayokState.aimAngle) * geo.RopeLength,
+		geo.ArchHeight - math.cos(palayokState.aimAngle) * geo.RopeLength - 0.6,
+		0
+	)
 	hrp.CFrame = hrp.CFrame:Lerp(
-		CFrame.lookAt(geo.PlayerPos, Vector3.new(aimTargetX, geo.PlayerPos.Y, geo.ArchCenterPos.Z)),
-		math.clamp(dt * 12, 0, 1)
+		CFrame.lookAt(geo.PlayerPos, Vector3.new(aimPotPos.X, geo.PlayerPos.Y, aimPotPos.Z)),
+		math.clamp(dt * 14, 0, 1)
 	)
 
-	if palayokState.stick then
-		local swingProgress = 1 - palayokState.swingAnim
-		local arcEased = if palayokState.swingAnim > 0 then (1 - (1 - math.min(swingProgress / 0.62, 1)) ^ 3) else 0
-		local swingYaw = palayokState.aimAngle - math.pi * 0.5 + arcEased * math.pi
-		local stickPitch = if palayokState.swingAnim > 0 then math.rad(-26 * (1 - arcEased) + 12 * arcEased) else math.rad(-34)
-		local base = geo.PlayerPos + Vector3.new(0, 1.65, 1.2)
-		palayokState.stick.CFrame = CFrame.new(base) * CFrame.Angles(stickPitch, swingYaw, 0) * CFrame.new(0, 0, 3.6)
-	end
-
-	-- Exaggerated full overhead windup -> 180° power swing arc + follow-through lean!
-	if palayokState.swingAnim > 0 then
-		local s = 1 - palayokState.swingAnim
-		if s <= 0.60 then
-			local p = s / 0.60
-			local whip = 1 - (1 - p) * (1 - p) * (1 - p)
-			setFullBodyPose({
-				waist = Vector3.new(math.rad(26 - 62 * whip), math.rad(-62 + 180 * whip), math.rad(-14 + 38 * whip)),
-				neck = Vector3.new(math.rad(18 * whip), math.rad(-76 * whip), 0),
-				rightShoulder = Vector3.new(math.rad(174 - 92 * whip), math.rad(18 + 54 * whip), math.rad(-14 - 40 * whip)),
-				leftShoulder = Vector3.new(math.rad(170 - 94 * whip), math.rad(-18 + 76 * whip), math.rad(14 + 26 * whip)),
-				rightHip = Vector3.new(math.rad(26 - 62 * whip), 0, 0),
-				leftHip = Vector3.new(math.rad(32 + 24 * whip), 0, 0),
-				rightKnee = Vector3.new(math.rad(-36 - 30 * whip), 0, 0),
-				leftKnee = Vector3.new(math.rad(-42 - 14 * whip), 0, 0),
-			}, 40)
-		else
-			-- Dramatic follow-through lean & front-knee weight transfer
-			local f = (s - 0.60) / 0.40
-			local settle = math.sin(f * math.pi * 0.5)
-			setFullBodyPose({
-				waist = Vector3.new(math.rad(-36 - 8 * settle), math.rad(118 + 14 * settle), math.rad(24 + 6 * settle)),
-				neck = Vector3.new(math.rad(18), math.rad(-76 - 8 * settle), 0),
-				rightShoulder = Vector3.new(math.rad(82 - 16 * settle), math.rad(72), math.rad(-54)),
-				leftShoulder = Vector3.new(math.rad(76 - 14 * settle), math.rad(58), math.rad(40)),
-				rightHip = Vector3.new(math.rad(-36 - 8 * settle), 0, 0),
-				leftHip = Vector3.new(math.rad(56 + 10 * settle), 0, 0),
-				rightKnee = Vector3.new(math.rad(-66), 0, 0),
-				leftKnee = Vector3.new(math.rad(-56 - 12 * settle), 0, 0),
-			}, 26)
+	-- Crisp first-person Scriptable camera at eye level facing the swaying hanging Palayok
+	if camera then
+		if camera.CameraType ~= Enum.CameraType.Scriptable then
+			camera.CameraType = Enum.CameraType.Scriptable
 		end
-	else
-		local breathe = math.sin(palayokState.clock * 4.8) * 5
-		setFullBodyPose({
-			waist = Vector3.new(math.rad(26 + breathe * 0.6), math.rad(-58), math.rad(-14)),
-			neck = Vector3.new(math.rad(-8), math.rad(44), 0),
-			rightShoulder = Vector3.new(math.rad(174 + breathe), math.rad(18), math.rad(-14)),
-			leftShoulder = Vector3.new(math.rad(170 + breathe), math.rad(-18), math.rad(14)),
-			rightHip = Vector3.new(math.rad(26), 0, 0),
-			leftHip = Vector3.new(math.rad(34), 0, 0),
-			rightKnee = Vector3.new(math.rad(-36), 0, 0),
-			leftKnee = Vector3.new(math.rad(-42), 0, 0),
-		}, 20)
-	end
+		local shakeCF = if inHitStop
+			then CFrame.new(math.sin(now * 95) * 0.14, math.cos(now * 112) * 0.11, 0)
+			else CFrame.identity
+		local fpCF = CFrame.lookAt(eyePos, aimPotPos) * shakeCF
+		camera.CFrame = fpCF
+		local targetFov = DEFAULT_FOV + fovPopOffset
+		camera.FieldOfView += (targetFov - camera.FieldOfView) * math.clamp(dt * 14, 0, 1)
 
-	ensureThirdPersonCamera(camera, hum, Vector3.new(1.5, 2.2, 0), dt)
+		-- Animate visible 3D wooden pamalo bat viewmodel in lower-right foreground (scaled by reachMult)
+		local batReachMult = getLiveReachMultiplier(simState.gameStats, "HampasPalayok")
+		if not palayokState.batViewmodel or not palayokState.batViewmodel.Parent or math.abs((palayokState.batReachMult or 1.0) - batReachMult) > 0.02 then
+			if palayokState.batViewmodel then
+				palayokState.batViewmodel:Destroy()
+			end
+			palayokState.batViewmodel = buildFirstPersonBatViewmodel(vfxFolder, batReachMult)
+			palayokState.batReachMult = batReachMult
+		end
+		local batModel = palayokState.batViewmodel
+		if batModel then
+			local baseOffset = CFrame.new(1.35, -0.95, -2.35)
+			local batLocalCF: CFrame
+			if palayokState.swingAnim > 0 or inHitStop then
+				local s = if inHitStop then 0.56 else (1 - palayokState.swingAnim)
+				if s < 0.24 then
+					-- Cock back on windup
+					local w = 1 - (1 - (s / 0.24)) * (1 - (s / 0.24))
+					batLocalCF = CFrame.new(1.35 + 0.42 * w, -0.95 + 0.28 * w, -2.35 + 0.34 * w)
+						* CFrame.Angles(math.rad(-14 - 38 * w), math.rad(16 - 28 * w), math.rad(-12 - 22 * w))
+				elseif s < 0.64 then
+					-- Whip dramatically across the screen!
+					local p = (s - 0.24) / 0.40
+					local whip = 1 - (1 - p) * (1 - p) * (1 - p)
+					local arcDip = math.sin(p * math.pi) * 0.32
+					batLocalCF = CFrame.new(
+						1.77 - 3.12 * whip,
+						-0.67 - arcDip - 0.18 * whip,
+						-2.01 - 0.84 * math.sin(p * math.pi * 0.85)
+					) * CFrame.Angles(
+						math.rad(-52 + 118 * whip),
+						math.rad(-12 + 128 * whip),
+						math.rad(-34 + 132 * whip)
+					)
+				else
+					-- Smooth follow-through recovery back to lower-right rest hold
+					local r = (s - 0.64) / 0.36
+					local easeR = r * r * (3 - 2 * r)
+					batLocalCF = CFrame.new(
+						-1.35 + 2.70 * easeR,
+						-0.85 - 0.10 * easeR,
+						-2.38 + 0.03 * easeR
+					) * CFrame.Angles(
+						math.rad(66 - 80 * easeR),
+						math.rad(116 - 100 * easeR),
+						math.rad(98 - 110 * easeR)
+					)
+				end
+			else
+				local bobX = math.sin(palayokState.clock * 3.6) * 0.04
+				local bobY = math.cos(palayokState.clock * 7.2) * 0.03
+				batLocalCF = baseOffset
+					* CFrame.new(bobX, bobY, 0)
+					* CFrame.Angles(math.rad(-14 + bobY * 35), math.rad(16), math.rad(-12 - bobX * 30))
+			end
+			batModel:PivotTo(fpCF * batLocalCF)
+		end
+	end
 
 	local needle01 = 0.5 + (palayokState.angle / 0.72) * 0.5
 	local aimCenter01 = 0.5 + (palayokState.aimAngle / 0.72) * 0.5
+	local palayokReachMult = getLiveReachMultiplier(simState.gameStats, "HampasPalayok")
+	local palayokSweetHalf = math.clamp(0.22 * palayokReachMult, 0.22, 0.42)
 	hud:updateMinigameMeter({
-		label = if shiftLocked then "SHIFT-LOCK SWING!" else "SWING ON THE STAR!",
+		label = "FIRST-PERSON BAT — SWING ON THE POT!",
 		value01 = needle01,
 		showNeedle = true,
-		sweetSpotStart = math.clamp(aimCenter01 - 0.22, 0, 0.56),
-		sweetSpotEnd = math.clamp(aimCenter01 + 0.22, 0.44, 1),
+		sweetSpotStart = math.clamp(aimCenter01 - palayokSweetHalf, 0, 0.56),
+		sweetSpotEnd = math.clamp(aimCenter01 + palayokSweetHalf, 0.44, 1),
 		scoreText = "Streak: " .. tostring(palayokState.streak),
-		actionText = if palayokState.cooldown > 0 then "NEW POT..." else "SWING! [SPACE]",
+		actionText = if palayokState.cooldown > 0 then "NEW POT..." else "SWING! [SPACE / CLICK / E]",
 	})
 end
 
@@ -4300,15 +5771,26 @@ local function checkPlazaPads()
 		end
 	end
 
-	-- Check Sari-Sari Store Pad (generous ~9.5-stud horizontal radius)
+	-- Track Sari-Sari Store close transition -> enforce leave-zone (>11 studs) + 2.5s reopen cooldown
+	local shopOpenNow = hud:isShopOpen()
+	if simState.wasShopOpen and not shopOpenNow then
+		markShopClosed()
+	end
+	simState.wasShopOpen = shopOpenNow
+
+	-- Check Sari-Sari Store Pad (generous ~9.5-stud horizontal radius; requires leaving >11 studs + cooldown after close)
 	local shopPadPart = getWorldBoothPart("SariSariStore", "ShopPad")
 	local shopPos = if shopPadPart then shopPadPart.Position else GameConfig.Plaza.ShopPadPos
 	local sdx = pos.X - shopPos.X
 	local sdz = pos.Z - shopPos.Z
-	if (sdx * sdx + sdz * sdz) <= 92 and math.abs(pos.Y - shopPos.Y) < 8 then
-		if now > shopPadCooldown then
-			shopPadCooldown = now + 2.5
+	local shopDistSq = sdx * sdx + sdz * sdz
+	if shopDistSq > (11 * 11) then
+		simState.shopPadRequireExit = false
+	elseif shopDistSq <= 92 and math.abs(pos.Y - shopPos.Y) < 8 then
+		if not shopOpenNow and not simState.shopPadRequireExit and now >= simState.shopReopenCooldownUntil then
+			simState.shopReopenCooldownUntil = now + 2.5
 			hud:setShopOpen(true)
+			simState.wasShopOpen = true
 		end
 	end
 
@@ -4426,7 +5908,7 @@ local function checkPlazaPads()
 
 	nearbyGame = closestNearby
 	if foundLotPedestal and shopState.equippedTrophy and now >= padLockUntil then
-		hud:setPlazaPrompt(nil, "PLACE TROPHY IN YARD #" .. tostring(foundLotPedestal) .. "! [E]")
+		hud:setPlazaPrompt(nil, "PLACE FOLKLORE IN YARD #" .. tostring(foundLotPedestal) .. "! [E]")
 	elseif simState.nearbyDummyUpgrade and now >= padLockUntil then
 		hud:setPlazaPrompt(nil, "UPGRADE TRAINING DUMMY! [E]")
 	elseif simState.nearbyPenSlots and now >= padLockUntil then
@@ -4440,7 +5922,7 @@ local function checkPlazaPads()
 			hud:setPlazaPrompt(nil, "MAX STAGE: FIESTA MANSION!")
 		end
 	elseif foundPedestal and shopState.equippedTrophy and now >= padLockUntil then
-		hud:setPlazaPrompt(nil, "PLACE TROPHY ON PEDESTAL #" .. tostring(foundPedestal) .. "! [E]")
+		hud:setPlazaPrompt(nil, "PLACE FOLKLORE ON PEDESTAL #" .. tostring(foundPedestal) .. "! [E]")
 	elseif nearbyGacha and now >= padLockUntil then
 		hud:setPlazaPrompt(nil, "SMASH GACHA PALAYOK! [E]")
 	elseif closestNearby and now >= padLockUntil then
@@ -4562,9 +6044,11 @@ remotes.SyncData.OnClientEvent:Connect(function(data: unknown)
 	end
 	if typeof(payload.unlockedGames) == "table" then
 		unlockedGames = payload.unlockedGames
+		simState.unlockedGames = unlockedGames
 	end
 	if typeof(payload.gameStats) == "table" then
 		gameStats = payload.gameStats
+		simState.gameStats = gameStats
 	end
 	if typeof(payload.displayedTrophies) == "table" then
 		displayedTrophies = payload.displayedTrophies
@@ -4616,6 +6100,7 @@ remotes.UnlockGame.OnClientEvent:Connect(function(data: unknown)
 	if res.ok then
 		if typeof(res.gameId) == "string" and res.gameId ~= "" then
 			unlockedGames[res.gameId] = true
+			simState.unlockedGames[res.gameId] = true
 			pushHudState()
 		end
 		hud:pulsePhpCounter()
@@ -4636,19 +6121,23 @@ remotes.EquipBestTrophies.OnClientEvent:Connect(function(data: unknown)
 		ok: boolean?,
 		placedCount: number?,
 		maxSlots: number?,
+		lotPhpPerSec: number?,
 		lotPhpPerMin: number?,
 	}
 	local placed = res.placedCount or 0
 	local maxSlots = res.maxSlots or 2
-	local rate = res.lotPhpPerMin or 0
+	local ratePerSec = if typeof(res.lotPhpPerSec) == "number"
+		then res.lotPhpPerSec
+		elseif typeof(res.lotPhpPerMin) == "number" then (res.lotPhpPerMin / 60)
+		else simState.lotPhpPerSec
 	if res.ok and placed > 0 then
 		hud:pulsePhpCounter()
 		hud:showToast(
-			string.format("Equipped Best Trophies (%d/%d) · +%s/min!", placed, maxSlots, formatPhp(rate)),
+			string.format("Equipped Best Folklore (%d/%d) · +%s!", placed, maxSlots, formatPhpPerSec(ratePerSec)),
 			GameConfig.Colors.LeafGreen
 		)
 	else
-		hud:showToast("No trophies to equip yet! Smash a Gacha Palayok!", GameConfig.Colors.SunYellow)
+		hud:showToast("No Folklore to equip yet! Shoot targets or smash a Gacha Palayok!", GameConfig.Colors.SunYellow)
 	end
 end)
 
@@ -4677,22 +6166,11 @@ remotes.OpenPalayok.OnClientEvent:Connect(function(data: unknown)
 		return
 	end
 
-	-- 3D Palayok smash burst + FOV punch at Gacha Station
-	local potPart = getWorldBoothPart("GachaStation", "GachaPalayokPot")
-	local burstOrigin = if potPart then potPart.Position else (GameConfig.ZoneGeometry.GachaStation.StationPos + Vector3.new(0, 7, 0))
-	spawnBurst(burstOrigin, 18, {
-		GameConfig.Colors.SunYellow,
-		GameConfig.Colors.FiestaRed,
-		GameConfig.Colors.SkyBlue,
-		GameConfig.Colors.LeafGreen,
-	}, 26, 0.9, 1.3)
-	spawnAirRing(burstOrigin, GameConfig.Colors.SunYellow, 2.5, 16, 0.45)
-	fovPopOffset = 7.5
 	hud:pulsePhpCounter()
 
 	local revealPayload: FiestaHUD.GachaRevealPayload = {
 		trophyId = (res.trophyId or "BambooSipa") :: TrophyId,
-		trophyName = res.trophyName or "Fiesta Trophy",
+		trophyName = res.trophyName or "Fiesta Folklore",
 		rarity = res.rarity or "Common",
 		variantId = res.variantId or "Normal",
 		variantLabel = res.variantLabel or "NORMAL",
@@ -4702,7 +6180,7 @@ remotes.OpenPalayok.OnClientEvent:Connect(function(data: unknown)
 		newLevel = res.newLevel or 1,
 		bonusPhp = res.bonusPhp or 0,
 	}
-	hud:playGachaReveal(revealPayload)
+	playGachaPalayokSpectacle(localPlayer, hud, revealPayload)
 end)
 
 remotes.MythicAnnouncement.OnClientEvent:Connect(function(data: unknown)
@@ -4716,7 +6194,7 @@ remotes.MythicAnnouncement.OnClientEvent:Connect(function(data: unknown)
 		variantLabel: string?,
 	}
 	local pName = msg.playerName or "A Player"
-	local tName = msg.trophyName or "Fiesta Trophy"
+	local tName = msg.trophyName or "Fiesta Folklore"
 	local rarity = msg.rarity or "Mythic"
 	local variantTag = if msg.variantLabel and msg.variantLabel ~= "" and msg.variantLabel ~= "NORMAL"
 		then (msg.variantLabel .. " ")
@@ -4953,6 +6431,7 @@ hud:onTrainingBonusClicked(function()
 	end
 end)
 hud:onPlazaPressed(function()
+	dismissOnboardingTutorial(localPlayer, hud)
 	leaveOpenRange()
 	if trainState.inTraining then
 		exitTraining()
@@ -4985,6 +6464,7 @@ hud:onPlazaPressed(function()
 end)
 
 hud:onHomePressed(function()
+	dismissOnboardingTutorial(localPlayer, hud)
 	leaveOpenRange()
 	if trainState.inTraining then
 		exitTraining()
@@ -5027,7 +6507,7 @@ local function triggerNearbyPlazaAction()
 	if nearbyLotPedestalSlot and shopState.equippedTrophy then
 		local slot = nearbyLotPedestalSlot
 		remotes.PlaceLotTrophy:FireServer(slot, shopState.equippedTrophy)
-		hud:showToast("Placed Trophy in Yard #" .. tostring(slot) .. "!", GameConfig.Colors.LeafGreen)
+		hud:showToast("Placed Folklore in Yard #" .. tostring(slot) .. "!", GameConfig.Colors.LeafGreen)
 	elseif simState.nearbyDummyUpgrade and remotes.UpgradeDummy then
 		remotes.UpgradeDummy:FireServer()
 	elseif simState.nearbyPenSlots and remotes.UpgradePenSlots then
@@ -5037,8 +6517,9 @@ local function triggerNearbyPlazaAction()
 	elseif nearbyPedestalIndex and shopState.equippedTrophy then
 		local idx = nearbyPedestalIndex
 		remotes.PlaceTrophy:FireServer(idx, shopState.equippedTrophy)
-		hud:showToast("Placed Trophy on Pedestal #" .. tostring(idx) .. "!", GameConfig.Colors.LeafGreen)
+		hud:showToast("Placed Folklore on Pedestal #" .. tostring(idx) .. "!", GameConfig.Colors.LeafGreen)
 	elseif nearbyGacha then
+		dismissOnboardingTutorial(localPlayer, hud)
 		hud:setGachaOpen(true)
 	elseif nearbyGame then
 		enterMinigame(nearbyGame)
@@ -5200,6 +6681,12 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	elseif activeGame then
 		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.Return then
 			handleMinigameAction()
+		elseif activeGame == "HampasPalayok"
+			and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.E)
+		then
+			if input.UserInputType ~= Enum.UserInputType.MouseButton1 or not isPointerOverHud(getPointerGuiPos(input.Position)) then
+				handleMinigameAction()
+			end
 		elseif input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
 			exitMinigame()
 		end
@@ -5208,6 +6695,12 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 			and not isAnyModalOpen()
 			and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.Space)
 		then
+			if input.UserInputType == Enum.UserInputType.MouseButton1
+				and not isShiftLockActive()
+				and isPointerOverHud(getPointerGuiPos(input.Position))
+			then
+				return
+			end
 			rangeState.fireHeld = true
 			triggerOpenRangeThrow()
 		elseif rangeState.inOpenRange and (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Escape) then
@@ -5227,7 +6720,12 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		elseif input.KeyCode == Enum.KeyCode.G then
 			hud:setGamesOpen(not hud:isGamesOpen())
 		elseif input.KeyCode == Enum.KeyCode.B then
-			hud:setShopOpen(not hud:isShopOpen())
+			local willOpen = not hud:isShopOpen()
+			hud:setShopOpen(willOpen)
+			simState.wasShopOpen = willOpen
+			if not willOpen then
+				markShopClosed()
+			end
 		end
 	end
 end)
@@ -5240,6 +6738,9 @@ end)
 
 UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed or not rangeState.inOpenRange or activeGame or trainState.inTraining or isAnyModalOpen() then
+		return
+	end
+	if not isShiftLockActive() and isPointerOverHud(getPointerGuiPos(input.Position)) then
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseWheel then
@@ -5344,6 +6845,13 @@ updateEquipBestVisibility(nil)
 	end
 
 	localPlayer.CharacterAdded:Connect(function(char: Model)
+		cleanupActiveGachaSpectacle()
+		if palayokState.fpHiddenChar then
+			setLocalFirstPersonHidden(palayokState.fpHiddenChar, false)
+			palayokState.fpHiddenChar = nil
+		end
+		palayokState.fpActive = false
+		setLocalFirstPersonHidden(char, false)
 		rangeState.camSequenceMode = "none"
 		rangeState.camSeqFocusUntil = 0
 		rangeState.camSequenceToken += 1
@@ -5377,6 +6885,13 @@ updateEquipBestVisibility(nil)
 			end)
 		end
 		task.spawn(alignSpawnCameraToBoulevard, char)
+		if localPlayer:GetAttribute("FiestaOnboardingDone") ~= true then
+			task.delay(0.35, function()
+				if localPlayer.Character == char and localPlayer:GetAttribute("FiestaOnboardingDone") ~= true then
+					startOnboardingTutorial(localPlayer, hud)
+				end
+			end)
+		end
 	end)
 	localPlayer:GetAttributeChangedSignal("ClaimedLot"):Connect(function()
 		if localPlayer.Character and not activeGame and not trainState.inTraining then
@@ -5385,10 +6900,17 @@ updateEquipBestVisibility(nil)
 	end)
 	if localPlayer.Character then
 		task.spawn(alignSpawnCameraToBoulevard, localPlayer.Character)
+		if localPlayer:GetAttribute("FiestaOnboardingDone") ~= true then
+			task.delay(0.35, function()
+				if localPlayer:GetAttribute("FiestaOnboardingDone") ~= true then
+					startOnboardingTutorial(localPlayer, hud)
+				end
+			end)
+		end
 	end
 
 	-- =========================================================================
-	-- GATE TELEPORTER PAD WIRING & GOLDEN TELEPORT FLASH OVERLAY
+	-- GOLDEN TELEPORT FLASH OVERLAY
 	-- =========================================================================
 	local playGoldenTeleportFlash: () -> ()
 	do
@@ -5437,52 +6959,6 @@ updateEquipBestVisibility(nil)
 		end
 	end
 
-	local lastTeleporterWarpAt = 0
-
-	local function warpToArena()
-		local now = os.clock()
-		if (now - lastTeleporterWarpAt) < TELEPORT_DEBOUNCE_SEC then
-			return
-		end
-		lastTeleporterWarpAt = now
-
-		leaveOpenRange()
-		if trainState.inTraining then
-			exitTraining()
-		end
-		if activeGame then
-			exitMinigame()
-		end
-		resetCharacterPose(localPlayer.Character)
-
-		local _, hum, hrp = getCharParts()
-		if not hrp then
-			return
-		end
-
-		local warpCF = GameConfig.Environment.ArenaWarpCFrame
-		hrp.AssemblyLinearVelocity = Vector3.zero
-		hrp.AssemblyAngularVelocity = Vector3.zero
-		hrp.CFrame = warpCF
-
-		local camera = Workspace.CurrentCamera
-		if camera and hum then
-			local pos = warpCF.Position
-			local forward = warpCF.LookVector
-			local camPos = pos - forward * 14 + Vector3.new(0, 5.5, 0)
-			frameInitialThirdPersonCamera(
-				camera,
-				hum,
-				Vector3.zero,
-				CFrame.lookAt(camPos, pos + forward * 12 + Vector3.new(0, 1.5, 0))
-			)
-		end
-
-		playGoldenTeleportFlash()
-		spawnAirRing(warpCF.Position, GameConfig.Colors.SunYellow, 2.5, 14, 0.42)
-		hud:showToast("Warped to Fiesta Arena!", GameConfig.Colors.SunYellow)
-	end
-
 	-- =========================================================================
 	-- WORLD MAP TELEPORTER, GAME UNLOCK & [TEMP QA] INFINITE MONEY HANDLERS
 	-- =========================================================================
@@ -5494,6 +6970,13 @@ updateEquipBestVisibility(nil)
 				return lotDef.homeReturnCFrame, lotDef.label
 			end
 			return nil, nil
+		end
+		if waypointId == "GachaPalayok" then
+			local cfgPlaza = (GameConfig :: any).Plaza
+			local gachaCF = if typeof(cfgPlaza) == "table" and typeof(cfgPlaza.GachaWarpCFrame) == "CFrame"
+				then cfgPlaza.GachaWarpCFrame
+				else CFrame.lookAt(Vector3.new(-62, 5.2, -30), Vector3.new(-74, 5.2, -30))
+			return gachaCF, "Gacha Palayok"
 		end
 
 		local cfgAny = GameConfig :: any
@@ -5556,6 +7039,17 @@ updateEquipBestVisibility(nil)
 	end
 
 	local function teleportToMapWaypoint(waypointId: string)
+		local progDef = GameConfig.getGameProgression(waypointId)
+		if progDef and not isGameUnlocked(waypointId) then
+			if waypointId == "OpenRange" then
+				hud:showToast("Unlock Palo Sebo & Open Fiesta Range in GAMES first!", GameConfig.Colors.FiestaRed)
+			else
+				hud:showToast("Unlock " .. progDef.title .. " in GAMES first!", GameConfig.Colors.FiestaRed)
+			end
+			return
+		end
+
+		dismissOnboardingTutorial(localPlayer, hud)
 		leaveOpenRange()
 		if trainState.inTraining then
 			exitTraining()
@@ -5588,12 +7082,15 @@ updateEquipBestVisibility(nil)
 		if camera and hum then
 			local pos = targetCF.Position
 			local forward = targetCF.LookVector
-			local camPos = pos - forward * 14 + Vector3.new(0, 5.5, 0)
+			local camBackDist = if waypointId == "GachaPalayok" then 12 else 14
+			local camHeight = if waypointId == "GachaPalayok" then 4.8 else 5.5
+			local lookLift = if waypointId == "GachaPalayok" then 2.0 else 1.5
+			local camPos = pos - forward * camBackDist + Vector3.new(0, camHeight, 0)
 			frameInitialThirdPersonCamera(
 				camera,
 				hum,
 				Vector3.zero,
-				CFrame.lookAt(camPos, pos + forward * 12 + Vector3.new(0, 1.5, 0))
+				CFrame.lookAt(camPos, pos + forward * 12 + Vector3.new(0, lookLift, 0))
 			)
 		end
 
@@ -5695,6 +7192,11 @@ updateEquipBestVisibility(nil)
 			leaveOpenRange(true)
 		end)
 		bindBoth("setTrainLeaveHandler", exitTraining)
+		bindBoth("onCloseShop", markShopClosed)
+		bindBoth("setCloseShopHandler", markShopClosed)
+		bindBoth("setOnboardingSkipHandler", function()
+			dismissOnboardingTutorial(localPlayer, hud)
+		end)
 
 		-- Connect server feedback listeners for new remotes
 		local function connectToastRemote(rem: RemoteEvent?, defaultOkMsg: string)
@@ -5720,13 +7222,24 @@ updateEquipBestVisibility(nil)
 		connectToastRemote(remotes.EquipGear, "Gear Equipped!")
 		connectToastRemote(remotes.UpgradeDummy, "Training Dummy Upgraded!")
 		connectToastRemote(remotes.UpgradePenSlots, "Pen Capacity Upgraded!")
-		connectToastRemote(remotes.SellTrophy, "Trophy Sold!")
-		connectToastRemote(remotes.PickUpTrophy, "Trophy Updated!")
+		connectToastRemote(remotes.SellTrophy, "Folklore Sold!")
+		connectToastRemote(remotes.PickUpTrophy, "Folklore Updated!")
 		connectToastRemote(remotes.EquipTrail, "Trail Equipped!")
 
-		-- Re-bind game selector so selecting OpenRange teleports cleanly to the Open Fiesta Range
+		-- Re-bind game selector so selecting OpenRange teleports cleanly to the Open Fiesta Range (and guards locked games)
 		hud:onGameSelected(function(id: MinigameId)
+			dismissOnboardingTutorial(localPlayer, hud)
 			local idStr = id :: string
+			if not isGameUnlocked(idStr) then
+				if idStr == "OpenRange" then
+					hud:showToast("Unlock Palo Sebo & Open Fiesta Range in GAMES first!", GameConfig.Colors.FiestaRed)
+				else
+					local prog = GameConfig.getGameProgression(idStr)
+					local title = if prog then prog.title else idStr
+					hud:showToast("Unlock " .. title .. " in GAMES first!", GameConfig.Colors.FiestaRed)
+				end
+				return
+			end
 			if idStr == "OpenRange" then
 				teleportToMapWaypoint("OpenRange")
 				return
@@ -5736,65 +7249,6 @@ updateEquipBestVisibility(nil)
 			end
 			enterMinigame(id)
 		end)
-	end
-
-	do
-		local wiredTeleporterPads: { [BasePart]: boolean } = {}
-		local wiredTeleporterPrompts: { [ProximityPrompt]: boolean } = {}
-
-		local function wireTeleporterPad(pad: BasePart)
-			if wiredTeleporterPads[pad] then
-				return
-			end
-			wiredTeleporterPads[pad] = true
-			pad.Touched:Connect(function(hit: BasePart)
-				local char = localPlayer.Character
-				if not char or not hit:IsDescendantOf(char) then
-					return
-				end
-				warpToArena()
-			end)
-			pad.Destroying:Connect(function()
-				wiredTeleporterPads[pad] = nil
-			end)
-		end
-
-		local function wireTeleporterPrompt(prompt: ProximityPrompt)
-			if wiredTeleporterPrompts[prompt] then
-				return
-			end
-			wiredTeleporterPrompts[prompt] = true
-			prompt.Triggered:Connect(function(triggeringPlayer: Player)
-				if triggeringPlayer ~= localPlayer then
-					return
-				end
-				warpToArena()
-			end)
-			prompt.Destroying:Connect(function()
-				wiredTeleporterPrompts[prompt] = nil
-			end)
-		end
-
-		local function tryWireTeleporterInstance(inst: Instance)
-			if isLotTeleporterModel(inst) then
-				for _, desc in ipairs(inst:GetDescendants()) do
-					if desc:IsA("BasePart") and desc.Name == "TeleporterPad" then
-						wireTeleporterPad(desc)
-					elseif desc:IsA("ProximityPrompt") and desc.Name == "TeleporterPrompt" then
-						wireTeleporterPrompt(desc)
-					end
-				end
-			elseif inst:IsA("BasePart") and inst.Name == "TeleporterPad" and isDescendantOfLotTeleporter(inst) then
-				wireTeleporterPad(inst)
-			elseif inst:IsA("ProximityPrompt") and inst.Name == "TeleporterPrompt" and isDescendantOfLotTeleporter(inst) then
-				wireTeleporterPrompt(inst)
-			end
-		end
-
-		for _, desc in ipairs(Workspace:GetDescendants()) do
-			tryWireTeleporterInstance(desc)
-		end
-		Workspace.DescendantAdded:Connect(tryWireTeleporterInstance)
 	end
 
 	-- =========================================================================
@@ -5872,6 +7326,7 @@ updateEquipBestVisibility(nil)
 			checkPlazaPads()
 			local char, _, hrp = getCharParts()
 			if hrp then
+				updateOnboardingArrow(clampedDt, hrp)
 				stepOpenRange(clampedDt, char, hrp)
 				if not rangeState.inOpenRange then
 					simState.yardPopupTimer += clampedDt
@@ -5904,7 +7359,7 @@ updateEquipBestVisibility(nil)
 					fovPopOffset = 0
 				end
 				local cam = Workspace.CurrentCamera
-				if cam and not rangeState.inOpenRange and not rangeState.camActive then
+				if cam and not rangeState.inOpenRange and not rangeState.camActive and activeGachaSpectacleCleanup == nil then
 					local targetFov = DEFAULT_FOV + fovPopOffset
 					cam.FieldOfView += (targetFov - cam.FieldOfView) * math.clamp(clampedDt * 10, 0, 1)
 				end

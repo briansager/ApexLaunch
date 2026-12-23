@@ -167,6 +167,8 @@ export type GameStatTierDef = {
 	label: string,
 	requiredStat: number,
 	mult: number,
+	reachMult: number,
+	reachLabel: string,
 }
 
 export type GameProgressionDef = {
@@ -441,6 +443,7 @@ GameConfig.Plaza = {
 	ShopPadCFrame = shopPadCFrame,
 	ShopPadPos = shopPadCFrame.Position,
 	ShowcasePos = Vector3.new(-74, 2, 28),
+	GachaWarpCFrame = CFrame.lookAt(Vector3.new(-62, 5.2, -30), Vector3.new(-74, 5.2, -30)),
 }
 
 -- Scaled Living Barangay environment landmarks (shared across builder & controllers)
@@ -481,7 +484,7 @@ GameConfig.Audio = {
 GameConfig.ZoneGeometry = {
 	PaloSebo = {
 		PoleBasePos = Vector3.new(-58, 2, -76),
-		PoleHeight = 32,
+		PoleHeight = 46,
 		PoleRadius = 0.85,
 		MatRadius = 12,
 	},
@@ -493,9 +496,9 @@ GameConfig.ZoneGeometry = {
 		LaneZ = 0,
 	},
 	LuksongTinik = {
-		LaneStartX = 48,
+		LaneStartX = 44,
 		BarX = 64,
-		LaneEndX = 78,
+		LaneEndX = 80,
 		LaneZ = -76,
 		BaseBarHeight = 2.2,
 		BarRisePerRound = 1.05,
@@ -768,7 +771,7 @@ GameConfig.ShopItems = {
 } :: { ShopItemDef }
 
 -- ============================================================================
--- MILESTONE 5: GACHA PALAYOK CATALOG, VARIANTS, TROPHIES & COLLECTION SETS
+-- MILESTONE 5: GACHA PALAYOK CATALOG, VARIANTS, FOLKLORE & COLLECTION SETS
 -- ============================================================================
 GameConfig.GachaCrates = {
 	CommonPalayok = {
@@ -2941,13 +2944,13 @@ GameConfig.BahayStages = {
 		bonusRange = 0,
 		trainMult = 1.0,
 		luckBonus = 0,
-		perkLabel = "2 Pedestals · Starter Home",
-		summary = "Bamboo walls, nipa roof, wooden steps, 2 yard pedestals",
+		perkLabel = "2 Yard Slots · Starter Home",
+		summary = "Bamboo walls, nipa roof, wooden steps, 2 Folklore yard slots",
 		accentColor = Color3.fromRGB(163, 190, 76),
 	},
 	{
 		stage = 2,
-		name = "Painted Concrete House",
+		name = "Tisa Ancestral Cottage",
 		cost = 400,
 		pedestalSlots = 4,
 		basePhpPerMin = 10,
@@ -2955,8 +2958,8 @@ GameConfig.BahayStages = {
 		bonusRange = 0,
 		trainMult = 1.15,
 		luckBonus = 0,
-		perkLabel = "4 Pedestals · +15% AFK Php & Train",
-		summary = "Pastel walls, metal roof, tiled porch, flower boxes, 4 yard pedestals",
+		perkLabel = "4 Yard Slots · +15% AFK Php/s & Train",
+		summary = "Stone plinth, cream/teal clapboard walls, capiz windows, wooden balkonahe, terracotta roof, 4 Folklore yard slots",
 		accentColor = Color3.fromRGB(56, 189, 248),
 	},
 	{
@@ -2969,13 +2972,13 @@ GameConfig.BahayStages = {
 		bonusRange = 15,
 		trainMult = 1.25,
 		luckBonus = 0,
-		perkLabel = "6 Pedestals · +35% Php & +15m Range",
-		summary = "Stone lower level, timber upper floor, capiz windows, balcony, 6 yard pedestals",
+		perkLabel = "6 Yard Slots · +35% Php/s & +15m Range",
+		summary = "Stone lower level, timber upper floor, capiz windows, balcony, 6 Folklore yard slots",
 		accentColor = Color3.fromRGB(255, 209, 42),
 	},
 	{
 		stage = 4,
-		name = "Fiesta Mansion",
+		name = "Grand Filipino Villa",
 		cost = 3000,
 		pedestalSlots = 8,
 		basePhpPerMin = 35,
@@ -2983,8 +2986,8 @@ GameConfig.BahayStages = {
 		bonusRange = 30,
 		trainMult = 1.40,
 		luckBonus = 0.10,
-		perkLabel = "8 Pedestals · +65% Php & +10% Luck",
-		summary = "Decorated courtyard, grand balcony, glowing parols & banderitas, 8 yard pedestals",
+		perkLabel = "8 Yard Slots · +65% Php/s & +10% Luck",
+		summary = "Multi-wing villa, arched colonnade, wrap-around azotea, terracotta ridges, courtyard fountain, 8 Folklore yard slots",
 		accentColor = Color3.fromRGB(239, 68, 68),
 	},
 } :: { BahayStageDef }
@@ -3135,11 +3138,11 @@ GameConfig.GameProgression = {
 		prevMilestoneLabel = nil,
 		warpCFrame = CFrame.lookAt(Vector3.new(102, 5.2, 0), Vector3.new(138, 5.2, 0)),
 		tiers = {
-			{ level = 1, label = "Rookie Arm", requiredStat = 0, mult = 1.0 },
-			{ level = 2, label = "Street Pitcher", requiredStat = 50, mult = 1.5 },
-			{ level = 3, label = "Barangay Ace", requiredStat = 150, mult = 2.25 },
-			{ level = 4, label = "Tsinelas Sniper", requiredStat = 350, mult = 3.5 },
-			{ level = 5, label = "Fiesta Cannon", requiredStat = 700, mult = 5.0 },
+			{ level = 1, label = "Rookie Arm", requiredStat = 0, mult = 1.0, reachMult = 1.00, reachLabel = "Base Throw Envelope" },
+			{ level = 2, label = "Street Pitcher", requiredStat = 50, mult = 1.5, reachMult = 1.18, reachLabel = "+18% Hit Envelope" },
+			{ level = 3, label = "Barangay Ace", requiredStat = 150, mult = 2.25, reachMult = 1.36, reachLabel = "+36% Hit Envelope" },
+			{ level = 4, label = "Tsinelas Sniper", requiredStat = 350, mult = 3.5, reachMult = 1.55, reachLabel = "+55% Hit Envelope" },
+			{ level = 5, label = "Fiesta Cannon", requiredStat = 700, mult = 5.0, reachMult = 1.80, reachLabel = "+80% Legend Envelope" },
 		},
 	},
 	HampasPalayok = {
@@ -3155,11 +3158,11 @@ GameConfig.GameProgression = {
 		prevMilestoneLabel = "3 Tumbang Preso Hits",
 		warpCFrame = CFrame.lookAt(Vector3.new(58, 5.2, 32), Vector3.new(76, 5.2, 32)),
 		tiers = {
-			{ level = 1, label = "Rookie Swinger", requiredStat = 0, mult = 1.0 },
-			{ level = 2, label = "Clay Crusher", requiredStat = 50, mult = 1.6 },
-			{ level = 3, label = "Fiesta Slugger", requiredStat = 150, mult = 2.5 },
-			{ level = 4, label = "Palayok Breaker", requiredStat = 350, mult = 4.0 },
-			{ level = 5, label = "Grand Smasher", requiredStat = 700, mult = 6.0 },
+			{ level = 1, label = "Rookie Swinger", requiredStat = 0, mult = 1.0, reachMult = 1.00, reachLabel = "Base Bat Reach" },
+			{ level = 2, label = "Clay Crusher", requiredStat = 50, mult = 1.6, reachMult = 1.15, reachLabel = "+15% Bat Reach" },
+			{ level = 3, label = "Fiesta Slugger", requiredStat = 150, mult = 2.5, reachMult = 1.32, reachLabel = "+32% Bat Reach" },
+			{ level = 4, label = "Palayok Breaker", requiredStat = 350, mult = 4.0, reachMult = 1.50, reachLabel = "+50% Bat Reach" },
+			{ level = 5, label = "Grand Smasher", requiredStat = 700, mult = 6.0, reachMult = 1.72, reachLabel = "+72% Grand Bat Reach" },
 		},
 	},
 	LuksongTinik = {
@@ -3175,11 +3178,11 @@ GameConfig.GameProgression = {
 		prevMilestoneLabel = "3 Palayok Smashes",
 		warpCFrame = CFrame.lookAt(Vector3.new(44, 5.2, -68), Vector3.new(64, 5.2, -76)),
 		tiers = {
-			{ level = 1, label = "Hopper", requiredStat = 0, mult = 1.0 },
-			{ level = 2, label = "Spring Step", requiredStat = 50, mult = 1.75 },
-			{ level = 3, label = "Sky Vaulter", requiredStat = 150, mult = 2.8 },
-			{ level = 4, label = "Cloud Leaper", requiredStat = 350, mult = 4.5 },
-			{ level = 5, label = "Mythic Flyer", requiredStat = 700, mult = 7.0 },
+			{ level = 1, label = "Hopper", requiredStat = 0, mult = 1.0, reachMult = 1.00, reachLabel = "Base Hurdle Arc" },
+			{ level = 2, label = "Spring Step", requiredStat = 50, mult = 1.75, reachMult = 1.14, reachLabel = "+14% Hurdle Clearance" },
+			{ level = 3, label = "Sky Vaulter", requiredStat = 150, mult = 2.8, reachMult = 1.28, reachLabel = "+28% Hurdle Clearance" },
+			{ level = 4, label = "Cloud Leaper", requiredStat = 350, mult = 4.5, reachMult = 1.44, reachLabel = "+44% Hurdle Clearance" },
+			{ level = 5, label = "Mythic Flyer", requiredStat = 700, mult = 7.0, reachMult = 1.65, reachLabel = "+65% Sky Hurdle Arc" },
 		},
 	},
 	PaloSebo = {
@@ -3195,11 +3198,11 @@ GameConfig.GameProgression = {
 		prevMilestoneLabel = "3 Luksong Tinik Clears",
 		warpCFrame = CFrame.lookAt(Vector3.new(-46, 5.2, -64), Vector3.new(-58, 5.2, -76)),
 		tiers = {
-			{ level = 1, label = "Slippery Grip", requiredStat = 0, mult = 1.0 },
-			{ level = 2, label = "Bamboo Climber", requiredStat = 50, mult = 2.0 },
-			{ level = 3, label = "Iron Palms", requiredStat = 150, mult = 3.25 },
-			{ level = 4, label = "Summit Seeker", requiredStat = 350, mult = 5.5 },
-			{ level = 5, label = "Fiesta King", requiredStat = 700, mult = 8.5 },
+			{ level = 1, label = "Slippery Grip", requiredStat = 0, mult = 1.0, reachMult = 1.00, reachLabel = "32-Stud Pole Tier" },
+			{ level = 2, label = "Bamboo Climber", requiredStat = 50, mult = 2.0, reachMult = 1.15, reachLabel = "36-Stud Pole Tier" },
+			{ level = 3, label = "Iron Palms", requiredStat = 150, mult = 3.25, reachMult = 1.32, reachLabel = "40-Stud Pole Tier" },
+			{ level = 4, label = "Summit Seeker", requiredStat = 350, mult = 5.5, reachMult = 1.50, reachLabel = "44-Stud Pole Tier" },
+			{ level = 5, label = "Fiesta King", requiredStat = 700, mult = 8.5, reachMult = 1.75, reachLabel = "46-Stud Summit Tier" },
 		},
 	},
 	OpenRange = {
@@ -3215,11 +3218,11 @@ GameConfig.GameProgression = {
 		prevMilestoneLabel = "2 Palo Sebo Summits",
 		warpCFrame = CFrame.lookAt(Vector3.new(0, 5.2, -162), Vector3.new(0, 5.2, -260)),
 		tiers = {
-			{ level = 1, label = "Meadow Scout", requiredStat = 0, mult = 1.0 },
-			{ level = 2, label = "Street Launcher", requiredStat = 100, mult = 2.25 },
-			{ level = 3, label = "Plaza Sniper", requiredStat = 250, mult = 4.0 },
-			{ level = 4, label = "Mythic Striker", requiredStat = 500, mult = 7.0 },
-			{ level = 5, label = "Celestial Legend", requiredStat = 1000, mult = 12.0 },
+			{ level = 1, label = "Meadow Scout", requiredStat = 0, mult = 1.0, reachMult = 1.00, reachLabel = "Base Range Scope" },
+			{ level = 2, label = "Street Launcher", requiredStat = 100, mult = 2.25, reachMult = 1.12, reachLabel = "+12% Range Reach" },
+			{ level = 3, label = "Plaza Sniper", requiredStat = 250, mult = 4.0, reachMult = 1.25, reachLabel = "+25% Range Reach" },
+			{ level = 4, label = "Mythic Striker", requiredStat = 500, mult = 7.0, reachMult = 1.40, reachLabel = "+40% Range Reach" },
+			{ level = 5, label = "Celestial Legend", requiredStat = 1000, mult = 12.0, reachMult = 1.60, reachLabel = "+60% Celestial Reach" },
 		},
 	},
 } :: { [ProgressionGameId]: GameProgressionDef }
@@ -3228,7 +3231,7 @@ GameConfig.MapWaypoints = {
 	{
 		id = "MyBahay",
 		label = "MY BAHAY",
-		subtitle = "Your personal lot & trophy pedestals",
+		subtitle = "Your personal lot & Folklore yard",
 		accentColor = Color3.fromRGB(163, 190, 76),
 		cframe = nil,
 	},
@@ -3277,9 +3280,9 @@ GameConfig.MapWaypoints = {
 	{
 		id = "GachaPalayok",
 		label = "GACHA PALAYOK",
-		subtitle = "Open 5 tiers of Palayok crates",
+		subtitle = "Smash Palayok Crates for Folklore",
 		accentColor = Color3.fromRGB(168, 85, 247),
-		cframe = CFrame.lookAt(Vector3.new(-56, 5.2, -30), Vector3.new(-74, 5.2, -30)),
+		cframe = GameConfig.Plaza.GachaWarpCFrame,
 	},
 	{
 		id = "SariSariStore",
@@ -3311,6 +3314,14 @@ function GameConfig.getGameStatTier(gameId: string, statValue: number): (GameSta
 		end
 	end
 	return current, nextTier
+end
+
+function GameConfig.getGameReachMultiplier(gameId: string, statValue: number): number
+	local current = GameConfig.getGameStatTier(gameId, statValue)
+	if current then
+		return current.reachMult
+	end
+	return 1.0
 end
 
 function GameConfig.getMapWaypoint(waypointId: string): MapWaypointDef?
