@@ -105,6 +105,7 @@ local showcaseMythicBaseCF = CFrame.identity
 local showcaseCelestialBaseCF = CFrame.identity
 local trainingTargetRing: Part? = nil
 local animatedSummitRibbons: { { part: Part, baseCF: CFrame, phase: number } } = {}
+local animatedPlanterFronds: { { part: Part, baseCF: CFrame, phase: number } } = {}
 
 local function makePart(props: {
 	name: string,
@@ -519,6 +520,298 @@ local function buildOverheadSignArch(
 	return signBoard
 end
 
+local function buildLayeredCurbTrim(
+	parent: Instance,
+	namePrefix: string,
+	startPos: Vector3,
+	endPos: Vector3,
+	stoneColor: Color3?,
+	woodColor: Color3?
+)
+	local delta = endPos - startPos
+	local span = delta.Magnitude
+	if span < 1.5 then
+		return
+	end
+	local mid = (startPos + endPos) * 0.5
+	local lookCF = CFrame.lookAt(mid, endPos)
+	local baseStone = stoneColor or Color3.fromRGB(186, 180, 168)
+	local capWood = woodColor or C.WarmWood
+
+	-- Lower cobblestone plinth curb
+	makePart({
+		name = namePrefix .. "_StoneBase",
+		size = Vector3.new(1.15, 0.56, span),
+		cframe = lookCF * CFrame.new(0, 0.28, 0),
+		color = baseStone,
+		material = Enum.Material.Cobblestone,
+		parent = parent,
+	})
+	-- Upper inset warm wood architectural cap
+	makePart({
+		name = namePrefix .. "_WoodCap",
+		size = Vector3.new(0.76, 0.24, span + 0.12),
+		cframe = lookCF * CFrame.new(0, 0.66, 0),
+		color = capWood,
+		material = Enum.Material.Wood,
+		parent = parent,
+	})
+	-- Crisp end-cap stone bollards framing each curb run
+	for idx, endPt in ipairs({ startPos, endPos }) do
+		makePart({
+			name = namePrefix .. "_EndCap_" .. tostring(idx),
+			size = Vector3.new(1.38, 0.96, 1.38),
+			cframe = CFrame.new(endPt.X, endPt.Y + 0.48, endPt.Z),
+			color = Color3.fromRGB(214, 208, 196),
+			material = Enum.Material.Cobblestone,
+			parent = parent,
+		})
+	end
+end
+
+local function buildBambooPlanterBox(parent: Instance, name: string, originCF: CFrame, phaseOffset: number)
+	local planter = Instance.new("Model")
+	planter.Name = name
+	planter.Parent = parent
+
+	-- Layered stone plinth + warm bamboo slat box + rich soil bed
+	local base = makePart({
+		name = "PlanterStonePlinth",
+		size = Vector3.new(4.6, 0.55, 4.6),
+		cframe = originCF * CFrame.new(0, 0.28, 0),
+		color = Color3.fromRGB(192, 186, 174),
+		material = Enum.Material.Cobblestone,
+		parent = planter,
+	})
+	planter.PrimaryPart = base
+
+	makePart({
+		name = "PlanterBoxBody",
+		size = Vector3.new(4.0, 1.45, 4.0),
+		cframe = originCF * CFrame.new(0, 1.25, 0),
+		color = C.Bamboo,
+		material = Enum.Material.Wood,
+		parent = planter,
+	})
+	makePart({
+		name = "PlanterRimTrim",
+		size = Vector3.new(4.35, 0.28, 4.35),
+		cframe = originCF * CFrame.new(0, 2.04, 0),
+		color = C.WarmWood,
+		material = Enum.Material.Wood,
+		parent = planter,
+	})
+	makePart({
+		name = "PlanterSoil",
+		size = Vector3.new(3.55, 0.26, 3.55),
+		cframe = originCF * CFrame.new(0, 2.02, 0),
+		color = Color3.fromRGB(92, 66, 44),
+		material = Enum.Material.Slate,
+		canCollide = false,
+		parent = planter,
+	})
+
+	-- 4 vertical bamboo corner posts
+	for _, cx in ipairs({ -1.98, 1.98 }) do
+		for _, cz in ipairs({ -1.98, 1.98 }) do
+			makePart({
+				name = "BambooCornerPost",
+				size = Vector3.new(2.15, 0.42, 0.42),
+				cframe = originCF * CFrame.new(cx, 1.35, cz) * CFrame.Angles(0, 0, math.pi / 2),
+				color = Color3.fromRGB(162, 126, 68),
+				material = Enum.Material.Wood,
+				shape = Enum.PartType.Cylinder,
+				canCollide = false,
+				parent = planter,
+			})
+		end
+	end
+
+	-- 3 slender bamboo culm stalks rising from the planter
+	local stalkSpecs = {
+		{ x = -0.55, z = -0.35, h = 4.6, tiltX = -5, tiltZ = 4 },
+		{ x = 0.52, z = -0.25, h = 5.4, tiltX = 4, tiltZ = -5 },
+		{ x = 0.0, z = 0.55, h = 4.2, tiltX = 6, tiltZ = 3 },
+	}
+	for sIdx, stalk in ipairs(stalkSpecs) do
+		makePart({
+			name = "BambooStalk_" .. tostring(sIdx),
+			size = Vector3.new(stalk.h, 0.34, 0.34),
+			cframe = originCF
+				* CFrame.new(stalk.x, 2.0 + stalk.h * 0.5, stalk.z)
+				* CFrame.Angles(math.rad(stalk.tiltX), 0, math.pi / 2 + math.rad(stalk.tiltZ)),
+			color = Color3.fromRGB(116, 178, 72),
+			material = Enum.Material.SmoothPlastic,
+			shape = Enum.PartType.Cylinder,
+			canCollide = false,
+			parent = planter,
+		})
+	end
+
+	-- Stylized tropical swaying frond cluster
+	local frondColors = {
+		Color3.fromRGB(62, 168, 74),
+		Color3.fromRGB(84, 194, 82),
+		Color3.fromRGB(48, 148, 68),
+	}
+	for fIdx = 1, 5 do
+		local yaw = math.rad((fIdx - 1) * 72 + 18)
+		local pitch = math.rad(34 + (fIdx % 2) * 10)
+		local frondCF = originCF
+			* CFrame.new(0, 5.45 + (fIdx % 2) * 0.45, 0)
+			* CFrame.Angles(0, yaw, 0)
+			* CFrame.Angles(pitch, 0, 0)
+			* CFrame.new(0, 0, 1.35)
+		local frond = makePart({
+			name = "PlanterFrond_" .. tostring(fIdx),
+			size = Vector3.new(0.95, 0.14, 2.75),
+			cframe = frondCF,
+			color = frondColors[((fIdx - 1) % #frondColors) + 1],
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = planter,
+		})
+		frond:SetAttribute("SwayingFrond", true)
+		table.insert(animatedPlanterFronds, {
+			part = frond,
+			baseCF = frondCF,
+			phase = phaseOffset + fIdx * 0.85,
+		})
+	end
+end
+
+local function buildEaveParolLantern(
+	parent: Instance,
+	name: string,
+	centerPos: Vector3,
+	accentColor: Color3,
+	scale: number?,
+	facingYaw: number?
+)
+	local s = scale or 1.0
+	local yaw = facingYaw or 0
+	local pCF = CFrame.new(centerPos) * CFrame.Angles(0, yaw, 0)
+	local starSize = 2.05 * s
+
+	-- Short suspension cord connecting to the eave beam above
+	makePart({
+		name = name .. "_Cord",
+		size = Vector3.new(0.14, 1.85, 0.14),
+		cframe = pCF * CFrame.new(0, starSize * 0.72 + 0.8, 0),
+		color = C.Cream,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = parent,
+	})
+	-- Bamboo outer ring hoop
+	makePart({
+		name = name .. "_BambooRim",
+		size = Vector3.new(0.22, starSize * 1.44, starSize * 1.44),
+		cframe = pCF * CFrame.Angles(0, math.pi / 2, 0),
+		color = C.WarmWood,
+		material = Enum.Material.Wood,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = parent,
+	})
+	-- Warm cream lantern backing disc
+	makePart({
+		name = name .. "_Halo",
+		size = Vector3.new(0.26, starSize * 1.24, starSize * 1.24),
+		cframe = pCF * CFrame.Angles(0, math.pi / 2, 0),
+		color = Color3.fromRGB(255, 226, 172),
+		material = Enum.Material.SmoothPlastic,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = parent,
+	})
+	-- 8-point Filipino Parol star (two overlapping rotated squares)
+	makePart({
+		name = name .. "_StarA",
+		size = Vector3.new(starSize, starSize, 0.36),
+		cframe = pCF * CFrame.Angles(0, 0, math.rad(45)),
+		color = accentColor,
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = parent,
+	})
+	makePart({
+		name = name .. "_StarB",
+		size = Vector3.new(starSize * 0.86, starSize * 0.86, 0.42),
+		cframe = pCF,
+		color = Color3.fromRGB(255, 238, 198),
+		material = Enum.Material.SmoothPlastic,
+		canCollide = false,
+		parent = parent,
+	})
+	-- Soft warm glowing core + gentle PointLight
+	local core = makePart({
+		name = name .. "_GlowCore",
+		size = Vector3.new(0.50, starSize * 0.44, starSize * 0.44),
+		cframe = pCF * CFrame.Angles(0, math.pi / 2, 0),
+		color = Color3.fromRGB(255, 222, 146),
+		material = Enum.Material.Neon,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		parent = parent,
+	})
+	local light = Instance.new("PointLight")
+	light.Name = "ParolWarmGlow"
+	light.Color = Color3.fromRGB(255, 214, 148)
+	light.Brightness = 0.55
+	light.Range = 16
+	light.Parent = core
+
+	-- Twin festive hanging tassels beneath the Parol
+	for tIdx, tx in ipairs({ -0.44 * s, 0.44 * s }) do
+		makePart({
+			name = name .. "_Tassel_" .. tostring(tIdx),
+			size = Vector3.new(0.16, 1.25 * s, 0.16),
+			cframe = pCF * CFrame.new(tx, -starSize * 0.88, 0),
+			color = accentColor,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = parent,
+		})
+	end
+end
+
+local function buildCourtApronTrimsAndPlanters(plazaFolder: Folder)
+	local trimFolder = Instance.new("Folder")
+	trimFolder.Name = "CourtApronTrimAndPlanters"
+	trimFolder.Parent = plazaFolder
+
+	-- Layered stone/wood curb trims framing all 4 corner wings of the 92x92 Covered Court apron (open 28-stud cardinal entries)
+	local curbEdges = {
+		{ name = "CourtCurbNW", a = Vector3.new(-46.2, 2.0, -46.2), b = Vector3.new(-15.0, 2.0, -46.2) },
+		{ name = "CourtCurbNE", a = Vector3.new(15.0, 2.0, -46.2), b = Vector3.new(46.2, 2.0, -46.2) },
+		{ name = "CourtCurbSW", a = Vector3.new(-46.2, 2.0, 46.2), b = Vector3.new(-15.0, 2.0, 46.2) },
+		{ name = "CourtCurbSE", a = Vector3.new(15.0, 2.0, 46.2), b = Vector3.new(46.2, 2.0, 46.2) },
+		{ name = "CourtCurbWN", a = Vector3.new(-46.2, 2.0, -46.2), b = Vector3.new(-46.2, 2.0, -15.0) },
+		{ name = "CourtCurbWS", a = Vector3.new(-46.2, 2.0, 15.0), b = Vector3.new(-46.2, 2.0, 46.2) },
+		{ name = "CourtCurbEN", a = Vector3.new(46.2, 2.0, -46.2), b = Vector3.new(46.2, 2.0, -15.0) },
+		{ name = "CourtCurbES", a = Vector3.new(46.2, 2.0, 15.0), b = Vector3.new(46.2, 2.0, 46.2) },
+	}
+	for _, edge in ipairs(curbEdges) do
+		buildLayeredCurbTrim(trimFolder, edge.name, edge.a, edge.b)
+	end
+
+	-- Bamboo planter boxes with swaying frond clusters at the 4 court corners & flanking N/S entries
+	local planterPositions = {
+		{ name = "CourtPlanter_NW", pos = Vector3.new(-43.2, 2.0, -43.2), phase = 0.0 },
+		{ name = "CourtPlanter_NE", pos = Vector3.new(43.2, 2.0, -43.2), phase = 1.1 },
+		{ name = "CourtPlanter_SW", pos = Vector3.new(-43.2, 2.0, 43.2), phase = 2.2 },
+		{ name = "CourtPlanter_SE", pos = Vector3.new(43.2, 2.0, 43.2), phase = 3.3 },
+		{ name = "CourtEntryPlanter_NW", pos = Vector3.new(-18.5, 2.0, -43.2), phase = 0.7 },
+		{ name = "CourtEntryPlanter_NE", pos = Vector3.new(18.5, 2.0, -43.2), phase = 1.8 },
+		{ name = "CourtEntryPlanter_SW", pos = Vector3.new(-18.5, 2.0, 43.2), phase = 2.9 },
+		{ name = "CourtEntryPlanter_SE", pos = Vector3.new(18.5, 2.0, 43.2), phase = 4.0 },
+	}
+	for _, p in ipairs(planterPositions) do
+		buildBambooPlanterBox(trimFolder, p.name, CFrame.new(p.pos), p.phase)
+	end
+end
+
 -- ============================================================================
 -- 1. SPACIOUS CENTRAL COVERED BASKETBALL COURT (MAIN ARENA) & STREETS
 -- ============================================================================
@@ -915,7 +1208,27 @@ local function buildCoveredCourtAndGround(root: Folder)
 		})
 		-- Glowing string lanterns along both court eaves!
 		buildStringLanterns(plazaFolder, Vector3.new(-38, 24.4, pz), Vector3.new(38, 24.4, pz), 12, 1.2)
+
+		-- Decorative Filipino Parol star lanterns with soft warm glows along both court eaves
+		local parolColors = { C.FiestaRed, C.SunYellow, C.SkyBlue, C.SunYellow, C.FiestaRed }
+		local parolXs = { -32, -16, 0, 16, 32 }
+		local eaveTag = if pz < 0 then "N" else "S"
+		local eaveOutZ = pz + (if pz < 0 then -0.85 else 0.85)
+		for idx, px in ipairs(parolXs) do
+			local scale = if px == 0 then 1.22 else 0.96
+			buildEaveParolLantern(
+				plazaFolder,
+				string.format("CourtEaveParol_%s_%d", eaveTag, idx),
+				Vector3.new(px, 22.85, eaveOutZ),
+				parolColors[idx],
+				scale,
+				0
+			)
+		end
 	end
+	-- Twin gable-end Parol star lanterns on East & West court eaves
+	buildEaveParolLantern(plazaFolder, "CourtEaveParol_W", Vector3.new(-38.9, 23.1, 0), C.SunYellow, 1.15, math.pi / 2)
+	buildEaveParolLantern(plazaFolder, "CourtEaveParol_E", Vector3.new(38.9, 23.1, 0), C.SunYellow, 1.15, math.pi / 2)
 	makePart({
 		name = "RoofRidgeBeam",
 		size = Vector3.new(82, 1.2, 1.2),
@@ -971,6 +1284,9 @@ local function buildCoveredCourtAndGround(root: Folder)
 	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, 0), Vector3.new(38, trussY, 0), 18, 2.2)
 	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, -18), Vector3.new(38, trussY, 18), 18, 2.4)
 	buildBanderitasString(plazaFolder, Vector3.new(-38, trussY, 18), Vector3.new(38, trussY, -18), 18, 2.4)
+
+	-- Layered stone/wood apron curbs & bamboo planter boxes framing the Covered Court edges
+	buildCourtApronTrimsAndPlanters(plazaFolder)
 
 	-- Keep the Covered Basketball Court 100% unobstructed (no floor chevrons crossing the playing surface)
 end
@@ -1256,6 +1572,14 @@ local function buildRiverDykeAndFootbridge(root: Folder)
 	end
 	buildMarketStall(riverFolder, CFrame.new(lookout.X + 42, 2, lookout.Z + 2) * CFrame.Angles(0, math.rad(165), 0), "HALO-HALO!", C.SkyBlue)
 	buildMarketStall(riverFolder, CFrame.new(lookout.X - 42, 2, lookout.Z + 2) * CFrame.Angles(0, math.rad(-165), 0), "KWEK-KWEK!", C.FiestaRed)
+
+	-- Layered stone/wood curb trims & bamboo planter boxes framing LookoutPlazaDeck (clear of bridge entry & range ramp)
+	buildLayeredCurbTrim(riverFolder, "LookoutCurbW", Vector3.new(lookout.X - 28.4, 2.0, lookout.Z - 10.5), Vector3.new(lookout.X - 28.4, 2.0, lookout.Z + 10.5))
+	buildLayeredCurbTrim(riverFolder, "LookoutCurbE", Vector3.new(lookout.X + 28.4, 2.0, lookout.Z - 10.5), Vector3.new(lookout.X + 28.4, 2.0, lookout.Z + 10.5))
+	buildLayeredCurbTrim(riverFolder, "LookoutCurbSW", Vector3.new(lookout.X - 28.4, 2.0, lookout.Z + 11.2), Vector3.new(lookout.X - 8.5, 2.0, lookout.Z + 11.2))
+	buildLayeredCurbTrim(riverFolder, "LookoutCurbSE", Vector3.new(lookout.X + 8.5, 2.0, lookout.Z + 11.2), Vector3.new(lookout.X + 28.4, 2.0, lookout.Z + 11.2))
+	buildBambooPlanterBox(riverFolder, "LookoutPlanterW", CFrame.new(lookout.X - 25.0, 2.0, lookout.Z + 8.2), 0.5)
+	buildBambooPlanterBox(riverFolder, "LookoutPlanterE", CFrame.new(lookout.X + 25.0, 2.0, lookout.Z + 8.2), 2.1)
 
 	-- Arched / Raised Barangay Footbridge (X = 0, Z = -100 to -146)
 	local bx = GameConfig.Environment.BridgeCenterX
@@ -4163,7 +4487,25 @@ local function buildFiestaBoulevard(root: Folder)
 				material = Enum.Material.Concrete,
 				parent = blvdFolder,
 			})
+			-- Layered stone/wood garden edge trim along the outer Boulevard sidewalk edge
+			buildLayeredCurbTrim(
+				blvdFolder,
+				string.format("BlvdOuterTrim_%s_%d", if side < 0 then "W" else "E", segIdx),
+				Vector3.new(side * 20.15, 2.0, seg.z0 + 0.6),
+				Vector3.new(side * 20.15, 2.0, seg.z1 - 0.6)
+			)
 		end
+	end
+
+	-- Bamboo planter boxes with swaying fronds in open Fiesta Boulevard sidewalk pockets
+	local blvdPlanterCoords = {
+		{ x = -22.8, z = 95, phase = 0.4 },
+		{ x = 22.8, z = 95, phase = 1.6 },
+		{ x = -22.8, z = 195, phase = 2.8 },
+		{ x = 22.8, z = 195, phase = 4.1 },
+	}
+	for pIdx, bp in ipairs(blvdPlanterCoords) do
+		buildBambooPlanterBox(blvdFolder, "BlvdPlanter_" .. tostring(pIdx), CFrame.new(bp.x, 2.0, bp.z), bp.phase)
 	end
 
 	-- Crisp yellow dashed center striping running linearly from Z = 56 to Z = 388
@@ -5826,6 +6168,122 @@ local function getRangeBiomeSpecs(): { RangeBiomeSpec }
 	return specs
 end
 
+local RANGE_BIOME_MATERIALS: { Enum.Material } = {
+	Enum.Material.Grass,       -- 1. Barangay Yard
+	Enum.Material.Cobblestone, -- 2. Palengke
+	Enum.Material.Concrete,    -- 3. Fiesta Plaza
+	Enum.Material.Grass,       -- 4. Rice Terraces
+	Enum.Material.Slate,       -- 5. Mayon Ridge
+	Enum.Material.Pebble,      -- 6. Chocolate Hills
+	Enum.Material.Grass,       -- 7. Enchanted Forest
+	Enum.Material.Sand,        -- 8. Pearl Sea
+	Enum.Material.Marble,      -- 9. Mythic Diwata
+	Enum.Material.Ice,         -- 10. Bathala Sky
+}
+
+local function buildRangeBiomeTurfAndLanes(
+	rangeFolder: Folder,
+	biome: RangeBiomeSpec,
+	width: number,
+	baseY: number,
+	zStart: number,
+	zEnd: number
+)
+	local zLen = zStart - zEnd
+	local zMid = (zStart + zEnd) * 0.5
+	local biomeMat = RANGE_BIOME_MATERIALS[((biome.index - 1) % #RANGE_BIOME_MATERIALS) + 1]
+
+	-- Primary biome turf strip with distinct per-biome material texture
+	makePart({
+		name = "RangeZoneStrip_" .. tostring(biome.index),
+		size = Vector3.new(width - 2, 0.22, zLen - 1.2),
+		cframe = CFrame.new(0, baseY + 0.09, zMid),
+		color = biome.color,
+		material = biomeMat,
+		canCollide = false,
+		parent = rangeFolder,
+	})
+
+	-- Alternating mowed/textured lane turf overlays so the 4 shooting lanes & biome transitions pop from the firing deck
+	local lightTint = biome.color:Lerp(Color3.fromRGB(255, 252, 240), 0.16)
+	local deepTint = biome.color:Lerp(Color3.fromRGB(26, 32, 38), 0.14)
+	local laneCenters = { -88, -30, 30, 88 }
+	for lIdx, lx in ipairs(laneCenters) do
+		local isBright = ((lIdx + biome.index) % 2 == 0)
+		makePart({
+			name = string.format("RangeLaneTurf_%d_%d", biome.index, lIdx),
+			size = Vector3.new(54, 0.06, zLen - 2.6),
+			cframe = CFrame.new(lx, baseY + 0.21, zMid),
+			color = if isBright then lightTint else deepTint,
+			material = biomeMat,
+			canCollide = false,
+			parent = rangeFolder,
+		})
+	end
+
+	-- Crisp outer range sideline stripes + biome-colored inner pinstripes
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({
+			name = string.format("RangeSideline_%d_%s", biome.index, if side < 0 then "W" else "E"),
+			size = Vector3.new(1.1, 0.08, zLen - 1.2),
+			cframe = CFrame.new(side * (width * 0.5 - 5.5), baseY + 0.24, zMid),
+			color = C.White,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = rangeFolder,
+		})
+		makePart({
+			name = string.format("RangeAccentPin_%d_%s", biome.index, if side < 0 then "W" else "E"),
+			size = Vector3.new(0.45, 0.08, zLen - 1.2),
+			cframe = CFrame.new(side * (width * 0.5 - 7.0), baseY + 0.24, zMid),
+			color = biome.accentColor,
+			material = Enum.Material.SmoothPlastic,
+			canCollide = false,
+			parent = rangeFolder,
+		})
+	end
+
+	-- Crisp dashed white lane dividers between the 4 lanes (X = -59, 0, +59)
+	local dividerXs = { -59, 0, 59 }
+	local dashCount = 3
+	local dashLen = 10.5
+	for dIdx, dx in ipairs(dividerXs) do
+		for k = 1, dashCount do
+			local frac = (k - 0.5) / dashCount
+			local dz = zStart - zLen * frac
+			makePart({
+				name = string.format("RangeLaneDash_%d_%d_%d", biome.index, dIdx, k),
+				size = Vector3.new(0.75, 0.08, dashLen),
+				cframe = CFrame.new(dx, baseY + 0.24, dz),
+				color = C.White,
+				material = Enum.Material.SmoothPlastic,
+				canCollide = false,
+				parent = rangeFolder,
+			})
+		end
+	end
+
+	-- High-contrast stone/slate biome transition threshold paired with glowing accent line at zEnd
+	makePart({
+		name = "RangeZoneThreshold_" .. tostring(biome.index),
+		size = Vector3.new(width, 0.14, 2.2),
+		cframe = CFrame.new(0, baseY + 0.17, zEnd),
+		color = Color3.fromRGB(48, 52, 62),
+		material = Enum.Material.Slate,
+		canCollide = false,
+		parent = rangeFolder,
+	})
+	makePart({
+		name = "RangeZoneLine_" .. tostring(biome.index),
+		size = Vector3.new(width, 0.18, 0.95),
+		cframe = CFrame.new(0, baseY + 0.23, zEnd),
+		color = biome.accentColor,
+		material = Enum.Material.Neon,
+		canCollide = false,
+		parent = rangeFolder,
+	})
+end
+
 local function buildOpenFiestaRange(root: Folder)
 	local rangeFolder = Instance.new("Folder")
 	rangeFolder.Name = "OpenFiestaRange"
@@ -5967,30 +6425,9 @@ local function buildOpenFiestaRange(root: Folder)
 		local zStart = firingZ - biome.minDist
 		local zEnd = firingZ - biome.maxDist
 		local zLen = biome.maxDist - biome.minDist
-		local zMid = (zStart + zEnd) * 0.5
 
-		-- Vibrant biome-colored turf strip
-		makePart({
-			name = "RangeZoneStrip_" .. tostring(biome.index),
-			size = Vector3.new(width - 2, 0.2, zLen - 1.0),
-			cframe = CFrame.new(0, baseY + 0.08, zMid),
-			color = biome.color,
-			material = Enum.Material.Plastic,
-			topStuds = true,
-			canCollide = false,
-			parent = rangeFolder,
-		})
-
-		-- Glowing biome border strip at the far edge of each 50-stud band
-		makePart({
-			name = "RangeZoneLine_" .. tostring(biome.index),
-			size = Vector3.new(width, 0.16, 1.0),
-			cframe = CFrame.new(0, baseY + 0.2, zEnd),
-			color = biome.accentColor,
-			material = Enum.Material.Neon,
-			canCollide = false,
-			parent = rangeFolder,
-		})
+		-- Distinct per-biome textured turf, alternating lane contrast, crisp lane striping & glowing threshold
+		buildRangeBiomeTurfAndLanes(rangeFolder, biome, width, baseY, zStart, zEnd)
 
 		-- Bilateral overhead biome distance signs (50m .. 500m)
 		local distText = tostring(biome.maxDist) .. "m"
@@ -7579,10 +8016,69 @@ local function ensureRemotes()
 	addInfiniteMoney.Parent = remotes
 end
 
-Lighting.ClockTime = 13.5
-Lighting.Brightness = 2.6
-Lighting.Ambient = Color3.fromRGB(120, 128, 138)
-Lighting.OutdoorAmbient = Color3.fromRGB(150, 160, 172)
+local function ensureSingleLightingChild(
+	className: "Atmosphere" | "BloomEffect" | "SunRaysEffect",
+	name: string
+): Instance
+	local kept: Instance? = nil
+	for _, child in ipairs(Lighting:GetChildren()) do
+		if child:IsA(className) then
+			if not kept then
+				kept = child
+			else
+				child:Destroy()
+			end
+		end
+	end
+	if kept then
+		kept.Name = name
+		return kept
+	end
+	local created: Instance = if className == "Atmosphere"
+		then Instance.new("Atmosphere")
+		elseif className == "BloomEffect" then Instance.new("BloomEffect")
+		else Instance.new("SunRaysEffect")
+	created.Name = name
+	created.Parent = Lighting
+	return created
+end
+
+local function configureFiestaLighting()
+	-- Warm golden-hour Philippine fiesta daylight atmosphere
+	Lighting.ClockTime = 15.8
+	Lighting.Brightness = 2.1
+	Lighting.Ambient = Color3.fromRGB(142, 134, 124)
+	Lighting.OutdoorAmbient = Color3.fromRGB(168, 158, 144)
+	Lighting.ColorShift_Top = Color3.fromRGB(255, 228, 184)
+	Lighting.ColorShift_Bottom = Color3.fromRGB(134, 146, 160)
+	Lighting.GlobalShadows = true
+	Lighting.EnvironmentDiffuseScale = 0.72
+	Lighting.EnvironmentSpecularScale = 0.52
+
+	-- Clean warm horizon Atmosphere (reused/deduplicated)
+	local atmosphere = ensureSingleLightingChild("Atmosphere", "FiestaAtmosphere") :: Atmosphere
+	atmosphere.Density = 0.24
+	atmosphere.Offset = 0.22
+	atmosphere.Color = Color3.fromRGB(246, 224, 194)
+	atmosphere.Decay = Color3.fromRGB(218, 178, 138)
+	atmosphere.Glare = 0.18
+	atmosphere.Haze = 1.15
+
+	-- Gentle BloomEffect so bright highlights pop without washing out houses
+	local bloom = ensureSingleLightingChild("BloomEffect", "FiestaBloom") :: BloomEffect
+	bloom.Enabled = true
+	bloom.Intensity = 0.28
+	bloom.Threshold = 1.35
+	bloom.Size = 18
+
+	-- Subtle golden-hour SunRaysEffect
+	local sunRays = ensureSingleLightingChild("SunRaysEffect", "FiestaSunRays") :: SunRaysEffect
+	sunRays.Enabled = true
+	sunRays.Intensity = 0.08
+	sunRays.Spread = 0.55
+end
+
+configureFiestaLighting()
 
 for _, oldName in ipairs({ "BarangayWorld", "ApexLaunchWorld" }) do
 	local old = Workspace:FindFirstChild(oldName)
@@ -7739,6 +8235,12 @@ RunService.Heartbeat:Connect(function(dt: number)
 	for _, rib in ipairs(animatedSummitRibbons) do
 		local sway = math.sin(animClock * 3.4 + rib.phase) * math.rad(16)
 		rib.part.CFrame = rib.baseCF * CFrame.Angles(sway * 0.5, 0, sway)
+	end
+
+	-- Gently sway bamboo planter frond clusters in the golden-hour breeze
+	for _, frond in ipairs(animatedPlanterFronds) do
+		local sway = math.sin(animClock * 2.1 + frond.phase) * math.rad(5.5)
+		frond.part.CFrame = frond.baseCF * CFrame.Angles(sway, 0, sway * 0.6)
 	end
 
 	-- Animate Open Fiesta Range roaming & bobbing 3D targets smoothly across all 10 Filipino biomes

@@ -132,10 +132,21 @@ type UnlockAlert = {
 	cost: number,
 }
 
-type WingPartEntry = {
+type ArticulatedPartEntry = {
 	part: BasePart,
 	restLocalCF: CFrame,
+	hingeOffset: Vector3,
 	sideSign: number,
+	orderIndex: number,
+}
+
+type ArticulatedRig = {
+	wings: { ArticulatedPartEntry },
+	tails: { ArticulatedPartEntry },
+	arms: { ArticulatedPartEntry },
+	capes: { ArticulatedPartEntry },
+	auras: { ArticulatedPartEntry },
+	crowns: { ArticulatedPartEntry },
 }
 
 type AnimatedPenTrophy = {
@@ -166,7 +177,7 @@ type AnimatedPenTrophy = {
 	celebrateStart: number,
 	celebrateUntil: number,
 	celebrateSpinDir: number,
-	wingParts: { WingPartEntry },
+	articulated: ArticulatedRig,
 }
 
 type PlayerProfile = {
@@ -2968,6 +2979,205 @@ local function resolvePenBounds(
 	return lotCF, groundY, -23, 23, -30, 0
 end
 
+local SIZE_AURA_TIERS: { [string]: { rate: number, minLife: number, maxLife: number, color: Color3, rainbow: boolean } } = {
+	Large = { rate = 6, minLife = 0.48, maxLife = 0.82, color = Color3.fromRGB(168, 85, 247), rainbow = false },
+	Huge = { rate = 10, minLife = 0.52, maxLife = 0.92, color = Color3.fromRGB(255, 209, 42), rainbow = false },
+	Massive = { rate = 14, minLife = 0.58, maxLife = 1.0, color = Color3.fromRGB(244, 63, 94), rainbow = false },
+	Gigantic = { rate = 18, minLife = 0.62, maxLife = 1.08, color = Color3.fromRGB(255, 138, 42), rainbow = false },
+	Colossal = { rate = 22, minLife = 0.68, maxLife = 1.15, color = Color3.fromRGB(45, 245, 216), rainbow = true },
+}
+
+local VARIANT_AURA_TIERS: { [string]: { rate: number, minLife: number, maxLife: number, color: Color3, rainbow: boolean } } = {
+	Silver = { rate = 5, minLife = 0.45, maxLife = 0.72, color = Color3.fromRGB(224, 238, 255), rainbow = false },
+	Golden = { rate = 8, minLife = 0.5, maxLife = 0.84, color = Color3.fromRGB(255, 218, 68), rainbow = false },
+	Crystal = { rate = 10, minLife = 0.55, maxLife = 0.92, color = Color3.fromRGB(118, 232, 255), rainbow = false },
+	Bathala = { rate = 20, minLife = 0.65, maxLife = 1.12, color = Color3.fromRGB(45, 245, 216), rainbow = true },
+}
+
+local RAINBOW_SHIMMER_SEQ = ColorSequence.new({
+	ColorSequenceKeypoint.new(0.0, Color3.fromRGB(45, 245, 216)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 218, 72)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(244, 63, 94)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(168, 85, 247)),
+	ColorSequenceKeypoint.new(1.0, Color3.fromRGB(56, 189, 248)),
+})
+
+local function collectArticulatedRig(model: Model, initialCF: CFrame): ArticulatedRig
+	local rig: ArticulatedRig = {
+		wings = {},
+		tails = {},
+		arms = {},
+		capes = {},
+		auras = {},
+		crowns = {},
+	}
+
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") and desc ~= model.PrimaryPart then
+			local baseAttr = desc:GetAttribute("BaseOffset")
+			local restLocalCF = if typeof(baseAttr) == "CFrame" then baseAttr else initialCF:ToObjectSpace(desc.CFrame)
+			local roleAttr = desc:GetAttribute("ArticulationRole")
+			local role = if typeof(roleAttr) == "string" then roleAttr else desc.Name
+
+			if role == "LeftWing" or role == "RightWing" or (string.find(desc.Name, "Wing", 1, true) ~= nil and string.find(desc.Name, "Helm", 1, true) == nil) then
+				local sideSign = if role == "LeftWing" or restLocalCF.Position.X < 0 then 1 else -1
+				table.insert(rig.wings, {
+					part = desc,
+					restLocalCF = restLocalCF,
+					hingeOffset = Vector3.new(0, -desc.Size.Y * 0.42, 0),
+					sideSign = sideSign,
+					orderIndex = 1,
+				})
+			elseif role == "TailSegment1" or role == "TailSegment2" or role == "TailSegment3" then
+				local segIdx = if role == "TailSegment1" then 1 elseif role == "TailSegment2" then 2 else 3
+				table.insert(rig.tails, {
+					part = desc,
+					restLocalCF = restLocalCF,
+					hingeOffset = Vector3.new(0, 0, -desc.Size.Z * 0.42),
+					sideSign = 1,
+					orderIndex = segIdx,
+				})
+			elseif role == "LeftArm" or role == "RightArm" then
+				local sideSign = if role == "LeftArm" or restLocalCF.Position.X < 0 then 1 else -1
+				table.insert(rig.arms, {
+					part = desc,
+					restLocalCF = restLocalCF,
+					hingeOffset = Vector3.new(0, desc.Size.Y * 0.42, 0),
+					sideSign = sideSign,
+					orderIndex = 1,
+				})
+			elseif role == "Cape" then
+				table.insert(rig.capes, {
+					part = desc,
+					restLocalCF = restLocalCF,
+					hingeOffset = Vector3.new(0, desc.Size.Y * 0.46, 0),
+					sideSign = 1,
+					orderIndex = 1,
+				})
+			elseif role == "AuraCore" then
+				table.insert(rig.auras, {
+					part = desc,
+					restLocalCF = restLocalCF,
+					hingeOffset = Vector3.zero,
+					sideSign = 1,
+					orderIndex = 1,
+				})
+			elseif role == "HeadCrown" then
+				table.insert(rig.crowns, {
+					part = desc,
+					restLocalCF = restLocalCF,
+					hingeOffset = Vector3.zero,
+					sideSign = 1,
+					orderIndex = 1,
+				})
+			end
+		end
+	end
+
+	table.sort(rig.tails, function(a: ArticulatedPartEntry, b: ArticulatedPartEntry): boolean
+		return a.orderIndex < b.orderIndex
+	end)
+
+	return rig
+end
+
+local function attachPenCompanionAuras(
+	model: Model,
+	root: BasePart,
+	sizeTierId: string,
+	variantId: string,
+	scale: number,
+	rarityColor: Color3,
+	bboxSize: Vector3
+)
+	local sizeCfg = SIZE_AURA_TIERS[sizeTierId]
+	local varCfg = VARIANT_AURA_TIERS[variantId]
+	if not sizeCfg and not varCfg then
+		return
+	end
+
+	local clampedScale = math.clamp(scale, 0.85, 4.2)
+	local isRainbow = (sizeCfg ~= nil and sizeCfg.rainbow) or (varCfg ~= nil and varCfg.rainbow)
+	local combinedRate = math.min(
+		25,
+		math.max(if sizeCfg then sizeCfg.rate else 0, if varCfg then varCfg.rate else 0)
+			+ (if sizeCfg and varCfg then 3 else 0)
+	)
+	local minLife = math.clamp(math.max(if sizeCfg then sizeCfg.minLife else 0.45, if varCfg then varCfg.minLife else 0.45), 0.4, 0.9)
+	local maxLife = math.clamp(math.max(if sizeCfg then sizeCfg.maxLife else 0.78, if varCfg then varCfg.maxLife else 0.78), 0.55, 1.2)
+	local primaryCol = if varCfg then varCfg.color elseif sizeCfg then sizeCfg.color else rarityColor
+	local secondaryCol = if sizeCfg then sizeCfg.color else rarityColor
+
+	local auraHost = model:FindFirstChild("AuraCore")
+	local hostPart: BasePart = if auraHost and auraHost:IsA("BasePart") then auraHost else root
+
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "PenAuraEmitter"
+	emitter.Rate = combinedRate
+	emitter.Lifetime = NumberRange.new(minLife, maxLife)
+	emitter.Speed = NumberRange.new(1.2 * math.sqrt(clampedScale), 2.8 * math.sqrt(clampedScale))
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.LightEmission = 0.85
+	emitter.LightInfluence = 0
+	emitter.Drag = 1.6
+	emitter.Acceleration = Vector3.new(0, 1.8 * math.sqrt(clampedScale), 0)
+	emitter.RotSpeed = NumberRange.new(-90, 90)
+	local baseParticleSize = math.clamp(0.18 * math.pow(clampedScale, 0.55), 0.16, 0.52)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, baseParticleSize * 0.45),
+		NumberSequenceKeypoint.new(0.45, baseParticleSize),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(0.7, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	if isRainbow then
+		emitter.Color = RAINBOW_SHIMMER_SEQ
+	else
+		emitter.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, primaryCol),
+			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(1, secondaryCol),
+		})
+	end
+	emitter.Parent = hostPart
+
+	-- Rainbow shimmer ribbon trail for Bathala mutations and Colossal giants
+	if isRainbow then
+		local halfSpan = math.clamp(bboxSize.Y * 0.34, 0.6, 2.8)
+		local attTop = Instance.new("Attachment")
+		attTop.Name = "RainbowTrailTop"
+		attTop.Position = Vector3.new(0, halfSpan, 0.25)
+		attTop.Parent = root
+
+		local attBot = Instance.new("Attachment")
+		attBot.Name = "RainbowTrailBot"
+		attBot.Position = Vector3.new(0, -halfSpan * 0.4, 0.25)
+		attBot.Parent = root
+
+		local trail = Instance.new("Trail")
+		trail.Name = "BathalaRainbowShimmer"
+		trail.Attachment0 = attTop
+		trail.Attachment1 = attBot
+		trail.Lifetime = 0.65
+		trail.MinLength = 0.18
+		trail.LightEmission = 0.9
+		trail.Color = RAINBOW_SHIMMER_SEQ
+		trail.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.18),
+			NumberSequenceKeypoint.new(0.65, 0.55),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		trail.WidthScale = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(1, 0.15),
+		})
+		trail.Parent = root
+	end
+end
+
 spawnPenTrophy = function(profile: PlayerProfile, slotIdx: number, inst: TrophyInstance): boolean
 	if not profile.lotId then
 		return false
@@ -3051,21 +3261,9 @@ spawnPenTrophy = function(profile: PlayerProfile, slotIdx: number, inst: TrophyI
 		* CFrame.Angles(0, initialYaw, 0)
 	model:PivotTo(initialCF)
 
-	-- Cache any child Wing* parts for rhythmic flap oscillation
-	local wingParts: { WingPartEntry } = {}
-	for _, desc in ipairs(model:GetDescendants()) do
-		if desc:IsA("BasePart") then
-			if string.find(desc.Name, "Wing", 1, true) ~= nil and string.find(desc.Name, "Helm", 1, true) == nil then
-				local restLocalCF = initialCF:ToObjectSpace(desc.CFrame)
-				local sideSign = if restLocalCF.Position.X < 0 then 1 else -1
-				table.insert(wingParts, {
-					part = desc,
-					restLocalCF = restLocalCF,
-					sideSign = sideSign,
-				})
-			end
-		end
-	end
+	-- Cache articulated parts (wings, tail segments, arms, cape, aura core, crown) cleanly relative to root
+	local articulated = collectArticulatedRig(model, initialCF)
+	attachPenCompanionAuras(model, root, inst.sizeTier, variantId, scale, rarityColor, bboxSize)
 
 	-- Compact overhead BillboardGui (MaxDistance = 42) showing Name + SizeTag + +Php/s
 	local bb = Instance.new("BillboardGui")
@@ -3160,7 +3358,7 @@ spawnPenTrophy = function(profile: PlayerProfile, slotIdx: number, inst: TrophyI
 		celebrateStart = 0,
 		celebrateUntil = 0,
 		celebrateSpinDir = if (slotIdx % 2 == 0) then 1 else -1,
-		wingParts = wingParts,
+		articulated = articulated,
 	}
 
 	return true
@@ -3707,6 +3905,119 @@ local function triggerLotCelebrationPulse(lotId: number)
 	end
 end
 
+local function stepArticulatedRig(
+	rig: ArticulatedRig,
+	pivotCF: CFrame,
+	t: number,
+	moveBlend: number,
+	isFly: boolean,
+	isFloat: boolean,
+	isCelebrating: boolean
+)
+	-- 1. LeftWing / RightWing flapping around shoulder hinge
+	if #rig.wings > 0 then
+		local flapFreq = if isCelebrating then 11.5 elseif isFly then 7.6 else 4.2
+		local flapAmp = if isCelebrating
+			then math.rad(34)
+			elseif isFly then math.rad(25)
+			elseif isFloat then math.rad(14)
+			else math.rad(10)
+		local flapAngle = math.sin(t * flapFreq) * flapAmp
+		for _, wing in ipairs(rig.wings) do
+			if wing.part.Parent ~= nil then
+				local h = wing.hingeOffset
+				wing.part.CFrame = pivotCF
+					* wing.restLocalCF
+					* CFrame.new(h)
+					* CFrame.Angles(0, 0, wing.sideSign * flapAngle)
+					* CFrame.new(-h)
+			end
+		end
+	end
+
+	-- 2. TailSegment1..3 sinusoidal wave (Bakunawa / Sirena / Sarimanok / winged & beast tails)
+	if #rig.tails > 0 then
+		local tailFreq = if isCelebrating then 9.2 elseif isFly or isFloat then 5.4 else (3.2 + moveBlend * 2.8)
+		local baseAmp = if isCelebrating then math.rad(24) elseif isFly or isFloat then math.rad(18) else math.rad(10 + moveBlend * 8)
+		for _, seg in ipairs(rig.tails) do
+			if seg.part.Parent ~= nil then
+				local idx = seg.orderIndex
+				local phase = t * tailFreq - (idx - 1) * 0.72
+				local segScale = 0.75 + (idx - 1) * 0.42
+				local yawWave = math.sin(phase) * baseAmp * segScale
+				local pitchWave = math.cos(phase * 0.85) * (baseAmp * 0.35) * segScale
+				local h = seg.hingeOffset
+				seg.part.CFrame = pivotCF
+					* seg.restLocalCF
+					* CFrame.new(h)
+					* CFrame.Angles(pitchWave, yawWave, 0)
+					* CFrame.new(-h)
+			end
+		end
+	end
+
+	-- 3. LeftArm / RightArm opposing stride swing (+ raised wave on celebration)
+	if #rig.arms > 0 then
+		local armFreq = if isCelebrating then 10.5 else 5.4
+		local swingAmp = if isCelebrating
+			then math.rad(32)
+			elseif isFly or isFloat then math.rad(10)
+			else math.rad(6 + moveBlend * 22)
+		local celebrateRaise = if isCelebrating then math.rad(-26) else 0
+		for _, arm in ipairs(rig.arms) do
+			if arm.part.Parent ~= nil then
+				local swingAngle = math.sin(t * armFreq) * swingAmp * arm.sideSign + celebrateRaise
+				local h = arm.hingeOffset
+				arm.part.CFrame = pivotCF
+					* arm.restLocalCF
+					* CFrame.new(h)
+					* CFrame.Angles(swingAngle, 0, 0)
+					* CFrame.new(-h)
+			end
+		end
+	end
+
+	-- 4. Cape trailing flutter around collar hinge
+	if #rig.capes > 0 then
+		local activeMotion = if isFly or isFloat then 1 else moveBlend
+		local flutterFreq = if isCelebrating then 11.0 elseif isFly then 8.2 else (4.2 + activeMotion * 3.4)
+		local baseLift = math.rad(6 + activeMotion * 14)
+		local flutterPitch = math.sin(t * flutterFreq) * math.rad(7 + activeMotion * 9)
+		local flutterYaw = math.cos(t * flutterFreq * 0.75) * math.rad(4 + activeMotion * 5)
+		for _, cape in ipairs(rig.capes) do
+			if cape.part.Parent ~= nil then
+				local h = cape.hingeOffset
+				cape.part.CFrame = pivotCF
+					* cape.restLocalCF
+					* CFrame.new(h)
+					* CFrame.Angles(baseLift + flutterPitch, flutterYaw, 0)
+					* CFrame.new(-h)
+			end
+		end
+	end
+
+	-- 5. AuraCore gentle spin/pulse
+	if #rig.auras > 0 then
+		local auraBob = math.sin(t * 3.8) * 0.08
+		local auraSpin = t * 1.4
+		for _, aura in ipairs(rig.auras) do
+			if aura.part.Parent ~= nil then
+				aura.part.CFrame = pivotCF * aura.restLocalCF * CFrame.new(0, auraBob, 0) * CFrame.Angles(0, auraSpin, 0)
+			end
+		end
+	end
+
+	-- 6. HeadCrown subtle regal hover shimmer during flight/float/celebration
+	if #rig.crowns > 0 and (isFly or isFloat or isCelebrating) then
+		local crownBob = math.sin(t * 4.4) * (if isCelebrating then 0.08 else 0.035)
+		for _, crown in ipairs(rig.crowns) do
+			if crown.part.Parent ~= nil then
+				crown.part.CFrame = pivotCF * crown.restLocalCF * CFrame.new(0, crownBob, 0)
+			end
+		end
+	end
+end
+
 local function stepPenTrophyAnimation(penEntry: AnimatedPenTrophy, now: number, stepDt: number)
 	local t = (now - penEntry.startTime) + penEntry.phaseOffset
 	local isFly = (penEntry.moveStyle == "fly")
@@ -3881,19 +4192,8 @@ local function stepPenTrophyAnimation(penEntry: AnimatedPenTrophy, now: number, 
 
 	penEntry.model:PivotTo(pivotCF)
 
-	-- Gentle rhythmic oscillation of any child Wing* parts
-	if #penEntry.wingParts > 0 then
-		local flapAmp = if isCelebrating
-			then math.rad(32)
-			elseif isFly then math.rad(22)
-			else math.rad(12)
-		local flapAngle = math.sin(t * 7.2) * flapAmp
-		for _, wing in ipairs(penEntry.wingParts) do
-			if wing.part.Parent ~= nil then
-				wing.part.CFrame = pivotCF * wing.restLocalCF * CFrame.Angles(0, 0, wing.sideSign * flapAngle)
-			end
-		end
-	end
+	-- Articulated sub-part animation (wings, tail wave, arm swing, cape flutter, aura pulse)
+	stepArticulatedRig(penEntry.articulated, pivotCF, t, penEntry.moveBlend, isFly, isFloat, isCelebrating)
 end
 
 -- Lightweight ~20Hz server-side roaming folklore AI inside each fenced grass pen

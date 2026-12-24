@@ -159,6 +159,9 @@ export type FiestaHUDController = {
 		gameStats: { [string]: GameStatEntry }?
 	) -> (),
 	pulsePhpCounter: (self: FiestaHUDController) -> (),
+	pulseCashPill: (self: FiestaHUDController, delta: number?) -> (),
+	playCelebration: (self: FiestaHUDController, title: string, subtitle: string?, accentColor: Color3?) -> (),
+	playConfettiBurst: (self: FiestaHUDController, accentColor: Color3?, count: number?) -> (),
 	setPlazaPrompt: (self: FiestaHUDController, promptText: string?, quickPlayLabel: string?) -> (),
 	setArrivalHint: (self: FiestaHUDController, text: string?) -> (),
 	setRangeHUD: (self: FiestaHUDController, visible: boolean, maxRangeStuds: number?, currentZoneName: string?) -> (),
@@ -364,10 +367,27 @@ local TWEENS = {
 	Pop = TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 	ModalOpen = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 	ModalClose = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	Hover = TweenInfo.new(0.11, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 	Press = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	SpringBack = TweenInfo.new(0.20, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 	Pulse = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 	Scale = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 	Fast = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	Stagger = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+	FloatPop = TweenInfo.new(0.82, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	GoldFade = TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+}
+
+local STAGGER_SERIALS: { [Instance]: number } = {}
+
+local CONFETTI_COLORS: { Color3 } = {
+	Color3.fromRGB(255, 209, 42),
+	Color3.fromRGB(239, 68, 68),
+	Color3.fromRGB(34, 197, 94),
+	Color3.fromRGB(56, 189, 248),
+	Color3.fromRGB(244, 114, 182),
+	Color3.fromRGB(249, 115, 22),
+	Color3.fromRGB(255, 255, 255),
 }
 
 local MODAL_MOTION = {
@@ -670,20 +690,320 @@ local function applyRarityShimmer(
 	return grad
 end
 
-local function attachButtonBounce(button: GuiButton)
+local function attachButtonJuice(button: GuiButton)
+	if button:GetAttribute("ButtonJuiceAttached") then
+		return
+	end
+	button:SetAttribute("ButtonJuiceAttached", true)
+
 	local uiScale = ensureUIScale(button)
+	local isHovered = false
+	local activeTween: Tween? = nil
+
+	local function tweenScale(targetScale: number, info: TweenInfo)
+		if activeTween then
+			activeTween:Cancel()
+		end
+		local tw = TweenService:Create(uiScale, info, { Scale = targetScale })
+		activeTween = tw
+		tw:Play()
+	end
+
 	button.MouseEnter:Connect(function()
-		TweenService:Create(uiScale, TWEENS.Press, { Scale = 1.06 }):Play()
+		isHovered = true
+		if button.Active then
+			tweenScale(1.05, TWEENS.Hover)
+		end
 	end)
 	button.MouseLeave:Connect(function()
-		TweenService:Create(uiScale, TWEENS.Press, { Scale = 1.0 }):Play()
+		isHovered = false
+		tweenScale(1.0, TWEENS.Press)
 	end)
 	button.MouseButton1Down:Connect(function()
-		TweenService:Create(uiScale, TWEENS.Press, { Scale = 0.92 }):Play()
+		if button.Active then
+			tweenScale(0.93, TWEENS.Press)
+		end
 	end)
 	button.MouseButton1Up:Connect(function()
-		TweenService:Create(uiScale, TWEENS.Pop, { Scale = 1.04 }):Play()
+		local restScale = if isHovered and button.Active then 1.05 else 1.0
+		tweenScale(restScale, TWEENS.SpringBack)
 	end)
+end
+
+local function attachButtonBounce(button: GuiButton)
+	attachButtonJuice(button)
+end
+
+local function staggerRevealChildren(container: GuiObject, maxItems: number?, stepDelay: number?)
+	local serial = (STAGGER_SERIALS[container] or 0) + 1
+	STAGGER_SERIALS[container] = serial
+
+	local items: { GuiObject } = {}
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("GuiObject") and child.Visible then
+			table.insert(items, child)
+		end
+	end
+	table.sort(items, function(a: GuiObject, b: GuiObject): boolean
+		return a.LayoutOrder < b.LayoutOrder
+	end)
+
+	local limit = math.min(#items, maxItems or 12)
+	local delayStep = stepDelay or 0.02
+	for idx = 1, limit do
+		local item = items[idx]
+		local uiScale = ensureUIScale(item)
+		uiScale.Scale = 0.86
+		local waitSec = (idx - 1) * delayStep
+		if waitSec <= 0 then
+			TweenService:Create(uiScale, TWEENS.Stagger, { Scale = 1.0 }):Play()
+		else
+			task.delay(waitSec, function()
+				if STAGGER_SERIALS[container] ~= serial or item.Parent == nil then
+					return
+				end
+				TweenService:Create(uiScale, TWEENS.Stagger, { Scale = 1.0 }):Play()
+			end)
+		end
+	end
+end
+
+local function spawnFloatingPhpPopup(screenGui: ScreenGui, phpPill: Frame, delta: number)
+	if delta <= 0 or not phpPill.Visible or screenGui.Parent == nil then
+		return
+	end
+	local absPos = phpPill.AbsolutePosition
+	local absSize = phpPill.AbsoluteSize
+	local startX = if absSize.X > 0 then math.floor(absPos.X + absSize.X * 0.55) + math.random(-14, 18) else 156
+	local startY = if absSize.Y > 0 then math.floor(absPos.Y + 4) else 320
+
+	local popLbl = Instance.new("TextLabel")
+	popLbl.Name = "FloatingPhpPopup"
+	popLbl.AnchorPoint = Vector2.new(0.5, 1)
+	popLbl.Position = UDim2.fromOffset(startX, startY)
+	popLbl.Size = UDim2.fromOffset(180, 28)
+	popLbl.BackgroundTransparency = 1
+	popLbl.Text = "+" .. formatPhp(delta)
+	popLbl.TextSize = 20
+	popLbl.ZIndex = 72
+	popLbl.Font = Enum.Font.FredokaOne
+	popLbl.TextColor3 = C.SunYellow
+	popLbl.TextStrokeColor3 = C.DarkOutline
+	popLbl.TextStrokeTransparency = 0.05
+	popLbl.Parent = screenGui
+
+	local popScale = ensureUIScale(popLbl)
+	popScale.Scale = 0.62
+	TweenService:Create(popScale, TWEENS.Pop, { Scale = 1.06 }):Play()
+
+	local driftTween = TweenService:Create(popLbl, TWEENS.FloatPop, {
+		Position = UDim2.fromOffset(startX, startY - 42),
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	})
+	driftTween:Play()
+	driftTween.Completed:Once(function()
+		if popLbl.Parent then
+			popLbl:Destroy()
+		end
+	end)
+end
+
+local function playCashPillPulse(screenGui: ScreenGui, phpPill: Frame, phpLbl: TextLabel, delta: number?)
+	local uiScale = ensureUIScale(phpPill)
+	uiScale.Scale = 1.13
+	TweenService:Create(uiScale, TWEENS.Pulse, { Scale = 1.0 }):Play()
+
+	phpPill.BackgroundColor3 = PALETTE.DarkPill:Lerp(C.SunYellow, 0.34)
+	TweenService:Create(phpPill, TWEENS.GoldFade, { BackgroundColor3 = PALETTE.DarkPill }):Play()
+
+	local pillStroke = phpPill:FindFirstChildOfClass("UIStroke")
+	if pillStroke then
+		pillStroke.Thickness = 5.0
+		pillStroke.Color = Color3.fromRGB(255, 240, 148)
+		TweenService:Create(pillStroke, TWEENS.GoldFade, { Thickness = 3.4, Color = C.SunYellow }):Play()
+	end
+
+	phpLbl.TextColor3 = C.SunYellow
+	TweenService:Create(phpLbl, TWEENS.GoldFade, { TextColor3 = C.White }):Play()
+
+	if delta and delta > 0 then
+		spawnFloatingPhpPopup(screenGui, phpPill, delta)
+	end
+end
+
+type ConfettiPiece = {
+	frame: Frame,
+	x: number,
+	y: number,
+	vx: number,
+	vy: number,
+	rotSpeed: number,
+	swayPhase: number,
+	swayAmp: number,
+	age: number,
+	lifetime: number,
+}
+
+local function spawnConfettiBurst(screenGui: ScreenGui, accentColor: Color3?, count: number?)
+	if screenGui.Parent == nil then
+		return
+	end
+	local layer = Instance.new("Frame")
+	layer.Name = "CelebrationConfettiLayer"
+	layer.Size = UDim2.fromScale(1, 1)
+	layer.BackgroundTransparency = 1
+	layer.BorderSizePixel = 0
+	layer.ClipsDescendants = false
+	layer.Active = false
+	layer.ZIndex = 70
+	layer.Parent = screenGui
+
+	-- Crisp 2D radial starburst behind the top-center celebration banner
+	local burstOrigin = Instance.new("Frame")
+	burstOrigin.Name = "CelebrationStarburst"
+	burstOrigin.AnchorPoint = Vector2.new(0.5, 0.5)
+	burstOrigin.Position = UDim2.new(0.5, 0, 0, 94)
+	burstOrigin.Size = UDim2.fromOffset(220, 220)
+	burstOrigin.BackgroundTransparency = 1
+	burstOrigin.ZIndex = 65
+	burstOrigin.Parent = layer
+	local burstScale = ensureUIScale(burstOrigin)
+	burstScale.Scale = 0.35
+
+	local burstCol = accentColor or C.SunYellow
+	local rayFadeInfo = TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	for rayIdx = 1, 6 do
+		local ray = Instance.new("Frame")
+		ray.AnchorPoint = Vector2.new(0.5, 0.5)
+		ray.Position = UDim2.fromScale(0.5, 0.5)
+		ray.Size = UDim2.fromOffset(220, 12)
+		ray.Rotation = (rayIdx - 1) * 30
+		ray.BackgroundColor3 = if rayIdx % 2 == 1 then burstCol else C.SunYellow
+		ray.BackgroundTransparency = 0.25
+		ray.BorderSizePixel = 0
+		ray.ZIndex = 65
+		ray.Parent = burstOrigin
+		addCorner(ray, 6)
+		TweenService:Create(ray, rayFadeInfo, { BackgroundTransparency = 1 }):Play()
+	end
+	TweenService:Create(burstScale, rayFadeInfo, { Scale = 1.38 }):Play()
+	TweenService:Create(burstOrigin, rayFadeInfo, { Rotation = 42 }):Play()
+
+	local pieceCount = math.clamp(count or 28, 10, 40)
+	local pieces: { ConfettiPiece } = {}
+	for i = 1, pieceCount do
+		local isDiamond = (i % 4 == 0)
+		local w = if isDiamond then 9 else math.random(9, 14)
+		local h = if isDiamond then 9 else math.random(5, 8)
+		local pieceColor = if accentColor and (i % 3 == 1)
+			then accentColor
+			else CONFETTI_COLORS[((i - 1) % #CONFETTI_COLORS) + 1]
+
+		local f = Instance.new("Frame")
+		f.Name = "Confetti_" .. tostring(i)
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Size = UDim2.fromOffset(w, h)
+		f.BackgroundColor3 = pieceColor
+		f.BorderSizePixel = 0
+		f.ZIndex = 70
+		f.Parent = layer
+		addCorner(f, if isDiamond then 2 else 3)
+
+		local startX = math.random(-135, 135)
+		local startY = 86 + math.random(-14, 18)
+		f.Position = UDim2.new(0.5, startX, 0, startY)
+		f.Rotation = math.random(0, 359)
+
+		table.insert(pieces, {
+			frame = f,
+			x = startX,
+			y = startY,
+			vx = math.random(-270, 270),
+			vy = math.random(-245, -75),
+			rotSpeed = math.random(-420, 420),
+			swayPhase = math.random() * math.pi * 2,
+			swayAmp = math.random(18, 46),
+			age = 0,
+			lifetime = 1.15 + math.random() * 0.45,
+		})
+	end
+
+	local elapsed = 0
+	local conn: RBXScriptConnection? = nil
+	conn = RunService.RenderStepped:Connect(function(dt: number)
+		elapsed += dt
+		if layer.Parent == nil or elapsed >= 1.85 then
+			if conn then
+				conn:Disconnect()
+				conn = nil
+			end
+			if layer.Parent then
+				layer:Destroy()
+			end
+			return
+		end
+
+		local alive = 0
+		for _, p in ipairs(pieces) do
+			p.age += dt
+			if p.age < p.lifetime then
+				alive += 1
+				p.vy += 580 * dt
+				p.vx *= math.max(0, 1 - 1.15 * dt)
+				p.x += (p.vx + math.sin(p.age * 7.5 + p.swayPhase) * p.swayAmp) * dt
+				p.y += p.vy * dt
+				p.frame.Position = UDim2.new(0.5, math.floor(p.x + 0.5), 0, math.floor(p.y + 0.5))
+				p.frame.Rotation = (p.frame.Rotation + p.rotSpeed * dt) % 360
+				local remaining = p.lifetime - p.age
+				if remaining < 0.4 then
+					p.frame.BackgroundTransparency = math.clamp(1 - (remaining / 0.4), 0, 1)
+				end
+			else
+				p.frame.Visible = false
+			end
+		end
+
+		if alive == 0 then
+			if conn then
+				conn:Disconnect()
+				conn = nil
+			end
+			if layer.Parent then
+				layer:Destroy()
+			end
+		end
+	end)
+end
+
+local function computeCompletedBiomes(
+	discovered: { [string]: boolean },
+	trophies: { [string]: TrophyOwnedState },
+	unlockedTrails: { [string]: boolean }
+): { [string]: boolean }
+	local completed: { [string]: boolean } = {}
+	for _, b in ipairs(getBiomeList()) do
+		local bid = tostring(b.id)
+		local trailId = tostring(b.trailId or b.id)
+		if unlockedTrails[trailId] == true or unlockedTrails[bid] == true then
+			completed[bid] = true
+		else
+			local tids: { string } = b.trophyIds or {}
+			if #tids > 0 then
+				local allFound = true
+				for _, tid in ipairs(tids) do
+					if discovered[tid] ~= true and trophies[tid] == nil then
+						allFound = false
+						break
+					end
+				end
+				if allFound then
+					completed[bid] = true
+				end
+			end
+		end
+	end
+	return completed
 end
 
 local function styleBoldText(label: TextLabel | TextButton, font: Enum.Font)
@@ -2550,6 +2870,7 @@ local function buildUnlockBanner(screenGui: ScreenGui): UnlockBannerWidgets
 	dismissBtn.Parent = frame
 	addCorner(dismissBtn, 8)
 	addStroke(dismissBtn, 2)
+	attachButtonJuice(dismissBtn)
 
 	return {
 		frame = frame,
@@ -3252,6 +3573,7 @@ local function buildHatchRevealOverlay(screenGui: ScreenGui): HatchRevealWidgets
 	skipBtn.Parent = overlay
 	addCorner(skipBtn, 10)
 	addStroke(skipBtn, 2.2, C.SunYellow)
+	attachButtonJuice(skipBtn)
 
 	return {
 		overlay = overlay,
@@ -3952,6 +4274,7 @@ local function buildRevealUI(screenGui: ScreenGui): RevealUIWidgets
 	revealSkipBtn.Parent = revealOverlay
 	addCorner(revealSkipBtn, 10)
 	addStroke(revealSkipBtn, 2, C.SunYellow)
+	attachButtonJuice(revealSkipBtn)
 
 	return {
 		overlay = revealOverlay,
@@ -5026,7 +5349,7 @@ local function buildDetailsOddsModal(screenGui: ScreenGui): DetailsOddsWidgets
 	}
 end
 
-local function populateDetailsOddsTable(detailsUI: DetailsOddsWidgets, gearId: string)
+local function populateDetailsOddsTable(detailsUI: DetailsOddsWidgets, gearId: string, animateStagger: boolean?)
 	for _, child in ipairs(detailsUI.tableScroll:GetChildren()) do
 		if child:IsA("GuiObject") then
 			child:Destroy()
@@ -5143,6 +5466,10 @@ local function populateDetailsOddsTable(detailsUI: DetailsOddsWidgets, gearId: s
 	for idx, row in ipairs(odds.sizes) do
 		addOddsRow(row, idx)
 	end
+
+	if animateStagger then
+		staggerRevealChildren(detailsUI.tableScroll, 14, 0.016)
+	end
 end
 
 type BannersAndPromptsWidgets = {
@@ -5203,6 +5530,7 @@ local function buildBannersAndPrompts(screenGui: ScreenGui): BannersAndPromptsWi
 	onboardingPill.Parent = plazaBar
 	addCorner(onboardingPill, 12)
 	addStroke(onboardingPill, 2.5)
+	attachButtonJuice(onboardingPill)
 	popWidget(onboardingPill, 0.84)
 	addPadding(onboardingPill, 10, 10, 5, 5)
 
@@ -5419,6 +5747,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		bannerSerial: number,
 		upgradeBannerSerial: number,
 		lastKnownHouseStage: number?,
+		lastKnownBarya: number?,
+		lastCashPopAt: number,
+		lastKnownDummyStage: number?,
+		lastKnownPenSlotTier: number?,
+		lastKnownMaxPenSlots: number?,
+		lastKnownEquippedGearId: string?,
+		lastKnownCompletedBiomes: { [string]: boolean }?,
 		inActivityMode: boolean,
 		lastMinigameActionAt: number,
 	} = {
@@ -5460,6 +5795,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		bannerSerial = 0,
 		upgradeBannerSerial = 0,
 		lastKnownHouseStage = nil,
+		lastKnownBarya = nil,
+		lastCashPopAt = 0,
+		lastKnownDummyStage = nil,
+		lastKnownPenSlotTier = nil,
+		lastKnownMaxPenSlots = nil,
+		lastKnownEquippedGearId = nil,
+		lastKnownCompletedBiomes = nil,
 		inActivityMode = false,
 		lastMinigameActionAt = 0,
 	}
@@ -5636,7 +5978,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		return hudState.latestDiscovered[tid] == true or hudState.latestTrophies[tid] ~= nil
 	end
 
-	local function refreshRightDrawer()
+	local function refreshRightDrawer(animateStagger: boolean?)
 		for _, child in ipairs(rightDrawer.list:GetChildren()) do
 			if child:IsA("GuiObject") then
 				child:Destroy()
@@ -5805,6 +6147,10 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 				end
 			end)
 		end
+
+		if animateStagger then
+			staggerRevealChildren(rightDrawer.list, 8, 0.024)
+		end
 	end
 
 	local function refreshIndexPreview(trophyId: string?, biome: any)
@@ -5924,6 +6270,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			bBtn.Parent = indexUI.biomeList
 			addCorner(bBtn, 11)
 			addStroke(bBtn, if isSel then 3 else 2, if isSel then C.SunYellow else bColor)
+			attachButtonJuice(bBtn)
 
 			createBiomePreviewTile(bBtn, bColor, bAccent)
 
@@ -6002,6 +6349,7 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			card.LayoutOrder = idx
 			card.Parent = indexUI.itemGrid
 			addCorner(card, 12)
+			attachButtonJuice(card)
 			local cardStroke = addStroke(
 				card,
 				if unlocked then 2.6 else 2.2,
@@ -6536,7 +6884,9 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 
 	rightDrawer.toggleBtn.MouseButton1Click:Connect(function()
 		local isOpen = rightDrawer.drawer.Visible and not MODAL_MOTION.Closing[rightDrawer.drawer]
-		openModal(rightDrawer.drawer, not isOpen, refreshRightDrawer)
+		openModal(rightDrawer.drawer, not isOpen, function()
+			refreshRightDrawer(true)
+		end)
 	end)
 	rightDrawer.closeBtn.MouseButton1Click:Connect(function()
 		openModal(rightDrawer.drawer, false)
@@ -6546,19 +6896,25 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		openModal(gachaUI.modal, false)
 	end)
 
-	local function refreshDetailsModal()
-		populateDetailsOddsTable(detailsUI, hudState.latestEquippedGearId)
+	local function refreshDetailsModal(animateStagger: boolean?)
+		populateDetailsOddsTable(detailsUI, hudState.latestEquippedGearId, animateStagger)
 	end
 
 	rangeOverlayUI.detailsBtn.MouseButton1Click:Connect(function()
 		local isOpen = detailsUI.modal.Visible and not MODAL_MOTION.Closing[detailsUI.modal]
-		openModal(detailsUI.modal, not isOpen, refreshDetailsModal)
+		openModal(detailsUI.modal, not isOpen, function()
+			refreshDetailsModal(true)
+		end)
 	end)
 	gachaUI.detailsBtn.MouseButton1Click:Connect(function()
-		openModal(detailsUI.modal, true, refreshDetailsModal)
+		openModal(detailsUI.modal, true, function()
+			refreshDetailsModal(true)
+		end)
 	end)
 	gearShopUI.detailsBtn.MouseButton1Click:Connect(function()
-		openModal(detailsUI.modal, true, refreshDetailsModal)
+		openModal(detailsUI.modal, true, function()
+			refreshDetailsModal(true)
+		end)
 	end)
 	detailsUI.closeBtn.MouseButton1Click:Connect(function()
 		openModal(detailsUI.modal, false)
@@ -6775,21 +7131,37 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		dismissRevealOverlay(true)
 	end)
 
-	local function triggerUpgradeCelebration(stageDef: GameConfig.BahayStageDef)
+	local function triggerCelebrationBanner(
+		title: string,
+		subtitle: string?,
+		accentColor: Color3?,
+		confettiCount: number?
+	)
 		hudState.upgradeBannerSerial += 1
 		local serial = hudState.upgradeBannerSerial
+		local col = accentColor or C.LeafGreen
 		promptsUI.toastLabel.Visible = false
-		promptsUI.upgradeBanner.BackgroundColor3 = stageDef.accentColor
-		promptsUI.upgradeBannerTitle.Text = "BAHAY UPGRADED: " .. string.upper(stageDef.name) .. "!"
-		promptsUI.upgradeBannerPerk.Text = stageDef.perkLabel
+		promptsUI.upgradeBanner.BackgroundColor3 = col
+		promptsUI.upgradeBannerTitle.Text = title
+		promptsUI.upgradeBannerPerk.Text = if subtitle and subtitle ~= "" then subtitle else "FIESTA MILESTONE UNLOCKED!"
 		promptsUI.upgradeBanner.Visible = true
 		popWidget(promptsUI.upgradeBanner, 0.72)
+		spawnConfettiBurst(screenGui, col, confettiCount or 28)
 
-		task.delay(4.2, function()
+		task.delay(4.0, function()
 			if hudState.upgradeBannerSerial == serial then
 				promptsUI.upgradeBanner.Visible = false
 			end
 		end)
+	end
+
+	local function triggerUpgradeCelebration(stageDef: GameConfig.BahayStageDef)
+		triggerCelebrationBanner(
+			"BAHAY UPGRADED: " .. string.upper(stageDef.name) .. "!",
+			stageDef.perkLabel,
+			stageDef.accentColor,
+			34
+		)
 	end
 
 	local function refreshTrainingLabels(currentRange: number, nextBiomeName: string?, nextBiomeRange: number?)
@@ -6874,12 +7246,107 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 				end
 			end
 
-			-- Celebrate Bahay stage upgrades
+			-- Celebrate Bahay stage upgrades, Dummy/Pen unlocks, Launcher equips & Biome Trails
 			hudState.latestHouseStage = stageDef.stage
 			if hudState.lastKnownHouseStage ~= nil and stageDef.stage > hudState.lastKnownHouseStage then
 				triggerUpgradeCelebration(stageDef)
 			end
 			hudState.lastKnownHouseStage = stageDef.stage
+
+			-- Golden cash pill pulse + floating +Php popup on meaningful gains
+			if hudState.lastKnownBarya ~= nil and state.barya > hudState.lastKnownBarya then
+				local baryaDelta = state.barya - hudState.lastKnownBarya
+				local nowClock = os.clock()
+				local bigTickThreshold = math.max(25, hudState.latestLotPhpPerSec * 1.6)
+				if baryaDelta >= bigTickThreshold and (nowClock - hudState.lastCashPopAt) >= 0.28 then
+					hudState.lastCashPopAt = nowClock
+					playCashPillPulse(screenGui, leftHud.phpPill, leftHud.phpLbl, baryaDelta)
+				elseif baryaDelta >= 5 and (nowClock - hudState.lastCashPopAt) >= 1.25 then
+					hudState.lastCashPopAt = nowClock
+					playCashPillPulse(screenGui, leftHud.phpPill, leftHud.phpLbl, nil)
+				end
+			end
+			hudState.lastKnownBarya = state.barya
+
+			-- Celebrate Dummy stage upgrade
+			if state.dummyStage ~= nil then
+				if hudState.lastKnownDummyStage ~= nil and state.dummyStage > hudState.lastKnownDummyStage then
+					local dDef = if type(CfgAny.getDummyStage) == "function"
+						then CfgAny.getDummyStage(state.dummyStage)
+						else nil
+					local dName = if dDef and dDef.name then string.upper(dDef.name) else ("DUMMY TIER " .. tostring(state.dummyStage))
+					local dPerk = if dDef and dDef.gainPerShot
+						then string.format("%s · +%s RANGE/SHOT!", dName, formatNum(dDef.gainPerShot))
+						else dName
+					triggerCelebrationBanner(
+						"NEW DUMMY UNLOCKED!",
+						dPerk,
+						if dDef and dDef.accentColor then dDef.accentColor else PALETTE.OrangeBadge,
+						28
+					)
+				end
+				hudState.lastKnownDummyStage = state.dummyStage
+			end
+
+			-- Celebrate Pen Slot tier upgrade
+			local penTierUp = state.penSlotTier ~= nil
+				and hudState.lastKnownPenSlotTier ~= nil
+				and state.penSlotTier > hudState.lastKnownPenSlotTier
+			local maxPenUp = state.maxPenSlots ~= nil
+				and hudState.lastKnownMaxPenSlots ~= nil
+				and state.maxPenSlots > hudState.lastKnownMaxPenSlots
+			if penTierUp or maxPenUp then
+				local pDef = if state.penSlotTier and type(CfgAny.getPenSlotTier) == "function"
+					then CfgAny.getPenSlotTier(state.penSlotTier)
+					else nil
+				local slotCount = (if pDef and pDef.slots then pDef.slots else state.maxPenSlots) or hudState.latestMaxPenSlots
+				triggerCelebrationBanner(
+					"YARD PEN EXPANDED!",
+					string.format("NOW HOLDS %d FOLKLORE ON YOUR YARD!", slotCount),
+					C.LeafGreen,
+					28
+				)
+			end
+			if state.penSlotTier ~= nil then
+				hudState.lastKnownPenSlotTier = state.penSlotTier
+			end
+			if state.maxPenSlots ~= nil then
+				hudState.lastKnownMaxPenSlots = state.maxPenSlots
+			end
+
+			-- Celebrate equipping a new Launcher
+			if state.equippedGearId ~= nil and state.equippedGearId ~= "" then
+				if hudState.lastKnownEquippedGearId ~= nil and state.equippedGearId ~= hudState.lastKnownEquippedGearId then
+					local eqGear = if type(CfgAny.getGear) == "function" then CfgAny.getGear(state.equippedGearId) else nil
+					local gName = if eqGear and eqGear.name then string.upper(eqGear.name) else string.upper(state.equippedGearId)
+					local gSub = if eqGear and (eqGear.rangeBonus or 0) > 0
+						then string.format("%s · +%dm RANGE!", gName, eqGear.rangeBonus)
+						else gName
+					local gCol = if eqGear then getRarityColor(eqGear.rarity) else C.SkyBlue
+					triggerCelebrationBanner("NEW LAUNCHER EQUIPPED!", gSub, gCol, 24)
+				end
+				hudState.lastKnownEquippedGearId = state.equippedGearId
+			end
+
+			-- Celebrate completing a Biome Trail in FIESTA INDEX
+			local completedBiomes = computeCompletedBiomes(
+				hudState.latestDiscovered,
+				hudState.latestTrophies,
+				hudState.latestUnlockedTrails
+			)
+			if hudState.lastKnownCompletedBiomes ~= nil then
+				for bid in pairs(completedBiomes) do
+					if not hudState.lastKnownCompletedBiomes[bid] then
+						local bDef = if type(CfgAny.getBiome) == "function" then CfgAny.getBiome(bid) else nil
+						local bName = if bDef and bDef.name then string.upper(bDef.name) else string.upper(bid)
+						local tName = if bDef and bDef.trailName then bDef.trailName else (bName .. " Trail")
+						local bCol = if bDef and (bDef.trailColor or bDef.color) then (bDef.trailColor or bDef.color) else C.SunYellow
+						triggerCelebrationBanner("BIOME TRAIL COMPLETED!", tName .. " UNLOCKED IN FIESTA INDEX!", bCol, 34)
+						break
+					end
+				end
+			end
+			hudState.lastKnownCompletedBiomes = completedBiomes
 
 			if state.unlockedGames then
 				hudState.latestUnlockedGames = state.unlockedGames
@@ -6895,13 +7362,13 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 				refreshGearShop()
 			end
 			if rightDrawer.drawer.Visible then
-				refreshRightDrawer()
+				refreshRightDrawer(false)
 			end
 			if indexUI.modal.Visible then
 				refreshTabbedIndex()
 			end
 			if detailsUI.modal.Visible then
-				refreshDetailsModal()
+				refreshDetailsModal(false)
 			end
 		end,
 
@@ -6920,9 +7387,19 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		end,
 
 		pulsePhpCounter = function(_self: FiestaHUDController)
-			local uiScale = ensureUIScale(leftHud.phpPill)
-			uiScale.Scale = 1.15
-			TweenService:Create(uiScale, TWEENS.Pulse, { Scale = 1 }):Play()
+			playCashPillPulse(screenGui, leftHud.phpPill, leftHud.phpLbl, nil)
+		end,
+
+		pulseCashPill = function(_self: FiestaHUDController, delta: number?)
+			playCashPillPulse(screenGui, leftHud.phpPill, leftHud.phpLbl, delta)
+		end,
+
+		playCelebration = function(_self: FiestaHUDController, title: string, subtitle: string?, accentColor: Color3?)
+			triggerCelebrationBanner(title, subtitle, accentColor, 28)
+		end,
+
+		playConfettiBurst = function(_self: FiestaHUDController, accentColor: Color3?, count: number?)
+			spawnConfettiBurst(screenGui, accentColor, count)
 		end,
 
 		setPlazaPrompt = function(_self: FiestaHUDController, _promptText: string?, quickPlayLabel: string?)
@@ -7423,7 +7900,9 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 		end,
 
 		setDisplayedOpen = function(_self: FiestaHUDController, isOpen: boolean)
-			openModal(rightDrawer.drawer, isOpen, refreshRightDrawer)
+			openModal(rightDrawer.drawer, isOpen, function()
+				refreshRightDrawer(true)
+			end)
 		end,
 		isDisplayedOpen = function(_self: FiestaHUDController): boolean
 			return rightDrawer.drawer.Visible
@@ -7447,7 +7926,9 @@ function FiestaHUD.new(parent: Instance): FiestaHUDController
 			return detailsUI.modal.Visible
 		end,
 		openDetailsModal = function(_self: FiestaHUDController)
-			openModal(detailsUI.modal, true, refreshDetailsModal)
+			openModal(detailsUI.modal, true, function()
+				refreshDetailsModal(true)
+			end)
 		end,
 
 		isAnyModalOpen = function(_self: FiestaHUDController): boolean

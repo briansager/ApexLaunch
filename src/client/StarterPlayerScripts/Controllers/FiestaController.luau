@@ -460,22 +460,37 @@ local function getPalayokArchCF(): CFrame
 	return CFrame.lookAt(center, Vector3.new(geo.PlayerPos.X, center.Y, geo.PlayerPos.Z))
 end
 
-local function updatePalayokVisual(angleRad: number, potVisible: boolean)
+local spawnFloatingTextCue: (worldPos: Vector3, text: string, accentColor: Color3, isPunchy: boolean?) -> ()
+
+local function updatePalayokVisual(angleRad: number, potVisible: boolean, angularVel: number?)
 	local pot = getWorldBoothPart("HampasPalayok", "PalayokPot")
 	local rope = getWorldBoothPart("HampasPalayok", "PalayokRope")
 	local geo = GameConfig.ZoneGeometry.HampasPalayok
 	local archCF = getPalayokArchCF()
 	local pivot = archCF * Vector3.new(0, geo.ArchHeight, 0)
+	local vel = angularVel or 0
+	-- Subtle secondary pendulum physics lag & gentle rope twist as the clay pot swings
+	local swayLag = math.clamp(-vel * 0.065, -0.26, 0.26)
+	local twistYaw = math.sin(angleRad * 2.1) * 0.16 + math.clamp(vel * 0.05, -0.18, 0.18)
+	local pitchSway = math.sin(angleRad * 1.6) * 0.07 + math.abs(vel) * 0.025
 	local offsetRight = math.sin(angleRad) * geo.RopeLength
 	local offsetY = geo.ArchHeight - math.cos(angleRad) * geo.RopeLength
 	local potPos = archCF * Vector3.new(offsetRight, offsetY, 0)
 
+	local potOrientation = (archCF - archCF.Position)
+		* CFrame.Angles(pitchSway, twistYaw, angleRad + swayLag)
+	local potCF = CFrame.new(potPos) * potOrientation
+	local ropeAttachPos = potCF:PointToWorldSpace(Vector3.new(0, 1.05, 0))
+
 	if rope then
-		rope.CFrame = CFrame.lookAt((pivot + potPos) * 0.5, potPos) * CFrame.Angles(math.pi / 2, 0, 0)
+		local ropeVec = ropeAttachPos - pivot
+		local ropeDist = math.max(0.5, ropeVec.Magnitude)
+		rope.Size = Vector3.new(rope.Size.X, ropeDist, rope.Size.Z)
+		rope.CFrame = CFrame.lookAt((pivot + ropeAttachPos) * 0.5, ropeAttachPos) * CFrame.Angles(math.pi / 2, 0, 0)
 		rope.Transparency = if potVisible then 0 else 1
 	end
 	if pot then
-		pot.CFrame = CFrame.new(potPos)
+		pot.CFrame = potCF
 		pot.Transparency = if potVisible then 0 else 1
 	end
 end
@@ -529,8 +544,29 @@ local function buildFirstPersonBatViewmodel(parent: Instance, reachMult: number?
 		Enum.PartType.Cylinder,
 		Vector3.new(1.15, 0.24 * widthScale, 0.24 * widthScale),
 		CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, math.pi * 0.5),
-		Color3.fromRGB(78, 46, 26),
+		Color3.fromRGB(72, 42, 24),
 		Enum.Material.Fabric
+	)
+	-- Wrapped leather grip tape rings & brass ferrules for crisp first-person tactile detail
+	for i = 1, 5 do
+		local wrapY = -0.42 + (i - 1) * 0.21
+		local wrapColor = if i % 2 == 0 then Color3.fromRGB(118, 70, 38) else Color3.fromRGB(56, 32, 18)
+		addBatPart(
+			"GripWrap_" .. tostring(i),
+			Enum.PartType.Cylinder,
+			Vector3.new(0.09, 0.265 * widthScale, 0.265 * widthScale),
+			CFrame.new(0, wrapY, 0) * CFrame.Angles(math.rad(6), 0, math.pi * 0.5),
+			wrapColor,
+			Enum.Material.Fabric
+		)
+	end
+	addBatPart(
+		"PommelCollar",
+		Enum.PartType.Cylinder,
+		Vector3.new(0.08, 0.275 * widthScale, 0.275 * widthScale),
+		CFrame.new(0, -0.54, 0) * CFrame.Angles(0, 0, math.pi * 0.5),
+		Color3.fromRGB(224, 178, 66),
+		Enum.Material.Metal
 	)
 	addBatPart(
 		"PommelKnob",
@@ -539,6 +575,14 @@ local function buildFirstPersonBatViewmodel(parent: Instance, reachMult: number?
 		CFrame.new(0, -0.62, 0),
 		GameConfig.Colors.WarmWood,
 		Enum.Material.Wood
+	)
+	addBatPart(
+		"GripTopCollar",
+		Enum.PartType.Cylinder,
+		Vector3.new(0.09, 0.28 * widthScale, 0.28 * widthScale),
+		CFrame.new(0, 0.54, 0) * CFrame.Angles(0, 0, math.pi * 0.5),
+		Color3.fromRGB(224, 178, 66),
+		Enum.Material.Metal
 	)
 	local neckLen = 0.95 * lenScale
 	local neckCenterY = 0.50 + neckLen * 0.5
@@ -552,7 +596,7 @@ local function buildFirstPersonBatViewmodel(parent: Instance, reachMult: number?
 	)
 	local barrelLen = 2.05 * lenScale
 	local barrelCenterY = neckCenterY + neckLen * 0.5 + barrelLen * 0.44
-	addBatPart(
+	local barrel = addBatPart(
 		"BatBarrel",
 		Enum.PartType.Cylinder,
 		Vector3.new(barrelLen, 0.44 * widthScale, 0.44 * widthScale),
@@ -560,6 +604,25 @@ local function buildFirstPersonBatViewmodel(parent: Instance, reachMult: number?
 		GameConfig.Colors.WarmWood,
 		Enum.Material.Wood
 	)
+	-- Handcrafted wood-grain slats along the barrel
+	local grainOffsets = {
+		{ ang = 0, color = Color3.fromRGB(132, 82, 42) },
+		{ ang = math.pi * 0.5, color = Color3.fromRGB(156, 102, 54) },
+		{ ang = math.pi, color = Color3.fromRGB(122, 74, 36) },
+		{ ang = math.pi * 1.5, color = Color3.fromRGB(148, 94, 48) },
+	}
+	for idx, g in ipairs(grainOffsets) do
+		local gx = math.cos(g.ang) * (0.215 * widthScale)
+		local gz = math.sin(g.ang) * (0.215 * widthScale)
+		addBatPart(
+			"WoodGrain_" .. tostring(idx),
+			Enum.PartType.Block,
+			Vector3.new(0.035 * widthScale, barrelLen * 0.86, 0.055 * widthScale),
+			CFrame.new(gx, barrelCenterY, gz) * CFrame.Angles(0, -g.ang, 0),
+			g.color,
+			Enum.Material.WoodPlanks
+		)
+	end
 	local tipY = barrelCenterY + barrelLen * 0.49
 	addBatPart(
 		"BatTip",
@@ -586,9 +649,84 @@ local function buildFirstPersonBatViewmodel(parent: Instance, reachMult: number?
 		Enum.Material.SmoothPlastic
 	)
 
+	-- Attached swing smear ribbon trail along barrel-to-tip (toggled during whip swing)
+	local smearAtt0 = Instance.new("Attachment")
+	smearAtt0.Name = "SmearBase"
+	smearAtt0.Position = Vector3.new(-barrelLen * 0.18, 0, 0)
+	smearAtt0.Parent = barrel
+	local smearAtt1 = Instance.new("Attachment")
+	smearAtt1.Name = "SmearTip"
+	smearAtt1.Position = Vector3.new(barrelLen * 0.54, 0, 0)
+	smearAtt1.Parent = barrel
+	local smearTrail = Instance.new("Trail")
+	smearTrail.Name = "BatSmearTrail"
+	smearTrail.Attachment0 = smearAtt0
+	smearTrail.Attachment1 = smearAtt1
+	smearTrail.Lifetime = 0.16
+	smearTrail.LightEmission = 0.9
+	smearTrail.FaceCamera = true
+	smearTrail.WidthScale = NumberSequence.new(1.0, 0.1)
+	smearTrail.Color = ColorSequence.new(GameConfig.Colors.SunYellow, GameConfig.Colors.Cream)
+	smearTrail.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.12),
+		NumberSequenceKeypoint.new(0.55, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smearTrail.Enabled = false
+	smearTrail.Parent = barrel
+
 	model.PrimaryPart = grip
 	model.Parent = parent
 	return model
+end
+
+local function spawnBatSwingSmearArc(fpCF: CFrame, reachMult: number?)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local rScale = math.clamp(reachMult or 1.0, 1.0, 1.8)
+	local smearHolder = Instance.new("Folder")
+	smearHolder.Name = "BatSwingSmearArc"
+	smearHolder.Parent = parentContainer
+	Debris:AddItem(smearHolder, 0.28)
+
+	local segCount = 6
+	local segs: { Part } = {}
+	for i = 1, segCount do
+		local t = (i - 1) / (segCount - 1)
+		local seg = Instance.new("Part")
+		seg.Name = "SmearSeg_" .. tostring(i)
+		seg.Size = Vector3.new(0.72 * rScale, 0.14 + math.sin(t * math.pi) * 0.22, 0.12)
+		seg.Color = if i % 2 == 0 then GameConfig.Colors.SunYellow else GameConfig.Colors.Cream
+		seg.Material = Enum.Material.Neon
+		seg.Transparency = 0.22 + math.abs(t - 0.5) * 0.42
+		seg.Anchored = true
+		seg.CanCollide = false
+		seg.CanTouch = false
+		seg.CanQuery = false
+		seg.CastShadow = false
+		local arcX = 1.65 - t * 3.25
+		local arcY = -0.32 - math.sin(t * math.pi) * 0.28
+		local arcZ = -2.55 - math.sin(t * math.pi) * 0.55
+		local yaw = math.rad(-26 + t * 52)
+		seg.CFrame = fpCF * CFrame.new(arcX, arcY, arcZ) * CFrame.Angles(math.rad(10), yaw, math.rad(-14 + t * 28))
+		seg.Parent = smearHolder
+		segs[i] = seg
+	end
+
+	task.spawn(function()
+		local elapsed = 0
+		local dur = 0.20
+		while elapsed < dur and smearHolder.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			elapsed += dt
+			local alpha = math.clamp(elapsed / dur, 0, 1)
+			for idx, seg in ipairs(segs) do
+				if seg.Parent then
+					local baseT = 0.22 + math.abs(((idx - 1) / (segCount - 1)) - 0.5) * 0.42
+					seg.Transparency = math.clamp(baseT + alpha * (1 - baseT), 0, 1)
+				end
+			end
+		end
+	end)
 end
 
 local function spawnPalayokShatterVFX(potPos: Vector3, reachMult: number?)
@@ -600,6 +738,34 @@ local function spawnPalayokShatterVFX(potPos: Vector3, reachMult: number?)
 		Color3.fromRGB(214, 118, 62),
 		Color3.fromRGB(145, 66, 30),
 	}
+	-- Clay dust cloud burst right at the shattered pot
+	local dustAnchor = Instance.new("Part")
+	dustAnchor.Name = "PalayokClayDust"
+	dustAnchor.Size = Vector3.new(0.4, 0.4, 0.4)
+	dustAnchor.Transparency = 1
+	dustAnchor.Anchored = true
+	dustAnchor.CanCollide = false
+	dustAnchor.CanTouch = false
+	dustAnchor.CanQuery = false
+	dustAnchor.CFrame = CFrame.new(potPos)
+	dustAnchor.Parent = parentContainer
+	local clayEmitter = Instance.new("ParticleEmitter")
+	clayEmitter.Rate = 0
+	clayEmitter.Lifetime = NumberRange.new(0.28, 0.58)
+	clayEmitter.Speed = NumberRange.new(9, 20)
+	clayEmitter.SpreadAngle = Vector2.new(180, 180)
+	clayEmitter.Drag = 3.5
+	clayEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0.5, 1.35),
+		NumberSequenceKeypoint.new(1, 0.1),
+	})
+	clayEmitter.Color = ColorSequence.new(Color3.fromRGB(212, 124, 68), Color3.fromRGB(148, 86, 48))
+	clayEmitter.Transparency = NumberSequence.new(0.18, 1)
+	clayEmitter.Parent = dustAnchor
+	clayEmitter:Emit(18)
+	Debris:AddItem(dustAnchor, 0.75)
+
 	-- Flying 3D terracotta shards
 	for i = 1, 16 do
 		local shard = Instance.new("Part")
@@ -621,6 +787,51 @@ local function spawnPalayokShatterVFX(potPos: Vector3, reachMult: number?)
 		shard.AssemblyAngularVelocity = Vector3.new(12 + (i % 5) * 3, -14 + (i % 3) * 7, 11)
 		shard.Parent = parentContainer
 		Debris:AddItem(shard, 1.35)
+	end
+
+	-- Spinning gold barya coin shower pouring out of the broken Palayok
+	for i = 1, 12 do
+		local coin = Instance.new("Part")
+		coin.Name = "PalayokGoldCoin"
+		coin.Shape = Enum.PartType.Cylinder
+		coin.Size = Vector3.new(0.14, 0.62, 0.62)
+		coin.Color = GameConfig.Colors.SunYellow
+		coin.Material = Enum.Material.Metal
+		coin.CanCollide = false
+		coin.Anchored = false
+		local angle = (i / 12) * math.pi * 2 + 0.25
+		local spd = (10 + (i % 4) * 3.8) * spreadScale
+		coin.CFrame = CFrame.new(potPos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(i * 0.6, angle, math.pi * 0.5)
+		coin.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * spd, 15 + (i % 3) * 4.5, math.sin(angle) * spd)
+		coin.AssemblyAngularVelocity = Vector3.new(18, 22, -16)
+		coin.Parent = parentContainer
+		Debris:AddItem(coin, 1.55)
+	end
+
+	-- Colorful wrapped fiesta candies tumbling out with the coins
+	local candyColors = {
+		GameConfig.Colors.FiestaRed,
+		GameConfig.Colors.SkyBlue,
+		GameConfig.Colors.LeafGreen,
+		Color3.fromRGB(255, 118, 198),
+		Color3.fromRGB(255, 158, 42),
+	}
+	for i = 1, 10 do
+		local candy = Instance.new("Part")
+		candy.Name = "PalayokCandy"
+		candy.Shape = if i % 2 == 0 then Enum.PartType.Ball else Enum.PartType.Block
+		candy.Size = if i % 2 == 0 then Vector3.new(0.46, 0.46, 0.46) else Vector3.new(0.64, 0.34, 0.34)
+		candy.Color = candyColors[((i - 1) % #candyColors) + 1]
+		candy.Material = Enum.Material.SmoothPlastic
+		candy.CanCollide = false
+		candy.Anchored = false
+		local angle = (i / 10) * math.pi * 2 + 0.45
+		local spd = (11 + (i % 3) * 4.2) * spreadScale
+		candy.CFrame = CFrame.new(potPos + Vector3.new(0, -0.1, 0)) * CFrame.Angles(i * 0.5, angle, i * 0.9)
+		candy.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * spd, 11 + (i % 4) * 3.5, math.sin(angle) * spd)
+		candy.AssemblyAngularVelocity = Vector3.new(14, -18, 12)
+		candy.Parent = parentContainer
+		Debris:AddItem(candy, 1.50)
 	end
 
 	-- Bright fiesta confetti burst
@@ -658,6 +869,35 @@ local function spawnRangeTurfPuffVFX(impactPos: Vector3)
 		Color3.fromRGB(112, 82, 48),
 	}
 	local groundPos = Vector3.new(impactPos.X, math.max(GameConfig.OpenRange.BaseY + 0.15, impactPos.Y), impactPos.Z)
+	-- Crisp turf dust puff emitter burst
+	local puffAnchor = Instance.new("Part")
+	puffAnchor.Name = "RangeTurfDustAnchor"
+	puffAnchor.Size = Vector3.new(0.3, 0.3, 0.3)
+	puffAnchor.Transparency = 1
+	puffAnchor.Anchored = true
+	puffAnchor.CanCollide = false
+	puffAnchor.CanTouch = false
+	puffAnchor.CanQuery = false
+	puffAnchor.CFrame = CFrame.new(groundPos + Vector3.new(0, 0.25, 0))
+	puffAnchor.Parent = parentContainer
+	local dustEmitter = Instance.new("ParticleEmitter")
+	dustEmitter.Rate = 0
+	dustEmitter.Lifetime = NumberRange.new(0.24, 0.52)
+	dustEmitter.Speed = NumberRange.new(5, 13)
+	dustEmitter.SpreadAngle = Vector2.new(70, 70)
+	dustEmitter.EmissionDirection = Enum.NormalId.Top
+	dustEmitter.Drag = 4.2
+	dustEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(0.45, 1.15),
+		NumberSequenceKeypoint.new(1, 0.1),
+	})
+	dustEmitter.Color = ColorSequence.new(Color3.fromRGB(186, 152, 106), Color3.fromRGB(118, 154, 78))
+	dustEmitter.Transparency = NumberSequence.new(0.15, 1)
+	dustEmitter.Parent = puffAnchor
+	dustEmitter:Emit(16)
+	Debris:AddItem(puffAnchor, 0.65)
+
 	for i = 1, 10 do
 		local clod = Instance.new("Part")
 		clod.Name = "RangeTurfPuff"
@@ -676,8 +916,441 @@ local function spawnRangeTurfPuffVFX(impactPos: Vector3)
 		clod.Parent = parentContainer
 		Debris:AddItem(clod, 0.72)
 	end
-	spawnAirRing(groundPos + Vector3.new(0, 0.12, 0), Color3.fromRGB(178, 146, 104), 0.8, 4.4, 0.30)
+	spawnAirRing(groundPos + Vector3.new(0, 0.12, 0), Color3.fromRGB(178, 146, 104), 0.8, 4.8, 0.30)
 	spawnFloatingTextCue(groundPos + Vector3.new(0, 0.6, 0), "MISS!", GameConfig.Colors.FiestaRed, false)
+end
+
+local function spawnRangeTargetHitReaction(impactPos: Vector3, targetInst: Instance?, accentColor: Color3)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local groundPos = Vector3.new(impactPos.X, GameConfig.OpenRange.BaseY + 0.2, impactPos.Z)
+
+	-- Double radial impact shockwave rings (ground + target elevation)
+	spawnAirRing(groundPos, accentColor, 1.4, 11.5, 0.34)
+	spawnAirRing(impactPos, GameConfig.Colors.White, 1.0, 7.6, 0.26)
+
+	-- Crisp radial spark burst on hit
+	local sparkAnchor = Instance.new("Part")
+	sparkAnchor.Name = "RangeHitSparkBurst"
+	sparkAnchor.Size = Vector3.new(0.3, 0.3, 0.3)
+	sparkAnchor.Transparency = 1
+	sparkAnchor.Anchored = true
+	sparkAnchor.CanCollide = false
+	sparkAnchor.CanTouch = false
+	sparkAnchor.CanQuery = false
+	sparkAnchor.CFrame = CFrame.new(impactPos)
+	sparkAnchor.Parent = parentContainer
+	local sparkEmitter = Instance.new("ParticleEmitter")
+	sparkEmitter.Rate = 0
+	sparkEmitter.Lifetime = NumberRange.new(0.20, 0.44)
+	sparkEmitter.Speed = NumberRange.new(14, 30)
+	sparkEmitter.SpreadAngle = Vector2.new(180, 180)
+	sparkEmitter.LightEmission = 1
+	sparkEmitter.Drag = 3.0
+	sparkEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.42),
+		NumberSequenceKeypoint.new(0.6, 0.22),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparkEmitter.Color = ColorSequence.new(GameConfig.Colors.White, accentColor)
+	sparkEmitter.Transparency = NumberSequence.new(0, 1)
+	sparkEmitter.Parent = sparkAnchor
+	sparkEmitter:Emit(22)
+	Debris:AddItem(sparkAnchor, 0.60)
+
+	spawnBurst(impactPos, 8, { accentColor, GameConfig.Colors.SunYellow, GameConfig.Colors.White }, 18, 0.55, 0.58)
+
+	-- Non-destructive target hit flash + spring knockback jolt before Palayok climax drops in
+	if targetInst and targetInst.Parent then
+		local hl = Instance.new("Highlight")
+		hl.Name = "RangeHitFlash"
+		hl.Adornee = targetInst
+		hl.FillColor = accentColor
+		hl.OutlineColor = GameConfig.Colors.White
+		hl.FillTransparency = 0.22
+		hl.OutlineTransparency = 0.05
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Parent = targetInst
+		Debris:AddItem(hl, 0.28)
+
+		if targetInst:IsA("Model") and not targetInst:GetAttribute("_HitJolting") then
+			targetInst:SetAttribute("_HitJolting", true)
+			local origPivot = targetInst:GetPivot()
+			task.spawn(function()
+				local elapsed = 0
+				local dur = 0.24
+				while elapsed < dur and targetInst.Parent do
+					local dt = RunService.RenderStepped:Wait()
+					elapsed += dt
+					local t = math.clamp(elapsed / dur, 0, 1)
+					local punch = math.sin(t * math.pi) * (1 - t * 0.35)
+					targetInst:PivotTo(
+						origPivot
+							* CFrame.new(0, punch * 0.45, -punch * 1.15)
+							* CFrame.Angles(math.rad(-14 * punch), 0, math.rad(7 * punch))
+					)
+				end
+				if targetInst.Parent then
+					targetInst:PivotTo(origPivot)
+					targetInst:SetAttribute("_HitJolting", nil)
+				end
+			end)
+		elseif targetInst:IsA("BasePart") and targetInst.Anchored and not targetInst:GetAttribute("_HitJolting") then
+			targetInst:SetAttribute("_HitJolting", true)
+			local origCF = targetInst.CFrame
+			task.spawn(function()
+				local elapsed = 0
+				local dur = 0.24
+				while elapsed < dur and targetInst.Parent do
+					local dt = RunService.RenderStepped:Wait()
+					elapsed += dt
+					local t = math.clamp(elapsed / dur, 0, 1)
+					local punch = math.sin(t * math.pi) * (1 - t * 0.35)
+					targetInst.CFrame = origCF
+						* CFrame.new(0, punch * 0.45, -punch * 1.15)
+						* CFrame.Angles(math.rad(-14 * punch), 0, math.rad(7 * punch))
+				end
+				if targetInst.Parent then
+					targetInst.CFrame = origCF
+					targetInst:SetAttribute("_HitJolting", nil)
+				end
+			end)
+		end
+	end
+end
+
+local function spawnRangeCometProjectile(
+	startPos: Vector3,
+	endPos: Vector3,
+	accentColor: Color3,
+	isGold: boolean,
+	durationOverride: number?,
+	onArrive: (() -> ())?
+)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local primaryColor = if isGold then GameConfig.Colors.SunYellow else accentColor
+
+	local projModel = Instance.new("Model")
+	projModel.Name = "RangeCometTsinelas"
+
+	local sole = Instance.new("Part")
+	sole.Name = "TsinelasSole"
+	sole.Size = Vector3.new(2.75, 0.44, 1.32)
+	sole.Color = primaryColor
+	sole.Material = Enum.Material.Neon
+	sole.Anchored = true
+	sole.CanCollide = false
+	sole.CanTouch = false
+	sole.CanQuery = false
+	sole.CFrame = CFrame.new(startPos)
+	sole.Parent = projModel
+	projModel.PrimaryPart = sole
+
+	-- Crisp V-strap & energy core halo so the spinning tsinelas silhouette pops mid-air
+	local strapL = Instance.new("Part")
+	strapL.Name = "StrapL"
+	strapL.Size = Vector3.new(1.35, 0.22, 0.22)
+	strapL.Color = GameConfig.Colors.White
+	strapL.Material = Enum.Material.Neon
+	strapL.Anchored = true
+	strapL.CanCollide = false
+	strapL.CanTouch = false
+	strapL.CanQuery = false
+	strapL.Parent = projModel
+
+	local strapR = Instance.new("Part")
+	strapR.Name = "StrapR"
+	strapR.Size = Vector3.new(1.35, 0.22, 0.22)
+	strapR.Color = GameConfig.Colors.White
+	strapR.Material = Enum.Material.Neon
+	strapR.Anchored = true
+	strapR.CanCollide = false
+	strapR.CanTouch = false
+	strapR.CanQuery = false
+	strapR.Parent = projModel
+
+	local coreHalo = Instance.new("Part")
+	coreHalo.Name = "CometCoreHalo"
+	coreHalo.Shape = Enum.PartType.Ball
+	coreHalo.Size = Vector3.new(1.55, 1.55, 1.55)
+	coreHalo.Color = primaryColor
+	coreHalo.Material = Enum.Material.Neon
+	coreHalo.Transparency = 0.55
+	coreHalo.Anchored = true
+	coreHalo.CanCollide = false
+	coreHalo.CanTouch = false
+	coreHalo.CanQuery = false
+	coreHalo.Parent = projModel
+
+	local light = Instance.new("PointLight")
+	light.Color = primaryColor
+	light.Brightness = 2.0
+	light.Range = 14
+	light.Parent = sole
+
+	-- Dual crossed glowing ribbon trails (outer accent + white-hot comet core)
+	local attA = Instance.new("Attachment")
+	attA.Position = Vector3.new(0, 0.55, -0.65)
+	attA.Parent = sole
+	local attB = Instance.new("Attachment")
+	attB.Position = Vector3.new(0, -0.55, 0.65)
+	attB.Parent = sole
+	local ribbonOuter = Instance.new("Trail")
+	ribbonOuter.Attachment0 = attA
+	ribbonOuter.Attachment1 = attB
+	ribbonOuter.Lifetime = 0.44
+	ribbonOuter.LightEmission = 1
+	ribbonOuter.WidthScale = NumberSequence.new(1.25, 0.04)
+	ribbonOuter.Color = ColorSequence.new(primaryColor, GameConfig.Colors.White)
+	ribbonOuter.Transparency = NumberSequence.new(0.05, 1)
+	ribbonOuter.Parent = sole
+
+	local attC = Instance.new("Attachment")
+	attC.Position = Vector3.new(0.45, 0, 0)
+	attC.Parent = sole
+	local attD = Instance.new("Attachment")
+	attD.Position = Vector3.new(-0.45, 0, 0)
+	attD.Parent = sole
+	local ribbonCore = Instance.new("Trail")
+	ribbonCore.Attachment0 = attC
+	ribbonCore.Attachment1 = attD
+	ribbonCore.Lifetime = 0.28
+	ribbonCore.LightEmission = 1
+	ribbonCore.WidthScale = NumberSequence.new(0.75, 0.02)
+	ribbonCore.Color = ColorSequence.new(GameConfig.Colors.White, primaryColor)
+	ribbonCore.Transparency = NumberSequence.new(0.0, 1)
+	ribbonCore.Parent = sole
+
+	-- Lightweight comet sparkle wake (Rate <= 25)
+	local cometSparks = Instance.new("ParticleEmitter")
+	cometSparks.Rate = 22
+	cometSparks.Lifetime = NumberRange.new(0.14, 0.28)
+	cometSparks.Speed = NumberRange.new(2, 6)
+	cometSparks.SpreadAngle = Vector2.new(45, 45)
+	cometSparks.LightEmission = 1
+	cometSparks.Size = NumberSequence.new(0.32, 0)
+	cometSparks.Color = ColorSequence.new(GameConfig.Colors.White, primaryColor)
+	cometSparks.Transparency = NumberSequence.new(0.1, 1)
+	cometSparks.Parent = sole
+
+	projModel.Parent = parentContainer
+
+	local flightDist = (endPos - startPos).Magnitude
+	local duration = durationOverride or math.clamp(flightDist / 170, 0.14, 0.42)
+	local arcHeight = math.clamp(flightDist * 0.09, 1.8, 10.5)
+	Debris:AddItem(projModel, duration + 0.55)
+
+	task.spawn(function()
+		local elapsed = 0
+		while elapsed < duration and sole.Parent do
+			local dt = RunService.RenderStepped:Wait()
+			elapsed += dt
+			local t = math.clamp(elapsed / duration, 0, 1)
+			local arcY = math.sin(t * math.pi) * arcHeight
+			local posNow = startPos:Lerp(endPos, t) + Vector3.new(0, arcY, 0)
+			local spinCF = CFrame.new(posNow) * CFrame.Angles(math.rad(14), elapsed * 22, math.sin(elapsed * 12) * 0.28)
+			sole.CFrame = spinCF
+			strapL.CFrame = spinCF * CFrame.new(0.18, 0.30, -0.26) * CFrame.Angles(0, math.rad(24), math.rad(14))
+			strapR.CFrame = spinCF * CFrame.new(0.18, 0.30, 0.26) * CFrame.Angles(0, math.rad(-24), math.rad(14))
+			coreHalo.CFrame = CFrame.new(posNow)
+		end
+		if sole.Parent then
+			cometSparks.Enabled = false
+			sole.Transparency = 1
+			strapL.Transparency = 1
+			strapR.Transparency = 1
+			coreHalo.Transparency = 1
+			light.Enabled = false
+		end
+		if onArrive then
+			onArrive()
+		end
+	end)
+end
+
+local function createLuksongWindTrail(parent: Instance, origin: Vector3): Part
+	local carrier = Instance.new("Part")
+	carrier.Name = "LuksongWindTrailCarrier"
+	carrier.Size = Vector3.new(0.4, 0.4, 0.4)
+	carrier.Transparency = 1
+	carrier.Anchored = true
+	carrier.CanCollide = false
+	carrier.CanTouch = false
+	carrier.CanQuery = false
+	carrier.CFrame = CFrame.new(origin)
+
+	local attTop = Instance.new("Attachment")
+	attTop.Position = Vector3.new(0, 1.35, 0)
+	attTop.Parent = carrier
+	local attBot = Instance.new("Attachment")
+	attBot.Position = Vector3.new(0, -1.35, 0)
+	attBot.Parent = carrier
+	local windRibbon = Instance.new("Trail")
+	windRibbon.Attachment0 = attTop
+	windRibbon.Attachment1 = attBot
+	windRibbon.Lifetime = 0.32
+	windRibbon.LightEmission = 0.85
+	windRibbon.WidthScale = NumberSequence.new(1.0, 0.06)
+	windRibbon.Color = ColorSequence.new(GameConfig.Colors.Cream, GameConfig.Colors.SunYellow)
+	windRibbon.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.18),
+		NumberSequenceKeypoint.new(0.6, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	windRibbon.Parent = carrier
+
+	local wispEmitter = Instance.new("ParticleEmitter")
+	wispEmitter.Rate = 20
+	wispEmitter.Lifetime = NumberRange.new(0.16, 0.32)
+	wispEmitter.Speed = NumberRange.new(3, 8)
+	wispEmitter.SpreadAngle = Vector2.new(35, 35)
+	wispEmitter.LightEmission = 0.75
+	wispEmitter.Size = NumberSequence.new(0.36, 0)
+	wispEmitter.Color = ColorSequence.new(GameConfig.Colors.White, GameConfig.Colors.SunYellow)
+	wispEmitter.Transparency = NumberSequence.new(0.2, 1)
+	wispEmitter.Parent = carrier
+
+	carrier.Parent = parent
+	return carrier
+end
+
+local function spawnLuksongLandingDust(landPos: Vector3)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	spawnAirRing(landPos, GameConfig.Colors.SunYellow, 1.6, 9.5, 0.32)
+	spawnAirRing(landPos + Vector3.new(0, 0.12, 0), GameConfig.Colors.Cream, 1.0, 6.2, 0.24)
+
+	local dustAnchor = Instance.new("Part")
+	dustAnchor.Name = "LuksongGoldenLandingDust"
+	dustAnchor.Size = Vector3.new(0.3, 0.3, 0.3)
+	dustAnchor.Transparency = 1
+	dustAnchor.Anchored = true
+	dustAnchor.CanCollide = false
+	dustAnchor.CanTouch = false
+	dustAnchor.CanQuery = false
+	dustAnchor.CFrame = CFrame.new(landPos)
+	dustAnchor.Parent = parentContainer
+
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 0
+	emitter.Lifetime = NumberRange.new(0.26, 0.54)
+	emitter.Speed = NumberRange.new(7, 16)
+	emitter.SpreadAngle = Vector2.new(78, 78)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Drag = 3.8
+	emitter.LightEmission = 0.45
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.45),
+		NumberSequenceKeypoint.new(0.45, 1.10),
+		NumberSequenceKeypoint.new(1, 0.08),
+	})
+	emitter.Color = ColorSequence.new(GameConfig.Colors.SunYellow, Color3.fromRGB(235, 198, 122))
+	emitter.Transparency = NumberSequence.new(0.15, 1)
+	emitter.Parent = dustAnchor
+	emitter:Emit(18)
+	Debris:AddItem(dustAnchor, 0.68)
+
+	spawnBurst(landPos + Vector3.new(0, 0.2, 0), 8, { GameConfig.Colors.SunYellow, GameConfig.Colors.Cream }, 12, 0.42, 0.52)
+end
+
+local function spawnPaloClimbFrictionVFX(origin: Vector3, isSlide: boolean)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local sparkCount = if isSlide then 3 else 5
+	spawnBurst(
+		origin,
+		sparkCount,
+		{ GameConfig.Colors.SunYellow, Color3.fromRGB(255, 148, 36), GameConfig.Colors.White },
+		if isSlide then 7 else 11,
+		if isSlide then 0.32 else 0.46,
+		0.45
+	)
+
+	-- Sweat / bamboo-grease glossy droplets flicking outward
+	local dropCount = if isSlide then 3 else 5
+	for i = 1, dropCount do
+		local drop = Instance.new("Part")
+		drop.Name = "PaloSweatDrop"
+		drop.Shape = Enum.PartType.Ball
+		local sz = if isSlide then 0.22 else (0.26 + (i % 2) * 0.10)
+		drop.Size = Vector3.new(sz, sz, sz)
+		drop.Color = if i % 2 == 0 then Color3.fromRGB(165, 232, 255) else Color3.fromRGB(238, 248, 255)
+		drop.Material = Enum.Material.Glass
+		drop.Transparency = 0.22
+		drop.Anchored = false
+		drop.CanCollide = false
+		drop.CanTouch = false
+		drop.CanQuery = false
+		local angle = (i / dropCount) * math.pi * 2 + (os.clock() % 1) * 3.1
+		local spd = if isSlide then 5.5 else (8.5 + (i % 3) * 2.2)
+		drop.CFrame = CFrame.new(origin + Vector3.new(math.cos(angle) * 0.45, 0.1, math.sin(angle) * 0.45))
+		drop.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * spd, if isSlide then 3.5 else 7.5, math.sin(angle) * spd)
+		drop.Parent = parentContainer
+		Debris:AddItem(drop, 0.55)
+	end
+end
+
+local function spawnPaloSummitConfetti(summitPos: Vector3)
+	local parentContainer: Instance = activeVfxFolder or Workspace
+	local palette = {
+		GameConfig.Colors.FiestaRed,
+		GameConfig.Colors.SunYellow,
+		GameConfig.Colors.SkyBlue,
+		GameConfig.Colors.LeafGreen,
+		GameConfig.Rarities.Mythic.color,
+		GameConfig.Colors.White,
+	}
+
+	-- Fluttering 3D fiesta confetti shower around the summit prize hoop
+	for i = 1, 24 do
+		local piece = Instance.new("Part")
+		piece.Name = "PaloSummitConfetti"
+		piece.Size = Vector3.new(0.55, 0.08, 0.34)
+		piece.Color = palette[((i - 1) % #palette) + 1]
+		piece.Material = if i % 2 == 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		piece.Anchored = false
+		piece.CanCollide = false
+		piece.CanTouch = false
+		piece.CanQuery = false
+		local angle = (i / 24) * math.pi * 2
+		local spd = 12 + (i % 5) * 4.5
+		piece.CFrame = CFrame.new(summitPos) * CFrame.Angles(i * 0.6, angle, i * 0.4)
+		piece.AssemblyLinearVelocity = Vector3.new(math.cos(angle) * spd, 16 + (i % 4) * 5.5, math.sin(angle) * spd)
+		piece.AssemblyAngularVelocity = Vector3.new(18, -14, 16)
+		piece.Parent = parentContainer
+		Debris:AddItem(piece, 1.85)
+	end
+
+	-- Lightweight celebratory fountain emitter (Rate <= 25)
+	local fountainAnchor = Instance.new("Part")
+	fountainAnchor.Name = "PaloSummitFountain"
+	fountainAnchor.Size = Vector3.new(0.4, 0.4, 0.4)
+	fountainAnchor.Transparency = 1
+	fountainAnchor.Anchored = true
+	fountainAnchor.CanCollide = false
+	fountainAnchor.CanTouch = false
+	fountainAnchor.CanQuery = false
+	fountainAnchor.CFrame = CFrame.new(summitPos)
+	fountainAnchor.Parent = parentContainer
+
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 24
+	emitter.Lifetime = NumberRange.new(0.45, 0.90)
+	emitter.Speed = NumberRange.new(12, 24)
+	emitter.SpreadAngle = Vector2.new(85, 85)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.LightEmission = 0.8
+	emitter.Size = NumberSequence.new(0.42, 0.10)
+	emitter.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, GameConfig.Colors.SunYellow),
+		ColorSequenceKeypoint.new(0.5, GameConfig.Colors.FiestaRed),
+		ColorSequenceKeypoint.new(1, GameConfig.Colors.SkyBlue),
+	})
+	emitter.Transparency = NumberSequence.new(0, 1)
+	emitter.Parent = fountainAnchor
+	task.delay(1.15, function()
+		if emitter.Parent then
+			emitter.Enabled = false
+		end
+	end)
+	Debris:AddItem(fountainAnchor, 2.15)
 end
 
 local function makeZeroResolvedPose(): ResolvedPose
@@ -769,7 +1442,7 @@ local function buildPitcherThrowPose(isWindup: boolean, progress01: number): Ful
 	end
 end
 
-local function spawnFloatingTextCue(worldPos: Vector3, text: string, accentColor: Color3, isPunchy: boolean?)
+spawnFloatingTextCue = function(worldPos: Vector3, text: string, accentColor: Color3, isPunchy: boolean?)
 	local anchor = Instance.new("Part")
 	anchor.Name = "FloatingTextCue"
 	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
@@ -1382,21 +2055,47 @@ local function spawnProjectileStreak(startPos: Vector3, endPos: Vector3, color: 
 	bolt.Parent = parentContainer
 
 	local att0 = Instance.new("Attachment")
-	att0.Position = Vector3.new(0, 0.45, 0)
+	att0.Position = Vector3.new(0, 0.52, 0)
 	att0.Parent = bolt
 	local att1 = Instance.new("Attachment")
-	att1.Position = Vector3.new(0, -0.45, 0)
+	att1.Position = Vector3.new(0, -0.52, 0)
 	att1.Parent = bolt
-
 	local trail = Instance.new("Trail")
 	trail.Attachment0 = att0
 	trail.Attachment1 = att1
-	trail.Lifetime = 0.36
+	trail.Lifetime = 0.40
 	trail.LightEmission = 1
-	trail.WidthScale = NumberSequence.new(1.2, 0.05)
+	trail.WidthScale = NumberSequence.new(1.3, 0.05)
 	trail.Color = ColorSequence.new(color, GameConfig.Colors.White)
 	trail.Transparency = NumberSequence.new(0, 1)
 	trail.Parent = bolt
+
+	local att2 = Instance.new("Attachment")
+	att2.Position = Vector3.new(0.48, 0, 0)
+	att2.Parent = bolt
+	local att3 = Instance.new("Attachment")
+	att3.Position = Vector3.new(-0.48, 0, 0)
+	att3.Parent = bolt
+	local crossTrail = Instance.new("Trail")
+	crossTrail.Attachment0 = att2
+	crossTrail.Attachment1 = att3
+	crossTrail.Lifetime = 0.30
+	crossTrail.LightEmission = 1
+	crossTrail.WidthScale = NumberSequence.new(0.85, 0.03)
+	crossTrail.Color = ColorSequence.new(GameConfig.Colors.White, color)
+	crossTrail.Transparency = NumberSequence.new(0.05, 1)
+	crossTrail.Parent = bolt
+
+	local wakeSparks = Instance.new("ParticleEmitter")
+	wakeSparks.Rate = 20
+	wakeSparks.Lifetime = NumberRange.new(0.12, 0.24)
+	wakeSparks.Speed = NumberRange.new(2, 6)
+	wakeSparks.SpreadAngle = Vector2.new(40, 40)
+	wakeSparks.LightEmission = 1
+	wakeSparks.Size = NumberSequence.new(0.30, 0)
+	wakeSparks.Color = ColorSequence.new(GameConfig.Colors.White, color)
+	wakeSparks.Transparency = NumberSequence.new(0.1, 1)
+	wakeSparks.Parent = bolt
 
 	local dist = (endPos - startPos).Magnitude
 	local duration = durationOverride or math.clamp(dist / 260, 0.14, 0.34)
@@ -1411,8 +2110,10 @@ local function spawnProjectileStreak(startPos: Vector3, endPos: Vector3, color: 
 			local t = math.clamp(elapsed / duration, 0, 1)
 			local arcY = math.sin(t * math.pi) * arcHeight
 			bolt.CFrame = CFrame.new(startPos:Lerp(endPos, t) + Vector3.new(0, arcY, 0))
+				* CFrame.Angles(elapsed * 14, elapsed * 18, 0)
 		end
 		if bolt.Parent then
+			wakeSparks.Enabled = false
 			bolt.Transparency = 1
 		end
 	end)
@@ -2712,6 +3413,9 @@ local paloState = {
 	vel = 0,
 	wins = 0,
 	celebrating = false,
+	celebrateStart = 0,
+	lastSlideVfxAt = 0,
+	orbitActive = false,
 	handToggle = false,
 	climbSway = 0,
 	climbPhase = 0,
@@ -2746,6 +3450,9 @@ local luksongState = {
 	y = 0,
 	vy = 0,
 	jumped = false,
+	takeoffSquashUntil = 0,
+	pendingVy = 0,
+	windTrailPart = nil :: Part?,
 	clearedThisRun = false,
 	paused = false,
 	clipped = false,
@@ -2762,9 +3469,11 @@ local palayokState = {
 	clock = 0,
 	streak = 0,
 	angle = 0,
+	prevAngle = 0,
 	aimAngle = 0,
 	cooldown = 0,
 	swingAnim = 0,
+	smearSpawned = false,
 	hitStopUntil = 0,
 	stick = nil :: Part?,
 	batViewmodel = nil :: Model?,
@@ -3127,7 +3836,12 @@ local function awardPlayerBarya(
 	local displayAmount = if shopState.owned["GoldenTsinelas"] then math.floor(finalAmount * 1.15 + 0.5) else finalAmount
 
 	-- One clean currency-counter pulse + optional rising "+Php X" world cue (~0.7s)
-	hud:pulsePhpCounter()
+	local hudAny = hud :: any
+	if type(hudAny.pulseCashPill) == "function" then
+		hudAny:pulseCashPill(displayAmount)
+	else
+		hud:pulsePhpCounter()
+	end
 	local cueColor = if rarity then rarity.color else GameConfig.Colors.SunYellow
 	if worldCuePos then
 		spawnFloatingPhpCue(worldCuePos, displayAmount, cueColor)
@@ -3167,6 +3881,9 @@ local function exitMinigame()
 	paloState.vel = 0
 	paloState.wins = 0
 	paloState.celebrating = false
+	paloState.celebrateStart = 0
+	paloState.lastSlideVfxAt = 0
+	paloState.orbitActive = false
 	paloState.climbPhase = 0
 	paloState.climbTargetPhase = 0
 
@@ -3186,6 +3903,12 @@ local function exitMinigame()
 	luksongState.y = 0
 	luksongState.vy = 0
 	luksongState.jumped = false
+	luksongState.takeoffSquashUntil = 0
+	luksongState.pendingVy = 0
+	if luksongState.windTrailPart and luksongState.windTrailPart.Parent then
+		luksongState.windTrailPart:Destroy()
+	end
+	luksongState.windTrailPart = nil
 	luksongState.clearedThisRun = false
 	luksongState.paused = false
 	luksongState.clipped = false
@@ -3201,9 +3924,11 @@ local function exitMinigame()
 	palayokState.clock = 0
 	palayokState.streak = 0
 	palayokState.angle = 0
+	palayokState.prevAngle = 0
 	palayokState.aimAngle = 0
 	palayokState.cooldown = 0
 	palayokState.swingAnim = 0
+	palayokState.smearSpawned = false
 	if palayokState.batViewmodel and palayokState.batViewmodel.Parent then
 		palayokState.batViewmodel:Destroy()
 	end
@@ -3762,55 +4487,10 @@ local function triggerOpenRangeThrow()
 			end
 		end)
 
-		local slipper = Instance.new("Part")
-		slipper.Name = "RangeTsinelas"
-		slipper.Size = Vector3.new(2.8, 0.55, 1.35)
-		slipper.Color = if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue
-		slipper.Material = Enum.Material.Neon
-		slipper.Anchored = true
-		slipper.CanCollide = false
-		slipper.CFrame = CFrame.new(startPos)
-		slipper.Parent = vfxFolder
-
-		local att0 = Instance.new("Attachment")
-		att0.Position = Vector3.new(0, 0.25, -0.6)
-		att0.Parent = slipper
-		local att1 = Instance.new("Attachment")
-		att1.Position = Vector3.new(0, -0.25, 0.6)
-		att1.Parent = slipper
-		local trail = Instance.new("Trail")
-		trail.Attachment0 = att0
-		trail.Attachment1 = att1
-		trail.Lifetime = 0.42
-		trail.LightEmission = 1
-		trail.WidthScale = NumberSequence.new(1, 0.08)
-		trail.Color = ColorSequence.new(
-			if isGold then GameConfig.Colors.SunYellow else GameConfig.Colors.SkyBlue,
-			GameConfig.Colors.White
-		)
-		trail.Transparency = NumberSequence.new(0.05, 1)
-		trail.Parent = slipper
-
-		local flightDist = (endPos - startPos).Magnitude
-		local duration = math.clamp(flightDist / 170, 0.14, 0.42)
-		local arcHeight = math.clamp(flightDist * 0.09, 1.8, 10.5)
-		Debris:AddItem(slipper, duration + 0.5)
-
-		task.spawn(function()
-			local elapsed = 0
-			while elapsed < duration and slipper.Parent do
-				local dt = RunService.RenderStepped:Wait()
-				elapsed += dt
-				local t = math.clamp(elapsed / duration, 0, 1)
-				local arcY = math.sin(t * math.pi) * arcHeight
-				local posNow = startPos:Lerp(endPos, t) + Vector3.new(0, arcY, 0)
-				slipper.CFrame = CFrame.new(posNow) * CFrame.Angles(math.rad(12), elapsed * 18, 0)
-			end
-			if slipper.Parent then
-				slipper:Destroy()
-			end
+		spawnRangeCometProjectile(startPos, endPos, muzzleColor, isGold, nil, function()
 			if targetAtFire and targetAtFire.Parent then
 				rangeState.lastImpactPos = endPos
+				spawnRangeTargetHitReaction(endPos, targetAtFire, muzzleColor)
 				local distFromLine = math.max(0, GameConfig.OpenRange.FiringLineZ - endPos.Z)
 				local rawTrophyAttr = targetAtFire:GetAttribute("TrophyId") or targetAtFire:GetAttribute("TargetTrophyId")
 				local targetTrophyId: string? = if typeof(rawTrophyAttr) == "string" and rawTrophyAttr ~= ""
@@ -4612,11 +5292,9 @@ local function stepTraining(dt: number, _char: Model?, hum: Humanoid, hrp: BaseP
 end
 
 local function triggerLuksongJump()
-	if activeGame ~= "LuksongTinik" or luksongState.paused or luksongState.jumped then
+	if activeGame ~= "LuksongTinik" or luksongState.paused or luksongState.jumped or luksongState.takeoffSquashUntil > 0 then
 		return
 	end
-	luksongState.jumped = true
-	triggerFovPop(5.0)
 	local geo = GameConfig.ZoneGeometry.LuksongTinik
 	local dir = if geo.LaneEndX >= geo.LaneStartX then 1 else -1
 	local distToBar = (geo.BarX - luksongState.x) * dir -- positive when approaching bar (takeoff line = BarX - 4)
@@ -4628,12 +5306,15 @@ local function triggerLuksongJump()
 	local neededHeight = barHeight + 3.2 * reachMult
 	local targetPeak = neededHeight * (0.95 + accuracy * 0.30) * clearanceBoost
 	local gravity = 80 + math.min((luksongState.round - 1) * 14, 90)
-	luksongState.vy = math.sqrt(2 * gravity * targetPeak)
+	-- Snappy 0.055s spring-squash anticipation coil right before explosive takeoff!
+	luksongState.pendingVy = math.sqrt(2 * gravity * targetPeak)
+	luksongState.takeoffSquashUntil = os.clock() + 0.055
 	spawnAirRing(
-		Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 1.2, geo.LaneZ),
-		GameConfig.Colors.SunYellow,
-		2.0,
-		9.0
+		Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 0.25, geo.LaneZ),
+		GameConfig.Colors.Cream,
+		3.6,
+		1.2,
+		0.12
 	)
 end
 
@@ -4721,6 +5402,9 @@ local function enterMinigame(id: MinigameId)
 		paloState.vel = 0
 		paloState.wins = 0
 		paloState.celebrating = false
+		paloState.celebrateStart = 0
+		paloState.lastSlideVfxAt = 0
+		paloState.orbitActive = false
 		paloState.climbPhase = 0
 		paloState.climbTargetPhase = 0
 		local pole = verifiedPaloPole
@@ -4773,6 +5457,12 @@ local function enterMinigame(id: MinigameId)
 		luksongState.y = 0
 		luksongState.vy = 0
 		luksongState.jumped = false
+		luksongState.takeoffSquashUntil = 0
+		luksongState.pendingVy = 0
+		if luksongState.windTrailPart and luksongState.windTrailPart.Parent then
+			luksongState.windTrailPart:Destroy()
+		end
+		luksongState.windTrailPart = nil
 		luksongState.clearedThisRun = false
 		luksongState.paused = false
 		luksongState.clipped = false
@@ -4834,9 +5524,11 @@ local function enterMinigame(id: MinigameId)
 		palayokState.clock = 0
 		palayokState.streak = 0
 		palayokState.angle = 0
+		palayokState.prevAngle = 0
 		palayokState.aimAngle = 0
 		palayokState.cooldown = 0
 		palayokState.swingAnim = 0
+		palayokState.smearSpawned = false
 		palayokState.hitStopUntil = 0
 		updatePalayokVisual(0, true)
 
@@ -4896,7 +5588,7 @@ local function handleMinigameAction()
 		triggerFovPop(3.2)
 		local poleBase = Vector3.new(pole.Position.X, pole.Position.Y - pole.Size.X * 0.5, pole.Position.Z)
 		local sparkOrigin = poleBase + Vector3.new(0, 3.0 + paloState.height, 1.0)
-		spawnBurst(sparkOrigin, 6, { GameConfig.Colors.SunYellow, Color3.fromRGB(255, 148, 36), GameConfig.Colors.White }, 11)
+		spawnPaloClimbFrictionVFX(sparkOrigin, false)
 	elseif activeGame == "TumbangPreso" then
 		if tumbangState.stage == "Aim" then
 			tumbangState.stage = "Power"
@@ -4917,6 +5609,7 @@ local function handleMinigameAction()
 		end
 		palayokState.cooldown = 1.15
 		palayokState.swingAnim = 1.0
+		palayokState.smearSpawned = false
 		triggerFovPop(4.5)
 
 		local geo = GameConfig.ZoneGeometry.HampasPalayok
@@ -4978,20 +5671,29 @@ local function stepPaloSebo(dt: number, char: Model?, hum: Humanoid, hrp: BasePa
 		paloState.vel = math.max(paloState.vel - 20 * dt, -greaseSlide)
 		paloState.height = math.clamp(paloState.height + paloState.vel * dt, 0, topHeight)
 
+		-- Greased-pole friction sparks & sweat droplets while sliding down
+		local nowPalo = os.clock()
+		if paloState.vel < -0.6 and paloState.height > 0.6 and (nowPalo - paloState.lastSlideVfxAt) >= 0.14 then
+			paloState.lastSlideVfxAt = nowPalo
+			local slideOrigin = poleBase + Vector3.new(0, 3.1 + paloState.height, 0.95)
+			spawnPaloClimbFrictionVFX(slideOrigin, true)
+		end
+
 		if paloState.height >= topHeight then
 			paloState.celebrating = true
+			paloState.celebrateStart = nowPalo
+			paloState.orbitActive = true
 			paloState.wins += 1
-			paloState.summitFreezeUntil = os.clock() + 0.45 -- Snappy summit flag grab before dramatic two-arms-up cheer!
+			paloState.summitFreezeUntil = nowPalo + 0.45 -- Snappy summit flag grab before dramatic two-arms-up cheer!
 			triggerFovPop(10.0)
 			local summitPos = poleBase + Vector3.new(0, math.min(poleHeight, topHeight + 2.0), 0)
-			spawnAirRing(summitPos, GameConfig.Colors.SunYellow, 2.5, 16.0)
-			spawnBurst(summitPos, 28, {
-				GameConfig.Colors.FiestaRed,
-				GameConfig.Colors.SunYellow,
-				GameConfig.Colors.SkyBlue,
-				GameConfig.Colors.LeafGreen,
-				GameConfig.Rarities.Mythic.color,
-			}, 30)
+			spawnAirRing(summitPos, GameConfig.Colors.SunYellow, 2.5, 18.0, 0.44)
+			spawnAirRing(summitPos + Vector3.new(0, 0.4, 0), GameConfig.Colors.FiestaRed, 1.8, 12.5, 0.34)
+			spawnPaloSummitConfetti(summitPos)
+			local hudAny = hud :: any
+			if type(hudAny.playConfettiBurst) == "function" then
+				hudAny:playConfettiBurst(GameConfig.Colors.SunYellow, 28)
+			end
 			awardPlayerBarya("PaloSebo", GameConfig.Minigames.PaloSebo.baseReward + (paloState.wins - 1) * 10, "SUMMIT REACHED!", paloState.wins, summitPos)
 
 			local token = sessionToken
@@ -5002,6 +5704,12 @@ local function stepPaloSebo(dt: number, char: Model?, hum: Humanoid, hrp: BasePa
 				paloState.height = 0
 				paloState.vel = 0
 				paloState.celebrating = false
+				paloState.orbitActive = false
+				local camNow = Workspace.CurrentCamera
+				if camNow then
+					camNow.CameraType = Enum.CameraType.Custom
+					camNow.CameraSubject = hum
+				end
 				triggerFovPop(-4.0)
 			end)
 		end
@@ -5061,7 +5769,23 @@ local function stepPaloSebo(dt: number, char: Model?, hum: Humanoid, hrp: BasePa
 	hrp.CFrame = CFrame.lookAt(charPos, poleBase + Vector3.new(0, clampedClimbY + victoryBounce, 0))
 
 	local desiredOffset = Vector3.new(2.2, 2.0 + math.min(paloState.height * 0.04, 1.4), 0)
-	ensureThirdPersonCamera(camera, hum, desiredOffset, dt)
+	if paloState.celebrating and paloState.orbitActive and camera then
+		-- Celebratory smooth camera orbit around the summit prize hoop!
+		if camera.CameraType ~= Enum.CameraType.Scriptable then
+			camera.CameraType = Enum.CameraType.Scriptable
+		end
+		fovPopOffset += (0 - fovPopOffset) * math.clamp(dt * 8, 0, 1)
+		local orbitElapsed = math.max(0, os.clock() - paloState.celebrateStart)
+		local orbitAngle = 0.45 + orbitElapsed * 2.15
+		local orbitRadius = 13.5
+		local focusPos = poleBase + Vector3.new(0, clampedClimbY + 1.5, 0)
+		local orbitPos = focusPos + Vector3.new(math.sin(orbitAngle) * orbitRadius, 3.2 + math.sin(orbitElapsed * 2.5) * 0.8, math.cos(orbitAngle) * orbitRadius)
+		local safeOrbitCF = computeSafeCameraCFrame(focusPos, orbitPos, char)
+		camera.CFrame = camera.CFrame:Lerp(safeOrbitCF, math.clamp(dt * 8, 0, 1))
+		camera.FieldOfView += ((DEFAULT_FOV + fovPopOffset) - camera.FieldOfView) * math.clamp(dt * 12, 0, 1)
+	else
+		ensureThirdPersonCamera(camera, hum, desiredOffset, dt)
+	end
 
 	hud:updateMinigameMeter({
 		label = string.format("POLE HEIGHT  •  %d STUD TIER", math.floor(topHeight + 0.5)),
@@ -5331,7 +6055,31 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		local runSpeed = 15.0 + math.min((luksongState.round - 1) * 0.9, 6.5)
 		local gravity = 80 + math.min((luksongState.round - 1) * 14, 90)
 		local prevX = luksongState.x
-		luksongState.x += dir * runSpeed * dt
+		local nowStep = os.clock()
+		local inTakeoffSquash = (luksongState.takeoffSquashUntil > 0 and nowStep < luksongState.takeoffSquashUntil)
+		if luksongState.takeoffSquashUntil > 0 and nowStep >= luksongState.takeoffSquashUntil then
+			-- Release coiled spring-squash into explosive high tuck jump + wind streaks!
+			luksongState.takeoffSquashUntil = 0
+			luksongState.jumped = true
+			luksongState.vy = luksongState.pendingVy
+			luksongState.pendingVy = 0
+			triggerFovPop(5.2)
+			spawnAirRing(
+				Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 1.2, geo.LaneZ),
+				GameConfig.Colors.SunYellow,
+				2.0,
+				9.5,
+				0.32
+			)
+			if luksongState.windTrailPart and luksongState.windTrailPart.Parent then
+				luksongState.windTrailPart:Destroy()
+			end
+			luksongState.windTrailPart = createLuksongWindTrail(
+				vfxFolder,
+				Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 3.0, geo.LaneZ)
+			)
+		end
+		luksongState.x += dir * runSpeed * (if inTakeoffSquash then 0.65 else 1.0) * dt
 
 		if luksongState.jumped then
 			local prevY = luksongState.y
@@ -5344,13 +6092,17 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 					local nowLand = os.clock()
 					luksongState.landedAt = nowLand
 					luksongState.landedUntil = nowLand + 0.62
-					spawnAirRing(
-						Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 0.35, geo.LaneZ),
-						GameConfig.Colors.SunYellow,
-						1.8,
-						8.5,
-						0.28
-					)
+					spawnLuksongLandingDust(Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 0.35, geo.LaneZ))
+					if luksongState.windTrailPart then
+						local oldTrail = luksongState.windTrailPart
+						luksongState.windTrailPart = nil
+						for _, child in ipairs(oldTrail:GetChildren()) do
+							if child:IsA("Trail") or child:IsA("ParticleEmitter") then
+								child.Enabled = false
+							end
+						end
+						Debris:AddItem(oldTrail, 0.38)
+					end
 				end
 			end
 		end
@@ -5387,6 +6139,12 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 			else
 				luksongState.paused = true
 				luksongState.clipped = true
+				luksongState.takeoffSquashUntil = 0
+				luksongState.pendingVy = 0
+				if luksongState.windTrailPart and luksongState.windTrailPart.Parent then
+					luksongState.windTrailPart:Destroy()
+				end
+				luksongState.windTrailPart = nil
 				luksongState.knockVx = -dir * 24
 				luksongState.vy = 18
 				luksongState.spin = 0
@@ -5446,12 +6204,15 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 
 	-- 3D approach sprint, deep spring-loaded crouch, explosive high tuck jump, or heroic landing slam!
 	local nowLk = os.clock()
-	local sprintBob = if (not luksongState.jumped and not luksongState.paused and not luksongState.clipped)
+	local isSpringSquash = (luksongState.takeoffSquashUntil > 0 and nowLk < luksongState.takeoffSquashUntil)
+	local sprintBob = if (not luksongState.jumped and not luksongState.paused and not luksongState.clipped and not isSpringSquash)
 		then math.abs(math.sin(luksongState.sprintClock * 14)) * 0.45
 		else 0
 	local squatOffsetY = 0
 	local distToBarNow = (geo.BarX - luksongState.x) * dir
-	if not luksongState.clipped and not luksongState.jumped and distToBarNow > 0 and distToBarNow <= 9 then
+	if isSpringSquash then
+		squatOffsetY = -0.95
+	elseif not luksongState.clipped and not luksongState.jumped and distToBarNow > 0 and distToBarNow <= 9 then
 		local crouchT = math.clamp(1 - ((distToBarNow - 3.5) / 5.5), 0.2, 1)
 		squatOffsetY = -0.58 * crouchT
 	elseif not luksongState.clipped and ((luksongState.jumped and luksongState.y <= 0.15) or nowLk < luksongState.landedUntil) then
@@ -5461,6 +6222,9 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 		end
 	end
 	local pos = Vector3.new(luksongState.x, GameConfig.Plaza.FloorTopY + 3.0 + luksongState.y + sprintBob + squatOffsetY, geo.LaneZ)
+	if luksongState.windTrailPart and luksongState.windTrailPart.Parent and luksongState.jumped and not luksongState.clipped then
+		luksongState.windTrailPart.CFrame = CFrame.new(pos)
+	end
 	local baseCF = CFrame.lookAt(pos, Vector3.new(geo.LaneEndX + dir * 10, pos.Y, geo.LaneZ))
 	if luksongState.clipped then
 		hrp.CFrame = baseCF * CFrame.Angles(math.rad(28), luksongState.spin, math.rad(16))
@@ -5519,9 +6283,20 @@ local function stepLuksongTinik(dt: number, char: Model?, hum: Humanoid, hrp: Ba
 			}, 28)
 		end
 	else
-		hrp.CFrame = baseCF * CFrame.Angles(math.rad(-12), 0, 0)
-		-- Deep spring-loaded crouch right as the runner approaches the takeoff line (BarX - 4)!
-		if distToBarNow > 0 and distToBarNow <= 9 then
+		hrp.CFrame = baseCF * CFrame.Angles(if isSpringSquash then math.rad(-22) else math.rad(-12), 0, 0)
+		-- Deep coiled spring-squash anticipation frame right before takeoff!
+		if isSpringSquash then
+			setFullBodyPose({
+				waist = Vector3.new(math.rad(-48), 0, 0),
+				neck = Vector3.new(math.rad(34), 0, 0),
+				rightShoulder = Vector3.new(math.rad(-110), 0, math.rad(-32)),
+				leftShoulder = Vector3.new(math.rad(-110), 0, math.rad(32)),
+				rightHip = Vector3.new(math.rad(108), 0, 0),
+				leftHip = Vector3.new(math.rad(108), 0, 0),
+				rightKnee = Vector3.new(math.rad(-134), 0, 0),
+				leftKnee = Vector3.new(math.rad(-134), 0, 0),
+			}, 48)
+		elseif distToBarNow > 0 and distToBarNow <= 9 then
 			local crouchT = math.clamp(1 - ((distToBarNow - 3.5) / 5.5), 0.2, 1)
 			setFullBodyPose({
 				waist = Vector3.new(math.rad(-40 * crouchT), 0, 0),
@@ -5602,9 +6377,11 @@ local function stepHampasPalayok(dt: number, char: Model?, _hum: Humanoid, hrp: 
 		end
 
 		local swingSpeed = 2.4 + math.min(palayokState.streak * 0.35, 2.2)
+		palayokState.prevAngle = palayokState.angle
 		palayokState.angle = math.sin(palayokState.clock * swingSpeed) * 0.72
+		local angularVel = (palayokState.angle - palayokState.prevAngle) / math.max(dt, 0.004)
 		local potVisible = palayokState.cooldown <= 0.05
-		updatePalayokVisual(palayokState.angle, potVisible)
+		updatePalayokVisual(palayokState.angle, potVisible, angularVel)
 
 		local steer = getHorizontalSteerInput()
 		if steer ~= 0 then
@@ -5650,6 +6427,7 @@ local function stepHampasPalayok(dt: number, char: Model?, _hum: Humanoid, hrp: 
 		if batModel then
 			local baseOffset = CFrame.new(1.35, -0.95, -2.35)
 			local batLocalCF: CFrame
+			local isWhipPhase = false
 			if palayokState.swingAnim > 0 or inHitStop then
 				local s = if inHitStop then 0.56 else (1 - palayokState.swingAnim)
 				if s < 0.24 then
@@ -5658,7 +6436,12 @@ local function stepHampasPalayok(dt: number, char: Model?, _hum: Humanoid, hrp: 
 					batLocalCF = CFrame.new(1.35 + 0.42 * w, -0.95 + 0.28 * w, -2.35 + 0.34 * w)
 						* CFrame.Angles(math.rad(-14 - 38 * w), math.rad(16 - 28 * w), math.rad(-12 - 22 * w))
 				elseif s < 0.64 then
-					-- Whip dramatically across the screen!
+					-- Whip dramatically across the screen with visible swing smear arc!
+					isWhipPhase = true
+					if not palayokState.smearSpawned and s >= 0.32 then
+						palayokState.smearSpawned = true
+						spawnBatSwingSmearArc(fpCF, batReachMult)
+					end
 					local p = (s - 0.24) / 0.40
 					local whip = 1 - (1 - p) * (1 - p) * (1 - p)
 					local arcDip = math.sin(p * math.pi) * 0.32
@@ -5693,6 +6476,13 @@ local function stepHampasPalayok(dt: number, char: Model?, _hum: Humanoid, hrp: 
 					* CFrame.Angles(math.rad(-14 + bobY * 35), math.rad(16), math.rad(-12 - bobX * 30))
 			end
 			batModel:PivotTo(fpCF * batLocalCF)
+			local barrelPart = batModel:FindFirstChild("BatBarrel")
+			if barrelPart then
+				local smearTrail = barrelPart:FindFirstChild("BatSmearTrail")
+				if smearTrail and smearTrail:IsA("Trail") then
+					smearTrail.Enabled = isWhipPhase
+				end
+			end
 		end
 	end
 
@@ -6353,11 +7143,12 @@ remotes.RangeHit.OnClientEvent:Connect(function(data: unknown)
 			rangeState.camSeqFocusUntil = nowSeq + 3.6
 		end
 
-		-- 2. Drop a 3D Clay Palayok 14 studs above the grass with bounce, 7-tier escalation, FOV punch, shake, hit-stop & shatter!
+		-- 2. Radial impact shockwave + spark burst, then drop the 3D Clay Palayok climax!
 		local sizeDef = getSizeTierSafe(res.sizeTier)
 		local accentColor: Color3 = if typeof(sizeDef.color) == "Color3" then sizeDef.color else GameConfig.Colors.SunYellow
 		task.delay(bulletTimeDur - 0.03, function()
 			if rangeState.camSequenceToken == seqToken then
+				spawnRangeTargetHitReaction(fxPos, nil, accentColor)
 				spawnImpactPalayokEscalation(
 					fxPos,
 					res.sizeTier,
@@ -6395,10 +7186,17 @@ remotes.RangeHit.OnClientEvent:Connect(function(data: unknown)
 		elseif reward > 0 then
 			spawnFloatingPhpCue(fxPos, reward, GameConfig.Colors.SunYellow)
 		end
-		hud:pulsePhpCounter()
+		local hudAny = hud :: any
+		if type(hudAny.pulseCashPill) == "function" then
+			hudAny:pulseCashPill(if reward > 0 then reward else nil)
+		else
+			hud:pulsePhpCounter()
+		end
+		if type(hudAny.playConfettiBurst) == "function" and (res.sizeTier == "Huge" or res.sizeTier == "Massive" or res.sizeTier == "Gigantic" or res.sizeTier == "Colossal") then
+			hudAny:playConfettiBurst(accentColor, 26)
+		end
 
 		-- 3. Invoke 4-Beat Hatch Reveal (starburst -> Luck Dice -> Palayok escalation -> +Php X/s + CLICK TO CONTINUE)
-		local hudAny = hud :: any
 		if type(hudAny.playHatchReveal) == "function" and typeof(res.trophyId) == "string" and res.trophyId ~= "" then
 			rangeState.hatchRevealActive = true
 			rangeState.fireHeld = false

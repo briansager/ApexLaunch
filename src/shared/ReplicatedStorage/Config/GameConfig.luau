@@ -966,17 +966,18 @@ local function makeImpParts(
 	accentCol: Color3,
 	glow: boolean?
 ): { TrophyPartSpec }
-	local eyeMat = if glow then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	local accentMat = if glow then Enum.Material.Neon else Enum.Material.Metal
 	return {
 		partSpec("FootL", "Ball", Vector3.new(0.42, 0.32, 0.56), CFrame.new(-0.34, 0.16, -0.05), Color3.fromRGB(96, 62, 38), Enum.Material.SmoothPlastic),
 		partSpec("FootR", "Ball", Vector3.new(0.42, 0.32, 0.56), CFrame.new(0.34, 0.16, -0.05), Color3.fromRGB(96, 62, 38), Enum.Material.SmoothPlastic),
-		partSpec("Torso", "Ball", Vector3.new(1.08, 1.05, 0.96), CFrame.new(0, 0.86, 0), bodyCol, Enum.Material.Fabric),
-		partSpec("ArmL", "Cylinder", Vector3.new(0.68, 0.24, 0.24), CFrame.new(-0.68, 0.94, -0.1) * CFrame.Angles(0, 0, math.rad(28)), bodyCol, Enum.Material.SmoothPlastic),
-		partSpec("ArmR", "Cylinder", Vector3.new(0.68, 0.24, 0.24), CFrame.new(0.68, 0.94, -0.1) * CFrame.Angles(0, 0, math.rad(-28)), bodyCol, Enum.Material.SmoothPlastic),
+		partSpec("Torso", "Ball", Vector3.new(1.08, 1.05, 0.96), CFrame.new(0, 0.86, 0), bodyCol, Enum.Material.SmoothPlastic),
+		partSpec("Belt", "Cylinder", Vector3.new(0.22, 1.12, 1.02), CFrame.new(0, 0.66, 0) * CYL_UP, accentCol, accentMat, nil, glow),
+		partSpec("LeftArm", "Cylinder", Vector3.new(0.68, 0.24, 0.24), CFrame.new(-0.68, 0.94, -0.1) * CFrame.Angles(0, 0, math.rad(28)), bodyCol, Enum.Material.SmoothPlastic),
+		partSpec("RightArm", "Cylinder", Vector3.new(0.68, 0.24, 0.24), CFrame.new(0.68, 0.94, -0.1) * CFrame.Angles(0, 0, math.rad(-28)), bodyCol, Enum.Material.SmoothPlastic),
 		partSpec("Head", "Ball", Vector3.new(0.92, 0.88, 0.9), CFrame.new(0, 1.72, -0.04), Color3.fromRGB(224, 178, 138), Enum.Material.SmoothPlastic),
-		partSpec("Eyes", "Block", Vector3.new(0.64, 0.18, 0.16), CFrame.new(0, 1.78, -0.44), accentCol, eyeMat, nil, glow),
+		partSpec("Eyes", "Block", Vector3.new(0.64, 0.18, 0.16), CFrame.new(0, 1.78, -0.44), accentCol, Enum.Material.Neon, nil, true),
 		partSpec("HatBrim", "Cylinder", Vector3.new(0.18, 1.48, 1.48), CFrame.new(0, 2.12, 0) * CYL_UP, hatCol, Enum.Material.Fabric),
-		partSpec("HatCone", "Wedge", Vector3.new(0.76, 1.02, 0.76), CFrame.new(0, 2.68, 0), hatCol, Enum.Material.Fabric),
+		partSpec("HeadCrown", "Wedge", Vector3.new(0.76, 1.02, 0.76), CFrame.new(0, 2.68, 0), hatCol, Enum.Material.Fabric),
 	}
 end
 
@@ -987,17 +988,19 @@ local function makeGiantParts(
 	mat: Enum.Material,
 	glow: boolean?
 ): { TrophyPartSpec }
-	local eyeMat = if glow then Enum.Material.Neon else Enum.Material.Metal
+	local accentMat = if glow then Enum.Material.Neon else Enum.Material.Metal
 	return {
 		partSpec("LegL", "Block", Vector3.new(0.56, 1.08, 0.56), CFrame.new(-0.48, 0.54, 0), skinCol, mat),
 		partSpec("LegR", "Block", Vector3.new(0.56, 1.08, 0.56), CFrame.new(0.48, 0.54, 0), skinCol, mat),
 		partSpec("Belt", "Block", Vector3.new(1.62, 0.44, 1.06), CFrame.new(0, 1.24, 0), clothCol, Enum.Material.Fabric),
 		partSpec("Torso", "Block", Vector3.new(1.78, 1.32, 1.12), CFrame.new(0, 2.02, 0), skinCol, mat),
-		partSpec("ArmL", "Block", Vector3.new(0.48, 1.38, 0.48), CFrame.new(-1.18, 1.88, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(12)), skinCol, mat),
-		partSpec("ArmR", "Block", Vector3.new(0.48, 1.38, 0.48), CFrame.new(1.18, 1.88, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(-12)), skinCol, mat),
+		partSpec("ShoulderL", "Ball", Vector3.new(0.72, 0.72, 0.72), CFrame.new(-1.08, 2.48, 0), clothCol, Enum.Material.SmoothPlastic),
+		partSpec("ShoulderR", "Ball", Vector3.new(0.72, 0.72, 0.72), CFrame.new(1.08, 2.48, 0), clothCol, Enum.Material.SmoothPlastic),
+		partSpec("LeftArm", "Block", Vector3.new(0.48, 1.38, 0.48), CFrame.new(-1.18, 1.88, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(12)), skinCol, mat),
+		partSpec("RightArm", "Block", Vector3.new(0.48, 1.38, 0.48), CFrame.new(1.18, 1.88, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(-12)), skinCol, mat),
 		partSpec("Head", "Ball", Vector3.new(0.96, 0.94, 0.94), CFrame.new(0, 3.04, -0.06), skinCol, mat),
-		partSpec("Eyes", "Block", Vector3.new(0.68, 0.2, 0.18), CFrame.new(0, 3.12, -0.48), accentCol, eyeMat, nil, glow),
-		partSpec("Crest", "Wedge", Vector3.new(0.32, 0.56, 0.48), CFrame.new(0, 3.58, 0.04), accentCol, eyeMat, nil, glow),
+		partSpec("Eyes", "Block", Vector3.new(0.68, 0.2, 0.18), CFrame.new(0, 3.12, -0.48), accentCol, Enum.Material.Neon, nil, true),
+		partSpec("HeadCrown", "Wedge", Vector3.new(0.34, 0.58, 0.52), CFrame.new(0, 3.58, 0.04), accentCol, accentMat, nil, glow),
 	}
 end
 
@@ -1012,14 +1015,15 @@ local function makeHeroParts(
 	return {
 		partSpec("LegL", "Block", Vector3.new(0.38, 0.98, 0.38), CFrame.new(-0.28, 0.49, 0), Color3.fromRGB(54, 46, 56), Enum.Material.SmoothPlastic),
 		partSpec("LegR", "Block", Vector3.new(0.38, 0.98, 0.38), CFrame.new(0.28, 0.49, 0), Color3.fromRGB(54, 46, 56), Enum.Material.SmoothPlastic),
-		partSpec("Torso", "Block", Vector3.new(1.12, 1.18, 0.62), CFrame.new(0, 1.56, 0), armorCol, Enum.Material.Metal),
-		partSpec("ChestEmblem", "Ball", Vector3.new(0.42, 0.42, 0.18), CFrame.new(0, 1.66, -0.32), accentCol, weapMat, nil, glow),
+		partSpec("Torso", "Block", Vector3.new(1.12, 1.18, 0.62), CFrame.new(0, 1.56, 0), armorCol, Enum.Material.SmoothPlastic),
+		partSpec("AuraCore", "Ball", Vector3.new(0.44, 0.44, 0.2), CFrame.new(0, 1.66, -0.34), accentCol, Enum.Material.Neon, nil, true),
 		partSpec("Cape", "Block", Vector3.new(1.18, 1.48, 0.14), CFrame.new(0, 1.44, 0.42) * CFrame.Angles(math.rad(14), 0, 0), capeCol, Enum.Material.Fabric),
-		partSpec("ArmL", "Block", Vector3.new(0.32, 0.96, 0.32), CFrame.new(-0.76, 1.56, -0.08) * CFrame.Angles(math.rad(-16), 0, math.rad(10)), armorCol, Enum.Material.SmoothPlastic),
-		partSpec("ArmR", "Block", Vector3.new(0.32, 0.96, 0.32), CFrame.new(0.76, 1.72, -0.26) * CFrame.Angles(math.rad(-52), 0, math.rad(-14)), armorCol, Enum.Material.SmoothPlastic),
+		partSpec("LeftArm", "Block", Vector3.new(0.32, 0.96, 0.32), CFrame.new(-0.76, 1.56, -0.08) * CFrame.Angles(math.rad(-16), 0, math.rad(10)), armorCol, Enum.Material.SmoothPlastic),
+		partSpec("RightArm", "Block", Vector3.new(0.32, 0.96, 0.32), CFrame.new(0.76, 1.72, -0.26) * CFrame.Angles(math.rad(-52), 0, math.rad(-14)), armorCol, Enum.Material.SmoothPlastic),
 		partSpec("Weapon", "Block", Vector3.new(0.16, 1.68, 0.12), CFrame.new(0.88, 2.38, -0.68) * CFrame.Angles(math.rad(-18), 0, 0), weaponCol, weapMat, nil, glow),
 		partSpec("Head", "Ball", Vector3.new(0.76, 0.78, 0.76), CFrame.new(0, 2.52, 0), Color3.fromRGB(224, 174, 132), Enum.Material.SmoothPlastic),
-		partSpec("Crown", "Cylinder", Vector3.new(0.22, 0.84, 0.84), CFrame.new(0, 2.78, 0) * CYL_UP, accentCol, Enum.Material.Metal),
+		partSpec("Eyes", "Block", Vector3.new(0.52, 0.14, 0.14), CFrame.new(0, 2.56, -0.36), accentCol, Enum.Material.Neon, nil, true),
+		partSpec("HeadCrown", "Cylinder", Vector3.new(0.24, 0.86, 0.86), CFrame.new(0, 2.78, 0) * CYL_UP, accentCol, Enum.Material.Metal),
 	}
 end
 
@@ -1030,13 +1034,16 @@ local function makeWitchParts(
 ): { TrophyPartSpec }
 	return {
 		partSpec("RobeBase", "Cylinder", Vector3.new(1.15, 1.24, 1.24), CFrame.new(0, 0.58, 0) * CYL_UP, robeCol, Enum.Material.Fabric),
-		partSpec("Torso", "Block", Vector3.new(0.98, 1.05, 0.68), CFrame.new(0, 1.58, 0), robeCol, Enum.Material.Fabric),
+		partSpec("Torso", "Block", Vector3.new(0.98, 1.05, 0.68), CFrame.new(0, 1.58, 0), robeCol, Enum.Material.SmoothPlastic),
 		partSpec("Shawl", "Block", Vector3.new(1.32, 0.34, 0.82), CFrame.new(0, 2.02, 0), trimCol, Enum.Material.Fabric),
+		partSpec("Cape", "Block", Vector3.new(1.14, 1.46, 0.14), CFrame.new(0, 1.38, 0.44) * CFrame.Angles(math.rad(14), 0, 0), trimCol, Enum.Material.Fabric),
+		partSpec("LeftArm", "Block", Vector3.new(0.26, 0.88, 0.26), CFrame.new(-0.68, 1.54, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(14)), robeCol, Enum.Material.SmoothPlastic),
+		partSpec("RightArm", "Block", Vector3.new(0.26, 0.88, 0.26), CFrame.new(0.68, 1.58, -0.18) * CFrame.Angles(math.rad(-32), 0, math.rad(-12)), robeCol, Enum.Material.SmoothPlastic),
 		partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.48, -0.04), Color3.fromRGB(196, 184, 172), Enum.Material.SmoothPlastic),
-		partSpec("Hood", "Wedge", Vector3.new(0.94, 0.92, 0.96), CFrame.new(0, 2.66, 0.08), robeCol, Enum.Material.Fabric),
+		partSpec("HeadCrown", "Wedge", Vector3.new(0.94, 0.92, 0.96), CFrame.new(0, 2.66, 0.08), robeCol, Enum.Material.Fabric),
 		partSpec("Eyes", "Block", Vector3.new(0.52, 0.14, 0.14), CFrame.new(0, 2.52, -0.38), glowCol, Enum.Material.Neon, nil, true),
 		partSpec("Staff", "Cylinder", Vector3.new(2.25, 0.14, 0.14), CFrame.new(0.84, 1.32, -0.22) * CYL_UP, Color3.fromRGB(96, 62, 38), Enum.Material.Wood),
-		partSpec("StaffOrb", "Ball", Vector3.new(0.46, 0.46, 0.46), CFrame.new(0.84, 2.54, -0.22), glowCol, Enum.Material.Neon, nil, true),
+		partSpec("AuraCore", "Ball", Vector3.new(0.48, 0.48, 0.48), CFrame.new(0.84, 2.54, -0.22), glowCol, Enum.Material.Neon, nil, true),
 	}
 end
 
@@ -1051,11 +1058,14 @@ local function makeWingedParts(
 	return {
 		partSpec("Body", "Ball", Vector3.new(1.06, 0.96, 1.56), CFrame.new(0, 1.52, 0), bodyCol, mat),
 		partSpec("Head", "Ball", Vector3.new(0.66, 0.64, 0.74), CFrame.new(0, 2.06, -0.78), bodyCol, mat),
+		partSpec("Eyes", "Block", Vector3.new(0.54, 0.14, 0.16), CFrame.new(0, 2.12, -1.1), accentCol, Enum.Material.Neon, nil, true),
 		partSpec("Beak", "Wedge", Vector3.new(0.24, 0.48, 0.28), CFrame.new(0, 2.04, -1.26) * CFrame.Angles(math.rad(-90), 0, 0), accentCol, accentMat, nil, glow),
-		partSpec("Crest", "Wedge", Vector3.new(0.18, 0.56, 0.64), CFrame.new(0, 2.54, -0.66), accentCol, accentMat, nil, glow),
-		partSpec("WingL", "Wedge", Vector3.new(0.2, 1.62, 1.38), CFrame.new(-1.12, 1.94, 0.04) * CFrame.Angles(0, 0, math.rad(48)), wingCol, accentMat, nil, glow),
-		partSpec("WingR", "Wedge", Vector3.new(0.2, 1.62, 1.38), CFrame.new(1.12, 1.94, 0.04) * CFrame.Angles(0, 0, math.rad(-48)), wingCol, accentMat, nil, glow),
-		partSpec("TailFan", "Block", Vector3.new(1.18, 0.18, 1.24), CFrame.new(0, 1.58, 1.18) * CFrame.Angles(math.rad(22), 0, 0), accentCol, accentMat, nil, glow),
+		partSpec("HeadCrown", "Wedge", Vector3.new(0.2, 0.58, 0.66), CFrame.new(0, 2.56, -0.66), accentCol, accentMat, nil, glow),
+		partSpec("LeftWing", "Wedge", Vector3.new(0.2, 1.68, 1.42), CFrame.new(-1.14, 1.94, 0.04) * CFrame.Angles(0, 0, math.rad(48)), wingCol, accentMat, nil, glow),
+		partSpec("RightWing", "Wedge", Vector3.new(0.2, 1.68, 1.42), CFrame.new(1.14, 1.94, 0.04) * CFrame.Angles(0, 0, math.rad(-48)), wingCol, accentMat, nil, glow),
+		partSpec("TailSegment1", "Block", Vector3.new(0.76, 0.2, 0.68), CFrame.new(0, 1.54, 0.96) * CFrame.Angles(math.rad(16), 0, 0), accentCol, accentMat, nil, glow),
+		partSpec("TailSegment2", "Block", Vector3.new(0.96, 0.18, 0.68), CFrame.new(0, 1.66, 1.54) * CFrame.Angles(math.rad(22), 0, 0), wingCol, accentMat, nil, glow),
+		partSpec("TailSegment3", "Wedge", Vector3.new(1.12, 0.16, 0.72), CFrame.new(0, 1.82, 2.12) * CFrame.Angles(math.rad(28), 0, 0), accentCol, Enum.Material.Neon, nil, true),
 	}
 end
 
@@ -1068,11 +1078,14 @@ local function makeDiwataParts(
 	local auraMat = if glow then Enum.Material.Neon else Enum.Material.Glass
 	return {
 		partSpec("GownSkirt", "Cylinder", Vector3.new(1.38, 1.22, 1.22), CFrame.new(0, 1.05, 0) * CYL_UP, gownCol, Enum.Material.Fabric),
-		partSpec("Torso", "Block", Vector3.new(0.86, 0.94, 0.52), CFrame.new(0, 2.02, 0), gownCol, Enum.Material.Fabric),
-		partSpec("ArmL", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(-0.62, 1.96, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(22)), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
-		partSpec("ArmR", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(0.62, 1.96, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(-22)), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
+		partSpec("Torso", "Block", Vector3.new(0.86, 0.94, 0.52), CFrame.new(0, 2.02, 0), gownCol, Enum.Material.SmoothPlastic),
+		partSpec("Cape", "Block", Vector3.new(1.08, 1.52, 0.12), CFrame.new(0, 1.56, 0.42) * CFrame.Angles(math.rad(18), 0, 0), auraCol, auraMat, 0.18, glow),
+		partSpec("LeftArm", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(-0.62, 1.96, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(22)), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
+		partSpec("RightArm", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(0.62, 1.96, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(-22)), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
 		partSpec("Head", "Ball", Vector3.new(0.72, 0.74, 0.72), CFrame.new(0, 2.86, 0), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
-		partSpec("Crown", "Cylinder", Vector3.new(0.24, 0.82, 0.82), CFrame.new(0, 3.16, 0) * CYL_UP, crownCol, auraMat, nil, glow),
+		partSpec("Eyes", "Block", Vector3.new(0.48, 0.13, 0.14), CFrame.new(0, 2.9, -0.34), auraCol, Enum.Material.Neon, nil, true),
+		partSpec("HeadCrown", "Cylinder", Vector3.new(0.24, 0.84, 0.84), CFrame.new(0, 3.16, 0) * CYL_UP, crownCol, auraMat, nil, glow),
+		partSpec("AuraCore", "Ball", Vector3.new(0.46, 0.46, 0.46), CFrame.new(0, 2.12, -0.44), auraCol, Enum.Material.Neon, nil, true),
 		partSpec("HaloRing", "Cylinder", Vector3.new(0.12, 1.78, 1.78), CFrame.new(0, 2.74, 0.36) * CFrame.Angles(0, math.rad(90), 0), auraCol, auraMat, 0.15, glow),
 		partSpec("FloatRing", "Cylinder", Vector3.new(0.14, 1.92, 1.92), CFrame.new(0, 0.52, 0) * CYL_UP, auraCol, auraMat, 0.2, glow),
 	}
@@ -1093,9 +1106,13 @@ local function makeBeastParts(
 		partSpec("LegRR", "Block", Vector3.new(0.32, 0.86, 0.32), CFrame.new(0.46, 0.43, 0.72), hideCol, mat),
 		partSpec("Body", "Block", Vector3.new(1.26, 1.02, 2.02), CFrame.new(0, 1.24, 0), hideCol, mat),
 		partSpec("Head", "Block", Vector3.new(0.84, 0.76, 0.92), CFrame.new(0, 1.56, -1.24) * CFrame.Angles(math.rad(-10), 0, 0), hideCol, mat),
+		partSpec("HeadCrown", "Wedge", Vector3.new(0.36, 0.48, 0.72), CFrame.new(0, 2.04, -0.96), accentCol, hornMat, nil, glow),
 		partSpec("HornL", "Wedge", Vector3.new(0.24, 0.92, 0.3), CFrame.new(-0.68, 2.02, -1.16) * CFrame.Angles(math.rad(15), math.rad(30), math.rad(38)), hornCol, hornMat, nil, glow),
 		partSpec("HornR", "Wedge", Vector3.new(0.24, 0.92, 0.3), CFrame.new(0.68, 2.02, -1.16) * CFrame.Angles(math.rad(15), math.rad(-30), math.rad(-38)), hornCol, hornMat, nil, glow),
 		partSpec("Eyes", "Block", Vector3.new(0.74, 0.18, 0.18), CFrame.new(0, 1.66, -1.68), accentCol, Enum.Material.Neon, nil, true),
+		partSpec("TailSegment1", "Block", Vector3.new(0.34, 0.32, 0.62), CFrame.new(0, 1.38, 1.24) * CFrame.Angles(math.rad(18), 0, 0), hideCol, mat),
+		partSpec("TailSegment2", "Block", Vector3.new(0.26, 0.26, 0.58), CFrame.new(0, 1.54, 1.76) * CFrame.Angles(math.rad(24), 0, 0), hideCol, mat),
+		partSpec("TailSegment3", "Ball", Vector3.new(0.34, 0.34, 0.42), CFrame.new(0, 1.72, 2.22), accentCol, hornMat, nil, glow),
 	}
 end
 
@@ -1118,11 +1135,14 @@ GameConfig.Trophies = {
 		modelParts = {
 			partSpec("FootL", "Ball", Vector3.new(0.42, 0.3, 0.56), CFrame.new(-0.34, 0.15, -0.05), Color3.fromRGB(96, 62, 34), Enum.Material.Wood),
 			partSpec("FootR", "Ball", Vector3.new(0.42, 0.3, 0.56), CFrame.new(0.34, 0.15, -0.05), Color3.fromRGB(96, 62, 34), Enum.Material.Wood),
-			partSpec("Tunic", "Ball", Vector3.new(1.18, 1.05, 1.08), CFrame.new(0, 0.84, 0), Color3.fromRGB(78, 128, 56), Enum.Material.Fabric),
+			partSpec("Tunic", "Ball", Vector3.new(1.18, 1.05, 1.08), CFrame.new(0, 0.84, 0), Color3.fromRGB(78, 128, 56), Enum.Material.SmoothPlastic),
+			partSpec("LeftArm", "Cylinder", Vector3.new(0.62, 0.24, 0.24), CFrame.new(-0.72, 0.96, -0.08) * CFrame.Angles(0, 0, math.rad(28)), Color3.fromRGB(78, 128, 56), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Cylinder", Vector3.new(0.62, 0.24, 0.24), CFrame.new(0.72, 0.96, -0.08) * CFrame.Angles(0, 0, math.rad(-28)), Color3.fromRGB(78, 128, 56), Enum.Material.SmoothPlastic),
 			partSpec("Head", "Ball", Vector3.new(0.88, 0.84, 0.88), CFrame.new(0, 1.64, -0.04), Color3.fromRGB(224, 178, 138), Enum.Material.SmoothPlastic),
+			partSpec("Eyes", "Block", Vector3.new(0.54, 0.15, 0.14), CFrame.new(0, 1.72, -0.44), Color3.fromRGB(255, 214, 72), Enum.Material.Neon, nil, true),
 			partSpec("WhiteBeard", "Wedge", Vector3.new(0.68, 0.95, 0.42), CFrame.new(0, 1.12, -0.52) * CFrame.Angles(math.rad(180), 0, 0), Color3.fromRGB(246, 248, 252), Enum.Material.Fabric),
 			partSpec("HatBrim", "Cylinder", Vector3.new(0.2, 1.72, 1.72), CFrame.new(0, 2.02, 0) * CYL_UP, Color3.fromRGB(218, 48, 48), Enum.Material.Fabric),
-			partSpec("HatPoint", "Wedge", Vector3.new(0.82, 1.25, 0.82), CFrame.new(0, 2.72, 0), Color3.fromRGB(239, 68, 68), Enum.Material.Fabric),
+			partSpec("HeadCrown", "Wedge", Vector3.new(0.82, 1.25, 0.82), CFrame.new(0, 2.72, 0), Color3.fromRGB(239, 68, 68), Enum.Material.Fabric),
 		},
 	},
 	ClayBanga = {
@@ -1154,12 +1174,17 @@ GameConfig.Trophies = {
 		modelParts = {
 			partSpec("HindLegL", "Block", Vector3.new(0.36, 0.92, 0.58), CFrame.new(-0.48, 0.46, 0.34) * CFrame.Angles(math.rad(-22), 0, 0), Color3.fromRGB(58, 48, 54), Enum.Material.SmoothPlastic),
 			partSpec("HindLegR", "Block", Vector3.new(0.36, 0.92, 0.58), CFrame.new(0.48, 0.46, 0.34) * CFrame.Angles(math.rad(-22), 0, 0), Color3.fromRGB(58, 48, 54), Enum.Material.SmoothPlastic),
+			partSpec("LeftArm", "Block", Vector3.new(0.26, 0.62, 0.28), CFrame.new(-0.56, 0.96, -0.44) * CFrame.Angles(math.rad(-24), 0, 0), Color3.fromRGB(58, 48, 54), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.26, 0.62, 0.28), CFrame.new(0.56, 0.96, -0.44) * CFrame.Angles(math.rad(-24), 0, 0), Color3.fromRGB(58, 48, 54), Enum.Material.SmoothPlastic),
 			partSpec("Torso", "Ball", Vector3.new(1.08, 0.96, 1.48), CFrame.new(0, 1.08, 0), Color3.fromRGB(72, 58, 66), Enum.Material.SmoothPlastic),
 			partSpec("Head", "Block", Vector3.new(0.76, 0.68, 0.96), CFrame.new(0, 1.54, -0.84) * CFrame.Angles(math.rad(18), 0, 0), Color3.fromRGB(68, 54, 62), Enum.Material.SmoothPlastic),
+			partSpec("HeadCrown", "Wedge", Vector3.new(0.26, 0.42, 0.52), CFrame.new(0, 1.98, -0.68), Color3.fromRGB(255, 58, 58), Enum.Material.Neon, nil, true),
 			partSpec("FlapEarL", "Block", Vector3.new(0.18, 0.92, 0.46), CFrame.new(-0.56, 1.74, -0.68) * CFrame.Angles(0, 0, math.rad(34)), Color3.fromRGB(88, 68, 76), Enum.Material.Fabric),
 			partSpec("FlapEarR", "Block", Vector3.new(0.18, 0.92, 0.46), CFrame.new(0.56, 1.74, -0.68) * CFrame.Angles(0, 0, math.rad(-34)), Color3.fromRGB(88, 68, 76), Enum.Material.Fabric),
 			partSpec("RedEyes", "Block", Vector3.new(0.62, 0.16, 0.16), CFrame.new(0, 1.66, -1.28), Color3.fromRGB(255, 58, 58), Enum.Material.Neon, nil, true),
-			partSpec("WhipTail", "Block", Vector3.new(0.2, 0.22, 1.42), CFrame.new(0, 1.18, 1.16) * CFrame.Angles(math.rad(28), 0, 0), Color3.fromRGB(58, 48, 54), Enum.Material.SmoothPlastic),
+			partSpec("TailSegment1", "Block", Vector3.new(0.24, 0.24, 0.56), CFrame.new(0, 1.12, 0.88) * CFrame.Angles(math.rad(22), 0, 0), Color3.fromRGB(58, 48, 54), Enum.Material.SmoothPlastic),
+			partSpec("TailSegment2", "Block", Vector3.new(0.2, 0.2, 0.54), CFrame.new(0, 1.32, 1.34) * CFrame.Angles(math.rad(28), 0, 0), Color3.fromRGB(72, 58, 66), Enum.Material.SmoothPlastic),
+			partSpec("TailSegment3", "Wedge", Vector3.new(0.18, 0.2, 0.52), CFrame.new(0, 1.56, 1.76) * CFrame.Angles(math.rad(32), 0, 0), Color3.fromRGB(255, 58, 58), Enum.Material.Neon, nil, true),
 		},
 	},
 	ToyTrumpo = {
@@ -1175,12 +1200,15 @@ GameConfig.Trophies = {
 		primaryColor = Color3.fromRGB(255, 142, 38),
 		accentColor = Color3.fromRGB(56, 189, 248),
 		modelParts = {
-			partSpec("CoreOrb", "Ball", Vector3.new(1.26, 1.32, 1.26), CFrame.new(0, 1.42, 0), Color3.fromRGB(255, 142, 38), Enum.Material.Neon, nil, true),
+			partSpec("AuraCore", "Ball", Vector3.new(1.26, 1.32, 1.26), CFrame.new(0, 1.42, 0), Color3.fromRGB(255, 142, 38), Enum.Material.Neon, nil, true),
 			partSpec("InnerHeart", "Ball", Vector3.new(0.78, 0.78, 0.78), CFrame.new(0, 1.42, 0), Color3.fromRGB(118, 224, 255), Enum.Material.Neon, nil, true),
-			partSpec("FlameCrown", "Wedge", Vector3.new(0.76, 1.12, 0.76), CFrame.new(0, 2.38, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
-			partSpec("FlameL", "Wedge", Vector3.new(0.42, 0.86, 0.42), CFrame.new(-0.62, 2.02, 0) * CFrame.Angles(0, 0, math.rad(22)), Color3.fromRGB(255, 96, 38), Enum.Material.Neon, nil, true),
-			partSpec("FlameR", "Wedge", Vector3.new(0.42, 0.86, 0.42), CFrame.new(0.62, 2.02, 0) * CFrame.Angles(0, 0, math.rad(-22)), Color3.fromRGB(255, 96, 38), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Wedge", Vector3.new(0.76, 1.12, 0.76), CFrame.new(0, 2.38, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+			partSpec("LeftWing", "Wedge", Vector3.new(0.42, 0.92, 0.46), CFrame.new(-0.74, 1.98, 0) * CFrame.Angles(0, 0, math.rad(28)), Color3.fromRGB(255, 96, 38), Enum.Material.Neon, nil, true),
+			partSpec("RightWing", "Wedge", Vector3.new(0.42, 0.92, 0.46), CFrame.new(0.74, 1.98, 0) * CFrame.Angles(0, 0, math.rad(-28)), Color3.fromRGB(255, 96, 38), Enum.Material.Neon, nil, true),
 			partSpec("EmberRing", "Cylinder", Vector3.new(0.12, 2.15, 2.15), CFrame.new(0, 1.42, 0) * CFrame.Angles(math.rad(68), 0, math.rad(24)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, 0.15, true),
+			partSpec("TailSegment1", "Ball", Vector3.new(0.54, 0.54, 0.54), CFrame.new(0, 1.18, 0.78), Color3.fromRGB(255, 142, 38), Enum.Material.Neon, 0.1, true),
+			partSpec("TailSegment2", "Ball", Vector3.new(0.38, 0.38, 0.38), CFrame.new(0, 1.02, 1.24), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, 0.2, true),
+			partSpec("TailSegment3", "Ball", Vector3.new(0.24, 0.24, 0.24), CFrame.new(0, 0.92, 1.62), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, 0.25, true),
 		},
 	},
 	LataTinCan = {
@@ -1297,13 +1325,16 @@ GameConfig.Trophies = {
 		primaryColor = Color3.fromRGB(48, 34, 52),
 		accentColor = Color3.fromRGB(224, 42, 68),
 		modelParts = {
-			partSpec("HoverTorso", "Block", Vector3.new(0.92, 1.12, 0.56), CFrame.new(0, 1.58, 0), Color3.fromRGB(48, 34, 52), Enum.Material.Fabric),
+			partSpec("HoverTorso", "Block", Vector3.new(0.92, 1.12, 0.56), CFrame.new(0, 1.58, 0), Color3.fromRGB(48, 34, 52), Enum.Material.SmoothPlastic),
 			partSpec("CrimsonSash", "Block", Vector3.new(0.98, 0.46, 0.62), CFrame.new(0, 0.96, 0), Color3.fromRGB(224, 42, 68), Enum.Material.Fabric),
+			partSpec("LeftArm", "Block", Vector3.new(0.24, 0.88, 0.24), CFrame.new(-0.62, 1.62, -0.14) * CFrame.Angles(math.rad(-24), 0, math.rad(16)), Color3.fromRGB(232, 224, 234), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.24, 0.88, 0.24), CFrame.new(0.62, 1.62, -0.14) * CFrame.Angles(math.rad(-24), 0, math.rad(-16)), Color3.fromRGB(232, 224, 234), Enum.Material.SmoothPlastic),
 			partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.52, -0.06), Color3.fromRGB(232, 224, 234), Enum.Material.SmoothPlastic),
-			partSpec("HairSweep", "Block", Vector3.new(0.84, 1.18, 0.36), CFrame.new(0, 2.18, 0.38) * CFrame.Angles(math.rad(16), 0, 0), Color3.fromRGB(24, 20, 28), Enum.Material.SmoothPlastic),
+			partSpec("HeadCrown", "Wedge", Vector3.new(0.32, 0.42, 0.28), CFrame.new(0, 2.96, -0.06), Color3.fromRGB(224, 42, 68), Enum.Material.Neon, nil, true),
+			partSpec("Cape", "Block", Vector3.new(0.84, 1.24, 0.28), CFrame.new(0, 2.12, 0.38) * CFrame.Angles(math.rad(18), 0, 0), Color3.fromRGB(24, 20, 28), Enum.Material.SmoothPlastic),
 			partSpec("NightEyes", "Block", Vector3.new(0.52, 0.14, 0.14), CFrame.new(0, 2.58, -0.4), Color3.fromRGB(255, 52, 78), Enum.Material.Neon, nil, true),
-			partSpec("BatWingL", "Wedge", Vector3.new(0.18, 1.72, 1.65), CFrame.new(-1.26, 2.08, 0.24) * CFrame.Angles(0, 0, math.rad(54)), Color3.fromRGB(42, 26, 48), Enum.Material.SmoothPlastic),
-			partSpec("BatWingR", "Wedge", Vector3.new(0.18, 1.72, 1.65), CFrame.new(1.26, 2.08, 0.24) * CFrame.Angles(0, 0, math.rad(-54)), Color3.fromRGB(42, 26, 48), Enum.Material.SmoothPlastic),
+			partSpec("LeftWing", "Wedge", Vector3.new(0.18, 1.78, 1.68), CFrame.new(-1.26, 2.08, 0.24) * CFrame.Angles(0, 0, math.rad(54)), Color3.fromRGB(42, 26, 48), Enum.Material.SmoothPlastic),
+			partSpec("RightWing", "Wedge", Vector3.new(0.18, 1.78, 1.68), CFrame.new(1.26, 2.08, 0.24) * CFrame.Angles(0, 0, math.rad(-54)), Color3.fromRGB(42, 26, 48), Enum.Material.SmoothPlastic),
 		},
 	},
 	PandesalBasket = {
@@ -1824,14 +1855,17 @@ GameConfig.Trophies = {
 			partSpec("LegL", "Block", Vector3.new(0.58, 1.16, 0.58), CFrame.new(-0.52, 0.58, 0), Color3.fromRGB(118, 124, 136), Enum.Material.Granite),
 			partSpec("LegR", "Block", Vector3.new(0.58, 1.16, 0.58), CFrame.new(0.52, 0.58, 0), Color3.fromRGB(118, 124, 136), Enum.Material.Granite),
 			partSpec("Torso", "Block", Vector3.new(1.88, 1.42, 1.12), CFrame.new(0, 1.88, 0), Color3.fromRGB(186, 134, 96), Enum.Material.SmoothPlastic),
+			partSpec("AuraCore", "Ball", Vector3.new(0.54, 0.54, 0.24), CFrame.new(0, 1.98, -0.58), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+			partSpec("Cape", "Block", Vector3.new(1.52, 1.46, 0.16), CFrame.new(0, 1.62, 0.64) * CFrame.Angles(math.rad(14), 0, 0), Color3.fromRGB(196, 48, 48), Enum.Material.Fabric),
 			partSpec("RockShoulderL", "Ball", Vector3.new(0.86, 0.86, 0.86), CFrame.new(-1.18, 2.38, 0), Color3.fromRGB(128, 134, 146), Enum.Material.Granite),
 			partSpec("RockShoulderR", "Ball", Vector3.new(0.86, 0.86, 0.86), CFrame.new(1.18, 2.38, 0), Color3.fromRGB(128, 134, 146), Enum.Material.Granite),
-			partSpec("ArmL", "Block", Vector3.new(0.52, 1.32, 0.52), CFrame.new(-1.32, 1.68, -0.22) * CFrame.Angles(math.rad(-26), 0, math.rad(16)), Color3.fromRGB(186, 134, 96), Enum.Material.SmoothPlastic),
-			partSpec("ArmR", "Block", Vector3.new(0.52, 1.32, 0.52), CFrame.new(1.32, 1.68, -0.22) * CFrame.Angles(math.rad(-26), 0, math.rad(-16)), Color3.fromRGB(186, 134, 96), Enum.Material.SmoothPlastic),
+			partSpec("LeftArm", "Block", Vector3.new(0.52, 1.32, 0.52), CFrame.new(-1.32, 1.68, -0.22) * CFrame.Angles(math.rad(-26), 0, math.rad(16)), Color3.fromRGB(186, 134, 96), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.52, 1.32, 0.52), CFrame.new(1.32, 1.68, -0.22) * CFrame.Angles(math.rad(-26), 0, math.rad(-16)), Color3.fromRGB(186, 134, 96), Enum.Material.SmoothPlastic),
 			partSpec("ChainCuffL", "Cylinder", Vector3.new(0.28, 0.68, 0.68), CFrame.new(-1.38, 1.16, -0.46) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
 			partSpec("ChainCuffR", "Cylinder", Vector3.new(0.28, 0.68, 0.68), CFrame.new(1.38, 1.16, -0.46) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
 			partSpec("Head", "Ball", Vector3.new(0.92, 0.92, 0.92), CFrame.new(0, 3.04, 0), Color3.fromRGB(198, 146, 108), Enum.Material.SmoothPlastic),
-			partSpec("Headband", "Cylinder", Vector3.new(0.22, 0.98, 0.98), CFrame.new(0, 3.24, 0) * CYL_UP, Color3.fromRGB(239, 68, 68), Enum.Material.Neon, nil, true),
+			partSpec("Eyes", "Block", Vector3.new(0.58, 0.16, 0.16), CFrame.new(0, 3.08, -0.46), Color3.fromRGB(255, 224, 96), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Cylinder", Vector3.new(0.22, 0.98, 0.98), CFrame.new(0, 3.24, 0) * CYL_UP, Color3.fromRGB(239, 68, 68), Enum.Material.Neon, nil, true),
 		},
 	},
 	-- ========================================================================
@@ -1892,12 +1926,17 @@ GameConfig.Trophies = {
 		primaryColor = Color3.fromRGB(48, 42, 46),
 		accentColor = Color3.fromRGB(72, 245, 255),
 		modelParts = {
-			partSpec("LegL", "Block", Vector3.new(0.38, 1.0, 0.38), CFrame.new(-0.28, 0.5, 0), Color3.fromRGB(36, 36, 44), Enum.Material.Fabric),
-			partSpec("LegR", "Block", Vector3.new(0.38, 1.0, 0.38), CFrame.new(0.28, 0.5, 0), Color3.fromRGB(36, 36, 44), Enum.Material.Fabric),
-			partSpec("Vest", "Block", Vector3.new(1.16, 1.22, 0.64), CFrame.new(0, 1.6, 0), Color3.fromRGB(48, 42, 46), Enum.Material.Fabric),
+			partSpec("LegL", "Block", Vector3.new(0.38, 1.0, 0.38), CFrame.new(-0.28, 0.5, 0), Color3.fromRGB(36, 36, 44), Enum.Material.SmoothPlastic),
+			partSpec("LegR", "Block", Vector3.new(0.38, 1.0, 0.38), CFrame.new(0.28, 0.5, 0), Color3.fromRGB(36, 36, 44), Enum.Material.SmoothPlastic),
+			partSpec("Vest", "Block", Vector3.new(1.16, 1.22, 0.64), CFrame.new(0, 1.6, 0), Color3.fromRGB(48, 42, 46), Enum.Material.SmoothPlastic),
 			partSpec("RedScarf", "Block", Vector3.new(1.24, 0.3, 0.72), CFrame.new(0, 2.12, 0), Color3.fromRGB(224, 42, 54), Enum.Material.Fabric),
+			partSpec("Cape", "Block", Vector3.new(1.12, 1.44, 0.14), CFrame.new(0, 1.48, 0.42) * CFrame.Angles(math.rad(16), 0, 0), Color3.fromRGB(224, 42, 54), Enum.Material.Fabric),
 			partSpec("Head", "Ball", Vector3.new(0.76, 0.78, 0.76), CFrame.new(0, 2.58, 0), Color3.fromRGB(218, 168, 128), Enum.Material.SmoothPlastic),
-			partSpec("ArmR", "Block", Vector3.new(0.32, 0.96, 0.32), CFrame.new(0.78, 1.82, -0.26) * CFrame.Angles(math.rad(-54), 0, math.rad(-12)), Color3.fromRGB(218, 168, 128), Enum.Material.SmoothPlastic),
+			partSpec("Eyes", "Block", Vector3.new(0.5, 0.14, 0.14), CFrame.new(0, 2.62, -0.36), Color3.fromRGB(72, 245, 255), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Cylinder", Vector3.new(0.2, 0.82, 0.82), CFrame.new(0, 2.82, 0) * CYL_UP, Color3.fromRGB(224, 42, 54), Enum.Material.Fabric),
+			partSpec("LeftArm", "Block", Vector3.new(0.32, 0.96, 0.32), CFrame.new(-0.78, 1.62, -0.1) * CFrame.Angles(math.rad(-16), 0, math.rad(12)), Color3.fromRGB(218, 168, 128), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.32, 0.96, 0.32), CFrame.new(0.78, 1.82, -0.26) * CFrame.Angles(math.rad(-54), 0, math.rad(-12)), Color3.fromRGB(218, 168, 128), Enum.Material.SmoothPlastic),
+			partSpec("AuraCore", "Ball", Vector3.new(0.38, 0.38, 0.38), CFrame.new(0.88, 2.24, -0.62), Color3.fromRGB(72, 245, 255), Enum.Material.Neon, nil, true),
 			partSpec("BalarawHilt", "Block", Vector3.new(0.68, 0.18, 0.2), CFrame.new(0.88, 2.24, -0.62), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
 			partSpec("BalarawBlade", "Block", Vector3.new(0.22, 1.95, 0.1), CFrame.new(0.88, 3.24, -0.68), Color3.fromRGB(72, 245, 255), Enum.Material.Neon, nil, true),
 		},
@@ -1918,12 +1957,13 @@ GameConfig.Trophies = {
 			partSpec("LegL", "Block", Vector3.new(0.62, 1.28, 0.62), CFrame.new(-0.54, 0.64, 0), Color3.fromRGB(62, 44, 34), Enum.Material.Wood),
 			partSpec("LegR", "Block", Vector3.new(0.62, 1.28, 0.62), CFrame.new(0.54, 0.64, 0), Color3.fromRGB(62, 44, 34), Enum.Material.Wood),
 			partSpec("Torso", "Block", Vector3.new(1.92, 1.56, 1.18), CFrame.new(0, 2.04, 0), Color3.fromRGB(54, 38, 30), Enum.Material.Wood),
-			partSpec("ArmL", "Block", Vector3.new(0.52, 1.48, 0.52), CFrame.new(-1.26, 1.92, -0.08), Color3.fromRGB(62, 44, 34), Enum.Material.Wood),
-			partSpec("ArmR", "Block", Vector3.new(0.52, 1.48, 0.52), CFrame.new(1.26, 2.02, -0.28) * CFrame.Angles(math.rad(-32), 0, 0), Color3.fromRGB(62, 44, 34), Enum.Material.Wood),
+			partSpec("LeftArm", "Block", Vector3.new(0.52, 1.48, 0.52), CFrame.new(-1.26, 1.92, -0.08), Color3.fromRGB(62, 44, 34), Enum.Material.Wood),
+			partSpec("RightArm", "Block", Vector3.new(0.52, 1.48, 0.52), CFrame.new(1.26, 2.02, -0.28) * CFrame.Angles(math.rad(-32), 0, 0), Color3.fromRGB(62, 44, 34), Enum.Material.Wood),
 			partSpec("Head", "Ball", Vector3.new(1.04, 1.02, 1.02), CFrame.new(0, 3.26, -0.06), Color3.fromRGB(58, 42, 34), Enum.Material.Wood),
+			partSpec("HeadCrown", "Wedge", Vector3.new(0.74, 0.54, 0.84), CFrame.new(0, 3.84, 0.04), Color3.fromRGB(48, 128, 56), Enum.Material.SmoothPlastic),
 			partSpec("AmberEyes", "Block", Vector3.new(0.68, 0.2, 0.18), CFrame.new(0, 3.38, -0.52), Color3.fromRGB(255, 178, 38), Enum.Material.Neon, nil, true),
 			partSpec("CigarStick", "Cylinder", Vector3.new(1.48, 0.24, 0.24), CFrame.new(0.76, 3.04, -0.82) * CFrame.Angles(0, math.rad(48), 0), Color3.fromRGB(128, 78, 42), Enum.Material.Wood),
-			partSpec("CigarEmber", "Ball", Vector3.new(0.42, 0.42, 0.42), CFrame.new(1.28, 3.04, -1.32), Color3.fromRGB(255, 92, 24), Enum.Material.Neon, nil, true),
+			partSpec("AuraCore", "Ball", Vector3.new(0.44, 0.44, 0.44), CFrame.new(1.28, 3.04, -1.32), Color3.fromRGB(255, 92, 24), Enum.Material.Neon, nil, true),
 		},
 	},
 	TikbalangMane = {
@@ -1941,12 +1981,15 @@ GameConfig.Trophies = {
 		modelParts = {
 			partSpec("LegL", "Block", Vector3.new(0.42, 1.42, 0.46), CFrame.new(-0.42, 0.71, 0), Color3.fromRGB(72, 54, 44), Enum.Material.Slate),
 			partSpec("LegR", "Block", Vector3.new(0.42, 1.42, 0.46), CFrame.new(0.42, 0.71, 0), Color3.fromRGB(72, 54, 44), Enum.Material.Slate),
-			partSpec("Torso", "Block", Vector3.new(1.36, 1.38, 0.88), CFrame.new(0, 2.08, 0), Color3.fromRGB(82, 62, 52), Enum.Material.Slate),
-			partSpec("ArmL", "Block", Vector3.new(0.36, 1.36, 0.36), CFrame.new(-0.92, 1.98, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(12)), Color3.fromRGB(72, 54, 44), Enum.Material.Slate),
-			partSpec("ArmR", "Block", Vector3.new(0.36, 1.36, 0.36), CFrame.new(0.92, 1.98, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(-12)), Color3.fromRGB(72, 54, 44), Enum.Material.Slate),
-			partSpec("HorseSnout", "Block", Vector3.new(0.72, 0.76, 1.42), CFrame.new(0, 3.16, -0.34) * CFrame.Angles(math.rad(16), 0, 0), Color3.fromRGB(88, 68, 56), Enum.Material.Slate),
-			partSpec("GoldenMane", "Wedge", Vector3.new(0.34, 1.28, 0.78), CFrame.new(0, 3.48, 0.28), Color3.fromRGB(255, 214, 64), Enum.Material.Neon, nil, true),
+			partSpec("Torso", "Block", Vector3.new(1.36, 1.38, 0.88), CFrame.new(0, 2.08, 0), Color3.fromRGB(82, 62, 52), Enum.Material.SmoothPlastic),
+			partSpec("LeftArm", "Block", Vector3.new(0.36, 1.36, 0.36), CFrame.new(-0.92, 1.98, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(12)), Color3.fromRGB(72, 54, 44), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.36, 1.36, 0.36), CFrame.new(0.92, 1.98, -0.1) * CFrame.Angles(math.rad(-14), 0, math.rad(-12)), Color3.fromRGB(72, 54, 44), Enum.Material.SmoothPlastic),
+			partSpec("HorseSnout", "Block", Vector3.new(0.72, 0.76, 1.42), CFrame.new(0, 3.16, -0.34) * CFrame.Angles(math.rad(16), 0, 0), Color3.fromRGB(88, 68, 56), Enum.Material.SmoothPlastic),
+			partSpec("HeadCrown", "Wedge", Vector3.new(0.34, 1.28, 0.78), CFrame.new(0, 3.48, 0.28), Color3.fromRGB(255, 214, 64), Enum.Material.Neon, nil, true),
 			partSpec("EyeGlow", "Block", Vector3.new(0.76, 0.18, 0.2), CFrame.new(0, 3.28, -0.68), Color3.fromRGB(244, 63, 94), Enum.Material.Neon, nil, true),
+			partSpec("TailSegment1", "Block", Vector3.new(0.28, 0.28, 0.56), CFrame.new(0, 1.54, 0.68) * CFrame.Angles(math.rad(-18), 0, 0), Color3.fromRGB(255, 214, 64), Enum.Material.Neon, nil, true),
+			partSpec("TailSegment2", "Block", Vector3.new(0.24, 0.24, 0.54), CFrame.new(0, 1.38, 1.16) * CFrame.Angles(math.rad(-26), 0, 0), Color3.fromRGB(255, 186, 48), Enum.Material.Neon, nil, true),
+			partSpec("TailSegment3", "Wedge", Vector3.new(0.22, 0.24, 0.52), CFrame.new(0, 1.18, 1.62) * CFrame.Angles(math.rad(-32), 0, 0), Color3.fromRGB(244, 63, 94), Enum.Material.Neon, nil, true),
 		},
 	},
 	MakilingHarp = {
@@ -1964,9 +2007,14 @@ GameConfig.Trophies = {
 		modelParts = {
 			partSpec("EmeraldGown", "Cylinder", Vector3.new(1.52, 1.28, 1.28), CFrame.new(0, 1.12, 0) * CYL_UP, Color3.fromRGB(46, 186, 118), Enum.Material.Fabric),
 			partSpec("GoldSash", "Cylinder", Vector3.new(0.24, 1.12, 1.12), CFrame.new(0, 1.62, 0) * CYL_UP, Color3.fromRGB(255, 214, 72), Enum.Material.Metal),
-			partSpec("Torso", "Block", Vector3.new(0.84, 0.92, 0.52), CFrame.new(0, 2.12, 0), Color3.fromRGB(58, 206, 134), Enum.Material.Fabric),
+			partSpec("Torso", "Block", Vector3.new(0.84, 0.92, 0.52), CFrame.new(0, 2.12, 0), Color3.fromRGB(58, 206, 134), Enum.Material.SmoothPlastic),
+			partSpec("Cape", "Block", Vector3.new(1.16, 1.62, 0.12), CFrame.new(0, 1.68, 0.44) * CFrame.Angles(math.rad(18), 0, 0), Color3.fromRGB(72, 248, 188), Enum.Material.Neon, 0.18, true),
+			partSpec("LeftArm", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(-0.62, 2.06, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(20)), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(0.62, 2.06, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(-20)), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
 			partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.94, 0), Color3.fromRGB(238, 198, 168), Enum.Material.SmoothPlastic),
-			partSpec("FlowerTiara", "Cylinder", Vector3.new(0.24, 0.86, 0.86), CFrame.new(0, 3.24, 0) * CYL_UP, Color3.fromRGB(255, 218, 86), Enum.Material.Neon, nil, true),
+			partSpec("Eyes", "Block", Vector3.new(0.48, 0.13, 0.14), CFrame.new(0, 2.98, -0.35), Color3.fromRGB(72, 248, 188), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Cylinder", Vector3.new(0.24, 0.86, 0.86), CFrame.new(0, 3.24, 0) * CYL_UP, Color3.fromRGB(255, 218, 86), Enum.Material.Neon, nil, true),
+			partSpec("AuraCore", "Ball", Vector3.new(0.48, 0.48, 0.48), CFrame.new(0, 2.22, -0.46), Color3.fromRGB(255, 218, 86), Enum.Material.Neon, nil, true),
 			partSpec("ForestHalo", "Cylinder", Vector3.new(0.14, 1.95, 1.95), CFrame.new(0, 2.74, 0.38) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(72, 248, 188), Enum.Material.Neon, 0.15, true),
 			partSpec("MistRing", "Cylinder", Vector3.new(0.16, 1.92, 1.92), CFrame.new(0, 0.52, 0) * CYL_UP, Color3.fromRGB(45, 245, 216), Enum.Material.Neon, 0.2, true),
 		},
@@ -1984,12 +2032,16 @@ GameConfig.Trophies = {
 		primaryColor = Color3.fromRGB(255, 114, 68),
 		accentColor = Color3.fromRGB(56, 189, 248),
 		modelParts = {
-			partSpec("Body", "Ball", Vector3.new(1.12, 1.06, 1.56), CFrame.new(0, 1.52, 0), Color3.fromRGB(255, 96, 62), Enum.Material.Neon, nil, true),
-			partSpec("WingL", "Wedge", Vector3.new(0.22, 1.72, 1.48), CFrame.new(-1.16, 2.02, 0) * CFrame.Angles(0, 0, math.rad(46)), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
-			partSpec("WingR", "Wedge", Vector3.new(0.22, 1.72, 1.48), CFrame.new(1.16, 2.02, 0) * CFrame.Angles(0, 0, math.rad(-46)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
-			partSpec("Head", "Ball", Vector3.new(0.64, 0.64, 0.72), CFrame.new(0, 2.28, -0.62), Color3.fromRGB(255, 224, 96), Enum.Material.Metal),
-			partSpec("TailPlumeL", "Block", Vector3.new(0.32, 1.85, 0.16), CFrame.new(-0.38, 1.56, 0.98) * CFrame.Angles(math.rad(-48), 0, math.rad(14)), Color3.fromRGB(168, 85, 247), Enum.Material.Neon, nil, true),
-			partSpec("TailPlumeR", "Block", Vector3.new(0.32, 1.85, 0.16), CFrame.new(0.38, 1.56, 0.98) * CFrame.Angles(math.rad(-48), 0, math.rad(-14)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("Body", "Ball", Vector3.new(1.12, 1.06, 1.56), CFrame.new(0, 1.52, 0), Color3.fromRGB(255, 96, 62), Enum.Material.SmoothPlastic),
+			partSpec("AuraCore", "Ball", Vector3.new(0.56, 0.56, 0.56), CFrame.new(0, 1.56, -0.66), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("LeftWing", "Wedge", Vector3.new(0.22, 1.78, 1.52), CFrame.new(-1.18, 2.02, 0) * CFrame.Angles(0, 0, math.rad(46)), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+			partSpec("RightWing", "Wedge", Vector3.new(0.22, 1.78, 1.52), CFrame.new(1.18, 2.02, 0) * CFrame.Angles(0, 0, math.rad(-46)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
+			partSpec("Head", "Ball", Vector3.new(0.64, 0.64, 0.72), CFrame.new(0, 2.28, -0.62), Color3.fromRGB(255, 224, 96), Enum.Material.SmoothPlastic),
+			partSpec("Eyes", "Block", Vector3.new(0.52, 0.14, 0.16), CFrame.new(0, 2.34, -0.94), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Wedge", Vector3.new(0.24, 0.66, 0.68), CFrame.new(0, 2.76, -0.56), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+			partSpec("TailSegment1", "Block", Vector3.new(0.64, 0.2, 0.76), CFrame.new(0, 1.54, 0.96) * CFrame.Angles(math.rad(-14), 0, 0), Color3.fromRGB(168, 85, 247), Enum.Material.Neon, nil, true),
+			partSpec("TailSegment2", "Block", Vector3.new(0.84, 0.18, 0.78), CFrame.new(0, 1.42, 1.62) * CFrame.Angles(math.rad(-22), 0, 0), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
+			partSpec("TailSegment3", "Wedge", Vector3.new(1.06, 0.16, 0.84), CFrame.new(0, 1.24, 2.28) * CFrame.Angles(math.rad(-28), 0, 0), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
 		},
 	},
 	-- ========================================================================
@@ -2092,11 +2144,16 @@ GameConfig.Trophies = {
 		primaryColor = Color3.fromRGB(32, 192, 228),
 		accentColor = Color3.fromRGB(255, 248, 232),
 		modelParts = {
-			partSpec("TailFin", "Wedge", Vector3.new(0.96, 0.78, 0.42), CFrame.new(0, 0.64, 0.56) * CFrame.Angles(math.rad(36), 0, 0), Color3.fromRGB(45, 224, 248), Enum.Material.Neon, nil, true),
-			partSpec("MermaidTail", "Cylinder", Vector3.new(1.26, 0.88, 0.88), CFrame.new(0, 1.24, 0.12) * CFrame.Angles(math.rad(16), 0, math.rad(90)), Color3.fromRGB(32, 192, 228), Enum.Material.SmoothPlastic),
+			partSpec("TailSegment1", "Cylinder", Vector3.new(0.76, 0.84, 0.84), CFrame.new(0, 1.48, 0.14) * CFrame.Angles(math.rad(16), 0, math.rad(90)), Color3.fromRGB(32, 192, 228), Enum.Material.SmoothPlastic),
+			partSpec("TailSegment2", "Cylinder", Vector3.new(0.68, 0.64, 0.64), CFrame.new(0, 0.96, 0.44) * CFrame.Angles(math.rad(34), 0, math.rad(90)), Color3.fromRGB(38, 214, 240), Enum.Material.SmoothPlastic),
+			partSpec("TailSegment3", "Wedge", Vector3.new(1.06, 0.78, 0.44), CFrame.new(0, 0.56, 0.88) * CFrame.Angles(math.rad(46), 0, 0), Color3.fromRGB(45, 224, 248), Enum.Material.Neon, nil, true),
 			partSpec("Torso", "Block", Vector3.new(0.84, 0.92, 0.52), CFrame.new(0, 2.18, 0), Color3.fromRGB(238, 198, 174), Enum.Material.SmoothPlastic),
+			partSpec("LeftArm", "Block", Vector3.new(0.24, 0.84, 0.24), CFrame.new(-0.6, 2.14, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(20)), Color3.fromRGB(238, 198, 174), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.24, 0.84, 0.24), CFrame.new(0.6, 2.18, -0.16) * CFrame.Angles(math.rad(-32), 0, math.rad(-16)), Color3.fromRGB(238, 198, 174), Enum.Material.SmoothPlastic),
+			partSpec("AuraCore", "Ball", Vector3.new(0.42, 0.42, 0.42), CFrame.new(0, 2.26, -0.38), Color3.fromRGB(255, 248, 232), Enum.Material.Neon, nil, true),
 			partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.98, 0), Color3.fromRGB(238, 198, 174), Enum.Material.SmoothPlastic),
-			partSpec("PearlCrown", "Cylinder", Vector3.new(0.24, 0.84, 0.84), CFrame.new(0, 3.28, 0) * CYL_UP, Color3.fromRGB(255, 248, 232), Enum.Material.Neon, nil, true),
+			partSpec("Eyes", "Block", Vector3.new(0.48, 0.13, 0.14), CFrame.new(0, 3.02, -0.35), Color3.fromRGB(56, 224, 255), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Cylinder", Vector3.new(0.24, 0.84, 0.84), CFrame.new(0, 3.28, 0) * CYL_UP, Color3.fromRGB(255, 248, 232), Enum.Material.Neon, nil, true),
 			partSpec("TridentShaft", "Cylinder", Vector3.new(2.25, 0.14, 0.14), CFrame.new(0.84, 2.08, -0.24) * CYL_UP, Color3.fromRGB(255, 214, 72), Enum.Material.Metal),
 			partSpec("TridentProngs", "Block", Vector3.new(0.88, 0.56, 0.16), CFrame.new(0.84, 3.32, -0.24), Color3.fromRGB(56, 224, 255), Enum.Material.Neon, nil, true),
 		},
@@ -2135,11 +2192,13 @@ GameConfig.Trophies = {
 			partSpec("BootR", "Block", Vector3.new(0.36, 0.96, 0.36), CFrame.new(0.28, 0.86, 0.24) * CFrame.Angles(math.rad(22), 0, 0), Color3.fromRGB(228, 36, 48), Enum.Material.SmoothPlastic),
 			partSpec("HeroTorso", "Block", Vector3.new(1.06, 1.18, 0.62), CFrame.new(0, 1.88, 0), Color3.fromRGB(232, 38, 52), Enum.Material.SmoothPlastic),
 			partSpec("GoldBelt", "Block", Vector3.new(1.12, 0.26, 0.68), CFrame.new(0, 1.38, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("StarEmblem", "Ball", Vector3.new(0.46, 0.46, 0.22), CFrame.new(0, 1.96, -0.34), Color3.fromRGB(255, 228, 86), Enum.Material.Neon, nil, true),
-			partSpec("RedCape", "Block", Vector3.new(1.22, 1.56, 0.14), CFrame.new(0, 1.66, 0.54) * CFrame.Angles(math.rad(24), 0, 0), Color3.fromRGB(224, 34, 46), Enum.Material.Fabric),
-			partSpec("ArmL", "Block", Vector3.new(0.3, 0.96, 0.3), CFrame.new(-0.74, 2.28, -0.26) * CFrame.Angles(math.rad(-68), 0, math.rad(16)), Color3.fromRGB(238, 194, 158), Enum.Material.SmoothPlastic),
-			partSpec("ArmR", "Block", Vector3.new(0.3, 0.96, 0.3), CFrame.new(0.74, 2.28, -0.26) * CFrame.Angles(math.rad(-68), 0, math.rad(-16)), Color3.fromRGB(238, 194, 158), Enum.Material.SmoothPlastic),
+			partSpec("AuraCore", "Ball", Vector3.new(0.46, 0.46, 0.22), CFrame.new(0, 1.96, -0.34), Color3.fromRGB(255, 228, 86), Enum.Material.Neon, nil, true),
+			partSpec("Cape", "Block", Vector3.new(1.22, 1.56, 0.14), CFrame.new(0, 1.66, 0.54) * CFrame.Angles(math.rad(24), 0, 0), Color3.fromRGB(224, 34, 46), Enum.Material.Fabric),
+			partSpec("LeftArm", "Block", Vector3.new(0.3, 0.96, 0.3), CFrame.new(-0.74, 2.28, -0.26) * CFrame.Angles(math.rad(-68), 0, math.rad(16)), Color3.fromRGB(238, 194, 158), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.3, 0.96, 0.3), CFrame.new(0.74, 2.28, -0.26) * CFrame.Angles(math.rad(-68), 0, math.rad(-16)), Color3.fromRGB(238, 194, 158), Enum.Material.SmoothPlastic),
 			partSpec("Head", "Ball", Vector3.new(0.76, 0.78, 0.76), CFrame.new(0, 2.84, -0.06), Color3.fromRGB(238, 194, 158), Enum.Material.SmoothPlastic),
+			partSpec("Eyes", "Block", Vector3.new(0.48, 0.13, 0.14), CFrame.new(0, 2.88, -0.41), Color3.fromRGB(255, 228, 86), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Cylinder", Vector3.new(0.22, 0.84, 0.84), CFrame.new(0, 3.16, -0.06) * CYL_UP, Color3.fromRGB(255, 214, 52), Enum.Material.Neon, nil, true),
 			partSpec("WingedHelm", "Wedge", Vector3.new(0.2, 0.76, 0.68), CFrame.new(-0.56, 3.12, -0.04) * CFrame.Angles(0, 0, math.rad(38)), Color3.fromRGB(255, 214, 52), Enum.Material.Neon, nil, true),
 			partSpec("WingedHelmR", "Wedge", Vector3.new(0.2, 0.76, 0.68), CFrame.new(0.56, 3.12, -0.04) * CFrame.Angles(0, 0, math.rad(-38)), Color3.fromRGB(255, 214, 52), Enum.Material.Neon, nil, true),
 		},
@@ -2160,12 +2219,13 @@ GameConfig.Trophies = {
 			partSpec("BootL", "Block", Vector3.new(0.42, 0.98, 0.42), CFrame.new(-0.32, 0.88, 0.24) * CFrame.Angles(math.rad(22), 0, 0), Color3.fromRGB(228, 38, 52), Enum.Material.SmoothPlastic),
 			partSpec("BootR", "Block", Vector3.new(0.42, 0.98, 0.42), CFrame.new(0.32, 0.88, 0.24) * CFrame.Angles(math.rad(22), 0, 0), Color3.fromRGB(228, 38, 52), Enum.Material.SmoothPlastic),
 			partSpec("SuitTorso", "Block", Vector3.new(1.36, 1.32, 0.76), CFrame.new(0, 1.96, 0), Color3.fromRGB(37, 99, 235), Enum.Material.SmoothPlastic),
-			partSpec("BarbellBar", "Cylinder", Vector3.new(0.84, 0.16, 0.16), CFrame.new(0, 2.08, -0.42), Color3.fromRGB(255, 224, 72), Enum.Material.Neon, nil, true),
-			partSpec("RedCape", "Block", Vector3.new(1.34, 1.62, 0.14), CFrame.new(0, 1.72, 0.58) * CFrame.Angles(math.rad(24), 0, 0), Color3.fromRGB(232, 38, 48), Enum.Material.Fabric),
-			partSpec("ArmL", "Block", Vector3.new(0.38, 1.04, 0.38), CFrame.new(-0.92, 2.34, -0.3) * CFrame.Angles(math.rad(-72), 0, math.rad(12)), Color3.fromRGB(37, 99, 235), Enum.Material.SmoothPlastic),
-			partSpec("ArmR", "Block", Vector3.new(0.38, 1.04, 0.38), CFrame.new(0.92, 2.34, -0.3) * CFrame.Angles(math.rad(-72), 0, math.rad(-12)), Color3.fromRGB(37, 99, 235), Enum.Material.SmoothPlastic),
+			partSpec("AuraCore", "Cylinder", Vector3.new(0.84, 0.2, 0.2), CFrame.new(0, 2.08, -0.42), Color3.fromRGB(255, 224, 72), Enum.Material.Neon, nil, true),
+			partSpec("Cape", "Block", Vector3.new(1.34, 1.62, 0.14), CFrame.new(0, 1.72, 0.58) * CFrame.Angles(math.rad(24), 0, 0), Color3.fromRGB(232, 38, 48), Enum.Material.Fabric),
+			partSpec("LeftArm", "Block", Vector3.new(0.38, 1.04, 0.38), CFrame.new(-0.92, 2.34, -0.3) * CFrame.Angles(math.rad(-72), 0, math.rad(12)), Color3.fromRGB(37, 99, 235), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.38, 1.04, 0.38), CFrame.new(0.92, 2.34, -0.3) * CFrame.Angles(math.rad(-72), 0, math.rad(-12)), Color3.fromRGB(37, 99, 235), Enum.Material.SmoothPlastic),
 			partSpec("Head", "Ball", Vector3.new(0.78, 0.8, 0.78), CFrame.new(0, 2.98, -0.06), Color3.fromRGB(228, 178, 138), Enum.Material.SmoothPlastic),
-			partSpec("GoldCrest", "Block", Vector3.new(0.42, 0.3, 0.24), CFrame.new(0, 3.36, -0.26), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+			partSpec("Eyes", "Block", Vector3.new(0.5, 0.14, 0.14), CFrame.new(0, 3.02, -0.42), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Block", Vector3.new(0.42, 0.3, 0.24), CFrame.new(0, 3.36, -0.26), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
 		},
 	},
 	SampaguitaScepter = {
@@ -2224,12 +2284,16 @@ GameConfig.Trophies = {
 		accentColor = Color3.fromRGB(255, 209, 42),
 		modelParts = {
 			partSpec("Body", "Ball", Vector3.new(1.18, 1.08, 1.72), CFrame.new(0, 1.48, 0), Color3.fromRGB(244, 63, 94), Enum.Material.SmoothPlastic),
+			partSpec("AuraCore", "Ball", Vector3.new(0.52, 0.52, 0.52), CFrame.new(0, 1.56, -0.78), Color3.fromRGB(255, 224, 80), Enum.Material.Neon, nil, true),
 			partSpec("NeckHead", "Block", Vector3.new(0.52, 0.96, 0.58), CFrame.new(0, 2.2, -0.72) * CFrame.Angles(math.rad(14), 0, 0), Color3.fromRGB(244, 63, 94), Enum.Material.SmoothPlastic),
+			partSpec("Eyes", "Block", Vector3.new(0.54, 0.14, 0.16), CFrame.new(0, 2.48, -0.96), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
 			partSpec("Beak", "Wedge", Vector3.new(0.24, 0.46, 0.28), CFrame.new(0, 2.48, -1.18) * CFrame.Angles(math.rad(-90), 0, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
-			partSpec("CrownCrest", "Wedge", Vector3.new(0.22, 0.62, 0.76), CFrame.new(0, 2.86, -0.62), Color3.fromRGB(255, 224, 80), Enum.Material.Neon, nil, true),
-			partSpec("WingLeft", "Wedge", Vector3.new(0.24, 1.48, 1.45), CFrame.new(-1.08, 1.88, 0.08) * CFrame.Angles(0, 0, math.rad(42)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
-			partSpec("WingRight", "Wedge", Vector3.new(0.24, 1.48, 1.45), CFrame.new(1.08, 1.88, 0.08) * CFrame.Angles(0, 0, math.rad(-42)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
-			partSpec("TailFan", "Block", Vector3.new(1.42, 1.52, 0.22), CFrame.new(0, 2.12, 1.12) * CFrame.Angles(math.rad(-38), 0, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Wedge", Vector3.new(0.24, 0.66, 0.78), CFrame.new(0, 2.86, -0.62), Color3.fromRGB(255, 224, 80), Enum.Material.Neon, nil, true),
+			partSpec("LeftWing", "Wedge", Vector3.new(0.24, 1.56, 1.48), CFrame.new(-1.12, 1.88, 0.08) * CFrame.Angles(0, 0, math.rad(42)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
+			partSpec("RightWing", "Wedge", Vector3.new(0.24, 1.56, 1.48), CFrame.new(1.12, 1.88, 0.08) * CFrame.Angles(0, 0, math.rad(-42)), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
+			partSpec("TailSegment1", "Block", Vector3.new(0.86, 0.22, 0.84), CFrame.new(0, 1.72, 1.02) * CFrame.Angles(math.rad(24), 0, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Neon, nil, true),
+			partSpec("TailSegment2", "Block", Vector3.new(1.14, 0.2, 0.86), CFrame.new(0, 2.02, 1.66) * CFrame.Angles(math.rad(32), 0, 0), Color3.fromRGB(244, 63, 94), Enum.Material.Neon, nil, true),
+			partSpec("TailSegment3", "Wedge", Vector3.new(1.38, 0.18, 0.92), CFrame.new(0, 2.38, 2.32) * CFrame.Angles(math.rad(38), 0, 0), Color3.fromRGB(56, 189, 248), Enum.Material.Neon, nil, true),
 		},
 	},
 	HananPhoenix = {
@@ -2276,12 +2340,16 @@ GameConfig.Trophies = {
 		primaryColor = Color3.fromRGB(168, 228, 248),
 		accentColor = Color3.fromRGB(45, 245, 216),
 		modelParts = {
-			partSpec("DragonBody", "Ball", Vector3.new(1.24, 1.08, 1.92), CFrame.new(0, 1.56, 0), Color3.fromRGB(168, 228, 248), Enum.Material.Metal),
+			partSpec("DragonBody", "Ball", Vector3.new(1.24, 1.08, 1.92), CFrame.new(0, 1.56, 0), Color3.fromRGB(168, 228, 248), Enum.Material.SmoothPlastic),
+			partSpec("AuraCore", "Ball", Vector3.new(0.62, 0.62, 0.62), CFrame.new(0, 1.62, -0.82), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
 			partSpec("DragonHead", "Block", Vector3.new(0.76, 0.68, 1.12), CFrame.new(0, 2.18, -1.04) * CFrame.Angles(math.rad(12), 0, 0), Color3.fromRGB(214, 244, 255), Enum.Material.Metal),
+			partSpec("HeadCrown", "Wedge", Vector3.new(0.26, 0.66, 0.84), CFrame.new(0, 2.68, -0.84), Color3.fromRGB(255, 242, 168), Enum.Material.Neon, nil, true),
 			partSpec("MoonEyes", "Block", Vector3.new(0.78, 0.2, 0.22), CFrame.new(0, 2.28, -1.42), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("RazorWingL", "Wedge", Vector3.new(0.22, 2.05, 1.78), CFrame.new(-1.38, 2.08, 0.06) * CFrame.Angles(0, 0, math.rad(52)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("RazorWingR", "Wedge", Vector3.new(0.22, 2.05, 1.78), CFrame.new(1.38, 2.08, 0.06) * CFrame.Angles(0, 0, math.rad(-52)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("TailBlade", "Wedge", Vector3.new(0.32, 1.38, 1.24), CFrame.new(0, 1.78, 1.36) * CFrame.Angles(math.rad(-36), 0, 0), Color3.fromRGB(255, 242, 168), Enum.Material.Neon, nil, true),
+			partSpec("LeftWing", "Wedge", Vector3.new(0.22, 2.08, 1.82), CFrame.new(-1.38, 2.08, 0.06) * CFrame.Angles(0, 0, math.rad(52)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("RightWing", "Wedge", Vector3.new(0.22, 2.08, 1.82), CFrame.new(1.38, 2.08, 0.06) * CFrame.Angles(0, 0, math.rad(-52)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("TailSegment1", "Block", Vector3.new(0.56, 0.36, 0.84), CFrame.new(0, 1.64, 1.18) * CFrame.Angles(math.rad(14), 0, 0), Color3.fromRGB(168, 228, 248), Enum.Material.Metal),
+			partSpec("TailSegment2", "Block", Vector3.new(0.42, 0.3, 0.82), CFrame.new(0, 1.8, 1.88) * CFrame.Angles(math.rad(20), 0, 0), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("TailSegment3", "Wedge", Vector3.new(0.36, 0.88, 0.96), CFrame.new(0, 2.06, 2.58) * CFrame.Angles(math.rad(-26), 0, 0), Color3.fromRGB(255, 242, 168), Enum.Material.Neon, nil, true),
 		},
 	},
 	CloudCarabao = {
@@ -2312,11 +2380,15 @@ GameConfig.Trophies = {
 		accentColor = Color3.fromRGB(255, 238, 148),
 		modelParts = {
 			partSpec("StarGown", "Cylinder", Vector3.new(1.52, 1.24, 1.24), CFrame.new(0, 1.12, 0) * CYL_UP, Color3.fromRGB(72, 198, 255), Enum.Material.Fabric),
-			partSpec("Torso", "Block", Vector3.new(0.84, 0.94, 0.52), CFrame.new(0, 2.12, 0), Color3.fromRGB(118, 234, 255), Enum.Material.Fabric),
+			partSpec("Torso", "Block", Vector3.new(0.84, 0.94, 0.52), CFrame.new(0, 2.12, 0), Color3.fromRGB(118, 234, 255), Enum.Material.SmoothPlastic),
+			partSpec("Cape", "Block", Vector3.new(1.18, 1.64, 0.12), CFrame.new(0, 1.66, 0.44) * CFrame.Angles(math.rad(18), 0, 0), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, 0.18, true),
+			partSpec("LeftArm", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(-0.62, 2.06, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(20)), Color3.fromRGB(242, 246, 255), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(0.62, 2.06, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(-20)), Color3.fromRGB(242, 246, 255), Enum.Material.SmoothPlastic),
 			partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.94, 0), Color3.fromRGB(242, 246, 255), Enum.Material.SmoothPlastic),
-			partSpec("StarSpike", "Wedge", Vector3.new(0.28, 0.92, 0.28), CFrame.new(0, 3.58, 0), Color3.fromRGB(255, 246, 168), Enum.Material.Neon, nil, true),
+			partSpec("Eyes", "Block", Vector3.new(0.48, 0.13, 0.14), CFrame.new(0, 2.98, -0.35), Color3.fromRGB(255, 246, 168), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Wedge", Vector3.new(0.28, 0.92, 0.28), CFrame.new(0, 3.58, 0), Color3.fromRGB(255, 246, 168), Enum.Material.Neon, nil, true),
 			partSpec("StarRing", "Cylinder", Vector3.new(0.14, 2.24, 2.24), CFrame.new(0, 2.18, 0) * CFrame.Angles(math.rad(68), 0, math.rad(22)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("OrbitStar", "Ball", Vector3.new(0.48, 0.48, 0.48), CFrame.new(-0.96, 2.52, -0.28), Color3.fromRGB(255, 246, 168), Enum.Material.Neon, nil, true),
+			partSpec("AuraCore", "Ball", Vector3.new(0.52, 0.52, 0.52), CFrame.new(-0.96, 2.52, -0.28), Color3.fromRGB(255, 246, 168), Enum.Material.Neon, nil, true),
 		},
 	},
 	MayariMoonCrest = {
@@ -2333,10 +2405,15 @@ GameConfig.Trophies = {
 		accentColor = Color3.fromRGB(45, 245, 216),
 		modelParts = {
 			partSpec("LunarGown", "Cylinder", Vector3.new(1.52, 1.24, 1.24), CFrame.new(0, 1.12, 0) * CYL_UP, Color3.fromRGB(168, 224, 255), Enum.Material.Fabric),
-			partSpec("Torso", "Block", Vector3.new(0.86, 0.94, 0.52), CFrame.new(0, 2.12, 0), Color3.fromRGB(198, 238, 255), Enum.Material.Fabric),
+			partSpec("Torso", "Block", Vector3.new(0.86, 0.94, 0.52), CFrame.new(0, 2.12, 0), Color3.fromRGB(198, 238, 255), Enum.Material.SmoothPlastic),
+			partSpec("Cape", "Block", Vector3.new(1.18, 1.62, 0.12), CFrame.new(0, 1.66, 0.44) * CFrame.Angles(math.rad(18), 0, 0), Color3.fromRGB(186, 238, 255), Enum.Material.Neon, 0.2, true),
+			partSpec("LeftArm", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(-0.62, 2.06, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(20)), Color3.fromRGB(238, 242, 255), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.24, 0.86, 0.24), CFrame.new(0.62, 2.06, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(-20)), Color3.fromRGB(238, 242, 255), Enum.Material.SmoothPlastic),
 			partSpec("Head", "Ball", Vector3.new(0.74, 0.76, 0.74), CFrame.new(0, 2.94, 0), Color3.fromRGB(238, 242, 255), Enum.Material.SmoothPlastic),
+			partSpec("Eyes", "Block", Vector3.new(0.48, 0.13, 0.14), CFrame.new(0, 2.98, -0.35), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Cylinder", Vector3.new(0.24, 0.88, 0.88), CFrame.new(0, 3.24, 0) * CYL_UP, Color3.fromRGB(186, 238, 255), Enum.Material.Neon, nil, true),
 			partSpec("CrescentHalo", "Cylinder", Vector3.new(0.16, 2.18, 2.18), CFrame.new(0, 2.82, 0.42) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(186, 238, 255), Enum.Material.Neon, nil, true),
-			partSpec("LunarOrb", "Ball", Vector3.new(0.58, 0.58, 0.58), CFrame.new(0.88, 2.38, -0.28), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("AuraCore", "Ball", Vector3.new(0.58, 0.58, 0.58), CFrame.new(0.88, 2.38, -0.28), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
 			partSpec("OrbitRing", "Cylinder", Vector3.new(0.12, 2.25, 2.25), CFrame.new(0, 0.62, 0) * CYL_UP, Color3.fromRGB(168, 85, 247), Enum.Material.Neon, 0.15, true),
 		},
 	},
@@ -2353,9 +2430,15 @@ GameConfig.Trophies = {
 		primaryColor = Color3.fromRGB(255, 209, 42),
 		accentColor = Color3.fromRGB(255, 118, 32),
 		modelParts = {
-			partSpec("SolarRobe", "Cylinder", Vector3.new(1.48, 1.26, 1.26), CFrame.new(0, 1.12, 0) * CYL_UP, Color3.fromRGB(255, 168, 38), Enum.Material.Metal),
+			partSpec("SolarRobe", "Cylinder", Vector3.new(1.48, 1.26, 1.26), CFrame.new(0, 1.12, 0) * CYL_UP, Color3.fromRGB(255, 168, 38), Enum.Material.SmoothPlastic),
 			partSpec("Torso", "Block", Vector3.new(1.08, 1.08, 0.64), CFrame.new(0, 2.12, 0), Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
+			partSpec("AuraCore", "Ball", Vector3.new(0.52, 0.52, 0.28), CFrame.new(0, 2.16, -0.36), Color3.fromRGB(255, 118, 32), Enum.Material.Neon, nil, true),
+			partSpec("Cape", "Block", Vector3.new(1.24, 1.62, 0.14), CFrame.new(0, 1.66, 0.46) * CFrame.Angles(math.rad(18), 0, 0), Color3.fromRGB(255, 118, 32), Enum.Material.Fabric),
+			partSpec("LeftArm", "Block", Vector3.new(0.28, 0.92, 0.28), CFrame.new(-0.72, 2.08, -0.1) * CFrame.Angles(math.rad(-18), 0, math.rad(16)), Color3.fromRGB(255, 209, 42), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.28, 0.92, 0.28), CFrame.new(0.72, 2.12, -0.18) * CFrame.Angles(math.rad(-34), 0, math.rad(-16)), Color3.fromRGB(255, 209, 42), Enum.Material.SmoothPlastic),
 			partSpec("Head", "Ball", Vector3.new(0.76, 0.78, 0.76), CFrame.new(0, 2.98, 0), Color3.fromRGB(255, 224, 168), Enum.Material.SmoothPlastic),
+			partSpec("Eyes", "Block", Vector3.new(0.5, 0.14, 0.14), CFrame.new(0, 3.02, -0.36), Color3.fromRGB(255, 228, 86), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Cylinder", Vector3.new(0.26, 0.92, 0.92), CFrame.new(0, 3.28, 0) * CYL_UP, Color3.fromRGB(255, 228, 86), Enum.Material.Neon, nil, true),
 			partSpec("SunRayVert", "Block", Vector3.new(0.28, 2.48, 0.18), CFrame.new(0, 2.74, 0.44), Color3.fromRGB(255, 228, 86), Enum.Material.Neon, nil, true),
 			partSpec("SunRayHoriz", "Block", Vector3.new(2.48, 0.28, 0.18), CFrame.new(0, 2.74, 0.44), Color3.fromRGB(255, 228, 86), Enum.Material.Neon, nil, true),
 			partSpec("SolarSpear", "Cylinder", Vector3.new(2.45, 0.16, 0.16), CFrame.new(0.92, 2.18, -0.24) * CYL_UP, Color3.fromRGB(255, 118, 32), Enum.Material.Neon, nil, true),
@@ -2374,14 +2457,16 @@ GameConfig.Trophies = {
 		primaryColor = Color3.fromRGB(45, 245, 216),
 		accentColor = Color3.fromRGB(255, 255, 255),
 		modelParts = {
-			partSpec("CoilLower", "Block", Vector3.new(1.65, 0.52, 0.68), CFrame.new(0, 0.72, 0.45) * CFrame.Angles(0, math.rad(22), 0), Color3.fromRGB(45, 245, 216), Enum.Material.SmoothPlastic),
-			partSpec("CoilMid", "Block", Vector3.new(1.55, 0.48, 0.62), CFrame.new(-0.48, 1.32, -0.22) * CFrame.Angles(math.rad(16), math.rad(-35), math.rad(18)), Color3.fromRGB(32, 210, 200), Enum.Material.SmoothPlastic),
-			partSpec("CoilUpper", "Block", Vector3.new(1.42, 0.46, 0.56), CFrame.new(0.42, 1.92, -0.15) * CFrame.Angles(math.rad(-14), math.rad(32), math.rad(-18)), Color3.fromRGB(45, 245, 216), Enum.Material.SmoothPlastic),
-			partSpec("DragonHead", "Block", Vector3.new(0.82, 0.68, 1.12), CFrame.new(0, 2.58, -0.62) * CFrame.Angles(math.rad(12), 0, 0), Color3.fromRGB(75, 255, 232), Enum.Material.Metal),
-			partSpec("CrestFin", "Wedge", Vector3.new(0.24, 0.62, 0.88), CFrame.new(0, 3.06, -0.36), Color3.fromRGB(235, 255, 255), Enum.Material.Neon, nil, true),
-			partSpec("LunarOrb", "Ball", Vector3.new(0.88, 0.88, 0.88), CFrame.new(0, 1.82, 0.48), Color3.fromRGB(255, 255, 240), Enum.Material.Neon, nil, true),
-			partSpec("WingLeft", "Wedge", Vector3.new(0.2, 1.28, 1.05), CFrame.new(-1.12, 2.18, -0.25) * CFrame.Angles(0, 0, math.rad(42)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
-			partSpec("WingRight", "Wedge", Vector3.new(0.2, 1.28, 1.05), CFrame.new(1.12, 2.18, -0.25) * CFrame.Angles(0, 0, math.rad(-42)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("SerpentCore", "Block", Vector3.new(1.04, 0.78, 1.38), CFrame.new(0, 1.92, -0.05), Color3.fromRGB(45, 245, 216), Enum.Material.SmoothPlastic),
+			partSpec("TailSegment1", "Block", Vector3.new(0.88, 0.62, 1.12), CFrame.new(0, 1.62, 0.94) * CFrame.Angles(math.rad(-14), 0, 0), Color3.fromRGB(32, 210, 200), Enum.Material.SmoothPlastic),
+			partSpec("TailSegment2", "Block", Vector3.new(0.68, 0.5, 1.06), CFrame.new(0, 1.28, 1.88) * CFrame.Angles(math.rad(-18), 0, 0), Color3.fromRGB(45, 245, 216), Enum.Material.SmoothPlastic),
+			partSpec("TailSegment3", "Wedge", Vector3.new(0.46, 0.56, 1.08), CFrame.new(0, 0.98, 2.76) * CFrame.Angles(math.rad(-22), 0, 0), Color3.fromRGB(235, 255, 255), Enum.Material.Neon, nil, true),
+			partSpec("DragonHead", "Block", Vector3.new(0.86, 0.72, 1.18), CFrame.new(0, 2.48, -0.92) * CFrame.Angles(math.rad(12), 0, 0), Color3.fromRGB(75, 255, 232), Enum.Material.SmoothPlastic),
+			partSpec("Eyes", "Block", Vector3.new(0.88, 0.2, 0.22), CFrame.new(0, 2.58, -1.36), Color3.fromRGB(255, 242, 168), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Wedge", Vector3.new(0.28, 0.68, 0.92), CFrame.new(0, 2.98, -0.64), Color3.fromRGB(235, 255, 255), Enum.Material.Neon, nil, true),
+			partSpec("AuraCore", "Ball", Vector3.new(0.88, 0.88, 0.88), CFrame.new(0, 2.32, 0.58), Color3.fromRGB(255, 255, 240), Enum.Material.Neon, nil, true),
+			partSpec("LeftWing", "Wedge", Vector3.new(0.22, 1.48, 1.24), CFrame.new(-1.18, 2.24, -0.22) * CFrame.Angles(0, 0, math.rad(46)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("RightWing", "Wedge", Vector3.new(0.22, 1.48, 1.24), CFrame.new(1.18, 2.24, -0.22) * CFrame.Angles(0, 0, math.rad(-46)), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
 		},
 	},
 	BituinOrrery = {
@@ -2411,12 +2496,17 @@ GameConfig.Trophies = {
 		primaryColor = Color3.fromRGB(255, 218, 72),
 		accentColor = Color3.fromRGB(45, 245, 216),
 		modelParts = {
-			partSpec("DivineRobe", "Cylinder", Vector3.new(1.68, 1.48, 1.48), CFrame.new(0, 1.18, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.Metal),
+			partSpec("DivineRobe", "Cylinder", Vector3.new(1.68, 1.48, 1.48), CFrame.new(0, 1.18, 0) * CYL_UP, Color3.fromRGB(255, 209, 42), Enum.Material.SmoothPlastic),
 			partSpec("Torso", "Block", Vector3.new(1.18, 1.18, 0.72), CFrame.new(0, 2.26, 0), Color3.fromRGB(255, 224, 92), Enum.Material.Metal),
+			partSpec("Cape", "Block", Vector3.new(1.42, 1.82, 0.14), CFrame.new(0, 1.78, 0.48) * CFrame.Angles(math.rad(18), 0, 0), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, 0.16, true),
+			partSpec("LeftArm", "Block", Vector3.new(0.3, 0.96, 0.3), CFrame.new(-0.82, 2.22, -0.12) * CFrame.Angles(math.rad(-22), 0, math.rad(18)), Color3.fromRGB(255, 224, 92), Enum.Material.SmoothPlastic),
+			partSpec("RightArm", "Block", Vector3.new(0.3, 0.96, 0.3), CFrame.new(0.82, 2.22, -0.12) * CFrame.Angles(math.rad(-22), 0, math.rad(-18)), Color3.fromRGB(255, 224, 92), Enum.Material.SmoothPlastic),
 			partSpec("Head", "Ball", Vector3.new(0.82, 0.84, 0.82), CFrame.new(0, 3.2, 0), Color3.fromRGB(248, 252, 255), Enum.Material.Neon, nil, true),
+			partSpec("Eyes", "Block", Vector3.new(0.54, 0.15, 0.16), CFrame.new(0, 3.24, -0.38), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
+			partSpec("HeadCrown", "Cylinder", Vector3.new(0.28, 0.96, 0.96), CFrame.new(0, 3.56, 0) * CYL_UP, Color3.fromRGB(255, 236, 128), Enum.Material.Neon, nil, true),
 			partSpec("OuterHalo", "Cylinder", Vector3.new(0.16, 2.65, 2.65), CFrame.new(0, 2.86, 0.48) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(45, 245, 216), Enum.Material.Neon, nil, true),
 			partSpec("InnerHalo", "Cylinder", Vector3.new(0.14, 1.85, 1.85), CFrame.new(0, 2.86, 0.44) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 236, 128), Enum.Material.Neon, nil, true),
-			partSpec("EternalOrb", "Ball", Vector3.new(0.64, 0.64, 0.64), CFrame.new(0, 2.26, -0.68), Color3.fromRGB(235, 255, 255), Enum.Material.Neon, nil, true),
+			partSpec("AuraCore", "Ball", Vector3.new(0.64, 0.64, 0.64), CFrame.new(0, 2.26, -0.68), Color3.fromRGB(235, 255, 255), Enum.Material.Neon, nil, true),
 			partSpec("SkyRing", "Cylinder", Vector3.new(0.16, 2.38, 2.38), CFrame.new(0, 0.56, 0) * CYL_UP, Color3.fromRGB(45, 245, 216), Enum.Material.Neon, 0.15, true),
 		},
 	},
@@ -2606,6 +2696,19 @@ local VARIANT_TINTS = {
 	BathalaNeon = Color3.fromRGB(255, 232, 108),
 }
 
+local ARTICULATED_PART_ROLES: { [string]: string } = {
+	LeftWing = "LeftWing",
+	RightWing = "RightWing",
+	TailSegment1 = "TailSegment1",
+	TailSegment2 = "TailSegment2",
+	TailSegment3 = "TailSegment3",
+	LeftArm = "LeftArm",
+	RightArm = "RightArm",
+	Cape = "Cape",
+	AuraCore = "AuraCore",
+	HeadCrown = "HeadCrown",
+}
+
 local function applyVariantStyle(
 	part: BasePart,
 	variantId: string?,
@@ -2619,7 +2722,7 @@ local function applyVariantStyle(
 			part.Material = Enum.Material.Neon
 			part.Color = baseColor:Lerp(VARIANT_TINTS.SilverNeon, 0.65)
 		else
-			part.Material = Enum.Material.Metal
+			part.Material = Enum.Material.Foil
 			part.Reflectance = 0.35
 			part.Color = baseColor:Lerp(VARIANT_TINTS.SilverBody, 0.72)
 		end
@@ -2628,35 +2731,42 @@ local function applyVariantStyle(
 			part.Material = Enum.Material.Neon
 			part.Color = baseColor:Lerp(VARIANT_TINTS.GoldenNeon, 0.65)
 		else
-			part.Material = Enum.Material.Metal
-			part.Reflectance = 0.25
-			part.Color = baseColor:Lerp(VARIANT_TINTS.GoldenBody, 0.72)
+			part.Material = Enum.Material.Foil
+			part.Reflectance = 0.28
+			part.Color = baseColor:Lerp(VARIANT_TINTS.GoldenBody, 0.74)
 		end
 	elseif variantId == "Crystal" then
 		if isNeon then
 			part.Material = Enum.Material.Neon
-			part.Color = baseColor:Lerp(VARIANT_TINTS.CrystalNeon, 0.7)
+			part.Color = baseColor:Lerp(VARIANT_TINTS.CrystalNeon, 0.72)
 		else
 			part.Material = Enum.Material.Glass
-			part.Reflectance = 0.4
-			part.Color = baseColor:Lerp(VARIANT_TINTS.CrystalBody, 0.68)
+			part.Reflectance = 0.45
+			part.Color = baseColor:Lerp(VARIANT_TINTS.CrystalBody, 0.7)
 			part.Transparency = math.max(baseTransparency or 0, 0.22)
 		end
 	elseif variantId == "Bathala" then
 		if isNeon then
 			part.Material = Enum.Material.Neon
-			part.Color = baseColor:Lerp(VARIANT_TINTS.BathalaNeon, 0.72)
+			part.Color = baseColor:Lerp(VARIANT_TINTS.BathalaNeon, 0.74)
+		elseif baseTransparency ~= nil and baseTransparency > 0 then
+			part.Material = Enum.Material.Glass
+			part.Reflectance = 0.5
+			part.Color = baseColor:Lerp(VARIANT_TINTS.BathalaBody, 0.68)
+			part.Transparency = math.max(baseTransparency, 0.18)
 		else
-			part.Material = Enum.Material.Metal
-			part.Reflectance = 0.45
-			part.Color = baseColor:Lerp(VARIANT_TINTS.BathalaBody, 0.65)
+			part.Material = Enum.Material.Foil
+			part.Reflectance = 0.48
+			part.Color = baseColor:Lerp(VARIANT_TINTS.BathalaBody, 0.66)
 		end
 	else
 		part.Material = if isNeon then Enum.Material.Neon else baseMaterial
 		part.Color = baseColor
 	end
 
-	if variantId ~= "Crystal" and baseTransparency ~= nil then
+	if variantId ~= "Crystal" and variantId ~= "Bathala" and baseTransparency ~= nil then
+		part.Transparency = baseTransparency
+	elseif variantId == "Bathala" and baseTransparency ~= nil and isNeon then
 		part.Transparency = baseTransparency
 	end
 end
@@ -2773,7 +2883,13 @@ function GameConfig.buildTrophyModel(trophyId: string, variantId: string?, scale
 		part.Size = spec.size * totalScale
 		local scaledPos = spec.offset.Position * totalScale
 		local rotOnly = spec.offset - spec.offset.Position
-		part.CFrame = CFrame.new(scaledPos) * rotOnly
+		local localCF = CFrame.new(scaledPos) * rotOnly
+		part.CFrame = localCF
+		part:SetAttribute("BaseOffset", localCF)
+		local role = ARTICULATED_PART_ROLES[spec.name]
+		if role then
+			part:SetAttribute("ArticulationRole", role)
+		end
 		part.Anchored = true
 		part.CanCollide = false
 		part.CanTouch = false
